@@ -94,7 +94,7 @@ export class CampScene extends Phaser.Scene {
     });
     const detail = text(this, '', { fontSize: '13px', color: theme.muted });
     // How far the skill is to its next level, under the level (stations only).
-    const levelTrack = this.add.rectangle(0, 0, 10, LEVEL_BAR_HEIGHT, theme.gridHex);
+    const levelTrack = this.add.rectangle(0, 0, 10, LEVEL_BAR_HEIGHT, theme.mutedHex, 0.3);
     const levelFill = this.add
       .rectangle(0, 0, 10, LEVEL_BAR_HEIGHT, theme.accentHex)
       .setOrigin(0, 0.5);
@@ -162,14 +162,14 @@ export class CampScene extends Phaser.Scene {
         // The tap area was sized when the tile was made; grow it with the tile.
         (plate.input?.hitArea as Phaser.Geom.Rectangle | undefined)?.setSize(width, TILE_HEIGHT);
         const centred = !working;
-        name.setPosition(0, centred ? -12 : -52);
-        detail.setPosition(0, centred ? 14 : -32);
+        name.setPosition(0, centred ? -16 : -56);
+        detail.setPosition(0, centred ? 10 : -38);
         levelWidth = width - LEVEL_BAR_INSET * 2;
-        const levelY = centred ? 30 : -21;
+        const levelY = centred ? 26 : -25;
         levelTrack.setSize(levelWidth, LEVEL_BAR_HEIGHT).setPosition(0, levelY);
         levelFill.setPosition(-levelWidth / 2, levelY);
         drawLevel();
-        output.setPosition(0, -14);
+        output.setPosition(0, -11);
         collectPlate.setSize(width - 16, COLLECT_HEIGHT).setPosition(0, 12);
         (collectPlate.input?.hitArea as Phaser.Geom.Rectangle | undefined)?.setSize(
           width - 16,
