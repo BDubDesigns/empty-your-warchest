@@ -347,6 +347,11 @@ export const woodcuttingFeelSchema = z.object({
   fellRestGap: nonNegative,
   fellRestSpread: nonNegative,
   fellRestFallSeconds: positive,
+  /**
+   * A forked tree is outlined in gold while it stands, so the doubles stand out: this wide (world
+   * units; a clearing unit is 1/30). Only looks.
+   */
+  forkOutlineWidth: nonNegative,
 });
 
 /** A min–max range. */

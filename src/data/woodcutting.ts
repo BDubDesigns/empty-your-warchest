@@ -292,5 +292,8 @@ export const woodcutting = {
     fellRestGap: 0.07,
     fellRestSpread: 0.8,
     fellRestFallSeconds: 0.55,
+    // Forked trees outlined in gold (Brandon, Nov 28: "a little rough to tell which one is a
+    // double"): about 2 clearing units, a couple of pixels on a phone at the overview.
+    forkOutlineWidth: 0.07,
   },
 } satisfies GameDataInput['woodcutting'];

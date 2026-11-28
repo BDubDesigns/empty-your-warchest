@@ -154,6 +154,14 @@ export const woodcuttingTunables: readonly Tunable[] = [
     step: 0.05,
     more: true,
   },
+  {
+    key: 'forkOutlineWidth',
+    label: 'Forked tree gold outline width',
+    min: 0,
+    max: 0.3,
+    step: 0.01,
+    more: true,
+  },
 ];
 
 export function woodcuttingFeel(

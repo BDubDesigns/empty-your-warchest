@@ -48,6 +48,7 @@ import {
   type TreeStyleSetting,
 } from '../treeStyle';
 import { capturePointer } from '../../../app/pointer';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface Woodcutting3DDeps {
   game: Game;
@@ -219,6 +220,11 @@ const FORK_BEND = 0.9;
 const FORK_FACING = Math.PI / 2;
 /** A knocked forked tree turns to its fall's direction over this much of the fall (radians). */
 const FORK_TWIST = Math.PI / 4;
+/**
+ * How far (world units) a forked tree's gold outline sits behind it, so it shows only round its
+ * silhouette: about two thirds of a canopy's radius, well short of the ground behind.
+ */
+const FORK_OUTLINE_PUSH = 0.6;
 
 interface TreeVisual {
   tree: ClearingTree;
@@ -237,9 +243,15 @@ interface TreeVisual {
   brokenAt?: number;
   /**
    * A forked tree: which way its fork faces while it stands (the aim its trunks fan out around),
-   * and its ×2 tag on screen.
+   * its ×2 tag on screen, and its gold outline (shown while it stands).
    */
-  fork?: { facing: number; badge: HTMLElement };
+  fork?: {
+    facing: number;
+    badge: HTMLElement;
+    outline: THREE.Mesh;
+    /** Geometry made for it alone (its bent trunks, its outline), freed when it's rebuilt. */
+    owned: THREE.BufferGeometry[];
+  };
 }
 
 /** Banked logs held back from the HUD chest until they pour in from the felled trees. */
@@ -489,6 +501,8 @@ export class Woodcutting3DView implements ScreenView {
   #rewardXp: XpDeposit | undefined;
   /** What the hint says now, so it's only rewritten when that changes. */
   #hintKey = '';
+  /** The forked trees' gold outline materials, by leaf texture (see #outlineMaterial). */
+  readonly #outlineMaterials = new Map<string, THREE.ShaderMaterial>();
 
   private constructor(
     element: HTMLElement,
@@ -1073,6 +1087,7 @@ export class Woodcutting3DView implements ScreenView {
     for (const visual of this.#trees.values()) {
       this.#scene.remove(visual.root);
       visual.fork?.badge.remove();
+      for (const geometry of visual.fork?.owned ?? []) geometry.dispose();
     }
     this.#trees.clear();
     for (const key of [...this.#forageLooks.keys()]) {
@@ -1084,6 +1099,8 @@ export class Woodcutting3DView implements ScreenView {
       root.position.copy(this.#world(tree));
       const seed = treeSeed(tree.id);
       const trunks: THREE.Group[] = [];
+      /** Geometry made for this tree alone (a forked tree's bends and outline), freed with it. */
+      const owned: THREE.BufferGeometry[] = [];
       // A forked tree's trunks are one model, bent apart above the fork (see #bendTrunk).
       const offsets = tree.forks ?? [0];
       offsets.forEach((offset, i) => {
@@ -1094,7 +1111,7 @@ export class Woodcutting3DView implements ScreenView {
         const canopy = this.#clearing.canopyRadius;
         const model = this.#treeModel(source, (tree.height + canopy) * SCALE, canopy * SCALE);
         model.rotation.y = ((seed % 360) + (tree.forks ? 0 : i * 137)) * DEG;
-        if (tree.forks) this.#bendTrunk(model, tree, offset);
+        if (tree.forks) owned.push(...this.#bendTrunk(model, tree, offset));
         pivot.add(model);
         root.add(pivot);
         trunks.push(pivot);
@@ -1128,9 +1145,12 @@ export class Woodcutting3DView implements ScreenView {
       }
       this.#scene.add(root);
       const down = fallen.get(tree.id);
-      const fork = tree.forks
-        ? { facing: FORK_FACING, badge: this.#forkBadge(tree.forks.length) }
-        : undefined;
+      const outline = tree.forks ? this.#forkOutline(tree, trunks) : undefined;
+      if (outline) owned.push(outline.geometry);
+      const fork =
+        tree.forks && outline
+          ? { facing: FORK_FACING, badge: this.#forkBadge(tree.forks.length), outline, owned }
+          : undefined;
       this.#trees.set(tree.id, {
         tree,
         root,
@@ -1140,6 +1160,133 @@ export class Woodcutting3DView implements ScreenView {
         ...(fork ? { fork } : {}),
       });
     }
+  }
+
+  /**
+   * A forked tree's gold outline: an inverted hull. Every trunk's bark and leaves are merged into
+   * one mesh (so one draw call a tree), drawn in flat gold, grown outward on screen by the feel's
+   * `forkOutlineWidth` and pushed back behind the tree, so only a rim round its silhouette shows.
+   * Bark and solid canopies grow along their normals; leaf cards (alpha-cut) grow out from their
+   * canopy's centre, cut by the same leaf texture. Hangs off the first trunk, which every trunk
+   * of a forked tree turns with while it stands.
+   */
+  #forkOutline(tree: ClearingTree, trunks: THREE.Group[]): THREE.Mesh {
+    const pivot = trunks[0];
+    if (!pivot) throw new Error('A forked tree with no trunks');
+    pivot.parent?.updateMatrixWorld(true);
+    const toPivot = pivot.matrixWorld.clone().invert();
+    const reach = tree.height * SCALE;
+    let leafMap: THREE.Texture | undefined;
+    let alphaTest = 0;
+    const parts: THREE.BufferGeometry[] = [];
+    trunks.forEach((trunk, index) => {
+      // Each trunk's canopy centre (pivot space), where its leaf cards grow out from.
+      const lean = (tree.forks?.[index] ?? 0) * DEG;
+      const centre = new THREE.Vector3(0, reach * Math.cos(lean), reach * Math.sin(lean));
+      // The trunk's model only (not the moss on it).
+      trunk.children[0]?.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const mesh = child as THREE.Mesh;
+        const material = [mesh.material].flat()[0];
+        const map = material instanceof THREE.MeshStandardMaterial ? material.map : null;
+        const cards =
+          !!material && map !== null && material.alphaTest > 0 && !/bark/i.test(material.name);
+        if (cards) {
+          leafMap = map;
+          alphaTest = material.alphaTest;
+        }
+        const source = mesh.geometry;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', source.getAttribute('position').clone());
+        const normal = source.getAttribute('normal') as THREE.BufferAttribute | undefined;
+        const count = geometry.getAttribute('position').count;
+        geometry.setAttribute(
+          'normal',
+          normal ? normal.clone() : new THREE.BufferAttribute(new Float32Array(count * 3), 3),
+        );
+        const uv = source.getAttribute('uv') as THREE.BufferAttribute | undefined;
+        geometry.setAttribute(
+          'uv',
+          uv ? uv.clone() : new THREE.BufferAttribute(new Float32Array(count * 2), 2),
+        );
+        const index = source.getIndex();
+        geometry.setIndex(index ? index.clone() : Array.from({ length: count }, (_, at) => at));
+        geometry.applyMatrix4(toPivot.clone().multiply(mesh.matrixWorld));
+        const centres = new Float32Array(count * 3);
+        for (let at = 0; at < count; at++) centre.toArray(centres, at * 3);
+        geometry.setAttribute('centre', new THREE.BufferAttribute(centres, 3));
+        geometry.setAttribute(
+          'cards',
+          new THREE.BufferAttribute(new Float32Array(count).fill(cards ? 1 : 0), 1),
+        );
+        parts.push(geometry);
+      });
+    });
+    const merged = mergeGeometries(parts);
+    for (const part of parts) part.dispose();
+    const outline = new THREE.Mesh(merged, this.#outlineMaterial(leafMap, alphaTest));
+    // It's grown in the vertex shader, past its bounds.
+    outline.frustumCulled = false;
+    outline.castShadow = outline.receiveShadow = false;
+    pivot.add(outline);
+    return outline;
+  }
+
+  /** The gold outline's material, one per leaf texture (shared by every forked tree using it). */
+  #outlineMaterial(map: THREE.Texture | undefined, alphaTest: number): THREE.ShaderMaterial {
+    const key = map?.uuid ?? '';
+    const cached = this.#outlineMaterials.get(key);
+    if (cached) return cached;
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        color: { value: new THREE.Color(COLORS.gold) },
+        width: { value: this.#deps.feel.values.forkOutlineWidth },
+        push: { value: FORK_OUTLINE_PUSH },
+        map: { value: map ?? null },
+        useMap: { value: map ? 1 : 0 },
+        alphaTest: { value: alphaTest },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 centre;
+        attribute float cards;
+        uniform float width;
+        uniform float push;
+        varying vec2 vUv;
+        varying float vCards;
+        void main() {
+          vUv = uv;
+          vCards = cards;
+          vec4 at = modelViewMatrix * vec4(position, 1.0);
+          // Grown outward across the screen: along the surface, or out from a canopy's centre.
+          vec2 out2 = cards > 0.5
+            ? at.xy - (modelViewMatrix * vec4(centre, 1.0)).xy
+            : (normalMatrix * normal).xy;
+          float size = length(out2);
+          if (size > 1e-5) at.xy += out2 / size * width;
+          // Then pushed back behind the tree, kept the same size on screen.
+          float z = at.z - push;
+          at.xy *= z / at.z;
+          at.z = z;
+          gl_Position = projectionMatrix * at;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 color;
+        uniform sampler2D map;
+        uniform float useMap;
+        uniform float alphaTest;
+        varying vec2 vUv;
+        varying float vCards;
+        void main() {
+          if (vCards > 0.5 && useMap > 0.5 && texture2D(map, vUv).a < alphaTest) discard;
+          gl_FragColor = vec4(color, 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
+      side: THREE.DoubleSide,
+    });
+    this.#outlineMaterials.set(key, material);
+    return material;
   }
 
   /** A forked tree's ×2 tag (×3 for three trunks), in the sticker style, over the overlay. */
@@ -1159,8 +1306,9 @@ export class Woodcutting3DView implements ScreenView {
    * line the rules give it (`offset` from the aim, `tree.height` out), so what lands is what
    * counts. The bend is baked into a copy of the trunk's geometry, once.
    */
-  #bendTrunk(model: THREE.Group, tree: ClearingTree, offset: number): void {
-    if (offset === 0) return;
+  #bendTrunk(model: THREE.Group, tree: ClearingTree, offset: number): THREE.BufferGeometry[] {
+    const bent: THREE.BufferGeometry[] = [];
+    if (offset === 0) return bent;
     const lean = offset * DEG;
     const from = FORK_HEIGHT;
     const to = FORK_HEIGHT + FORK_BEND;
@@ -1222,7 +1370,9 @@ export class Woodcutting3DView implements ScreenView {
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
       mesh.geometry = geometry;
+      bent.push(geometry);
     });
+    return bent;
   }
 
   /**
@@ -3002,8 +3152,17 @@ export class Woodcutting3DView implements ScreenView {
     const round = this.#round;
     for (const visual of this.#trees.values()) visual.root.visible = !this.#blocksCloseUp(visual);
     const feel = round.feel;
+    // The gold outline on forked trees: while they stand (live tuning applies at once).
+    for (const material of this.#outlineMaterials.values()) {
+      const width = material.uniforms.width;
+      if (width) width.value = feel.forkOutlineWidth;
+    }
     const falling = new Map(round.fallers.map((faller) => [faller.step.tree, faller]));
     for (const visual of this.#trees.values()) {
+      if (visual.fork) {
+        visual.fork.outline.visible =
+          round.standing.has(visual.tree.id) && feel.forkOutlineWidth > 0;
+      }
       const faller = falling.get(visual.tree.id);
       const rippling = this.#ripple.get(visual.tree.id);
       if (rippling && !rippling.landed) {
