@@ -336,6 +336,28 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
         );
       }
     });
+    // Hand-made forage: on trees and boulders that are there, patches inside the clearing.
+    const boulderIds = new Set(clearing.boulders.map((boulder) => boulder.id));
+    const trees = new Set(clearing.trees.map((tree) => tree.id));
+    clearing.forage?.trees.forEach((entry, entryIndex) => {
+      if (!trees.has(entry.tree)) {
+        issue([...path, 'forage', 'trees', entryIndex], `Unknown tree "${entry.tree}"`);
+      }
+    });
+    clearing.forage?.boulders.forEach((entry, entryIndex) => {
+      if (!boulderIds.has(entry.boulder)) {
+        issue([...path, 'forage', 'boulders', entryIndex], `Unknown boulder "${entry.boulder}"`);
+      }
+    });
+    const patchIds = new Set<string>();
+    clearing.forage?.patches.forEach((patch, patchIndex) => {
+      const at = [...path, 'forage', 'patches', patchIndex];
+      if (patchIds.has(patch.id)) issue(at, `Duplicate patch "${patch.id}"`);
+      patchIds.add(patch.id);
+      if (patch.x > clearing.width || patch.y > clearing.height) {
+        issue(at, `Patch "${patch.id}" is outside the clearing`);
+      }
+    });
     const cabin = clearing.cabin;
     if (
       cabin &&
@@ -359,6 +381,7 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   // Tutorials: each on a known clearing, every tree of it in exactly one lesson, and one that
   // teaches the cabin and boulders opens no earlier than they unlock.
   const hazardsLevel = woodcutting.unlocks.find((unlock) => unlock.hazards)?.level;
+  const forageLevel = woodcutting.unlocks.find((unlock) => unlock.forage)?.level;
   const tutorialIds = new Set<string>();
   const doneKeys = new Set<string>();
   woodcutting.tutorials.forEach((tutorial, index) => {
@@ -379,6 +402,20 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
     if (hazards && (hazardsLevel === undefined || tutorial.level < hazardsLevel)) {
       issue([...path, 'level'], 'Its cabin and boulders are not unlocked at this level');
     }
+    if (clearing.forage && (forageLevel === undefined || tutorial.level < forageLevel)) {
+      issue([...path, 'level'], 'Its moss and mushrooms are not unlocked at this level');
+    }
+    const patches = new Set(clearing.forage?.patches.map((patch) => patch.id));
+    tutorial.lessons.forEach((lesson, lessonIndex) => {
+      lesson.patches.forEach((patch, patchIndex) => {
+        if (!patches.has(patch)) {
+          issue(
+            [...path, 'lessons', lessonIndex, 'patches', patchIndex],
+            `Unknown patch "${patch}"`,
+          );
+        }
+      });
+    });
     const trees = new Set(clearing.trees.map((tree) => tree.id));
     const taught = new Set<string>();
     tutorial.lessons.forEach((lesson, lessonIndex) => {

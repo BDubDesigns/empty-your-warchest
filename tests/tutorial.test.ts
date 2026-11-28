@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { LogEvent } from '../src/core';
+import type { LogEvent, Stack } from '../src/core';
 import type { Clearing } from '../src/data';
 import {
   afterChain,
   aimOff,
   boulderRules,
+  generateClearing,
   hitsCabin,
   lessonAim,
   resolveFall,
+  treeLandsOn,
   tutorialPlan,
   WoodcuttingRound,
   type RoundEvent,
@@ -19,10 +21,25 @@ const rules = boulderRules(woodcutting);
 const feel = woodcutting.feel;
 const DEG = Math.PI / 180;
 
-/** What one shot from `tree` at `angle` (radians) fells, and whether it hits the cabin. */
+/**
+ * What one shot from `tree` at `angle` (radians) fells, whether it hits the cabin, and which of
+ * the clearing's hand-made mushroom patches a falling tree lands on.
+ */
 function shot(clearing: Clearing, standing: ReadonlySet<string>, tree: string, angle: number) {
   const chain = resolveFall(clearing, standing, tree, angle, rules);
-  return { chain, felled: chain.steps.map((step) => step.tree), cabin: hitsCabin(chain) };
+  const patches = (clearing.forage?.patches ?? [])
+    .filter((patch) =>
+      chain.steps.some((step) =>
+        step.trunks.some((trunk) =>
+          treeLandsOn(clearing, step.tree, trunk, {
+            ...patch,
+            radius: woodcutting.forage.patches.radius,
+          }),
+        ),
+      ),
+    )
+    .map((patch) => patch.id);
+  return { chain, felled: chain.steps.map((step) => step.tree), cabin: hitsCabin(chain), patches };
 }
 
 describe.each(woodcutting.tutorials.map((tutorial) => [tutorial.name, tutorial] as const))(
@@ -31,6 +48,9 @@ describe.each(woodcutting.tutorials.map((tutorial) => [tutorial.name, tutorial] 
     const { clearing } = tutorialPlan(woodcutting, tutorial.id);
     const lessonOf = new Map(
       tutorial.lessons.flatMap((lesson) => lesson.trees.map((tree) => [tree, lesson] as const)),
+    );
+    const patchLesson = new Map(
+      tutorial.lessons.flatMap((lesson) => lesson.patches.map((patch) => [patch, lesson.id])),
     );
     /**
      * The clearing and the trees standing as each lesson starts: the earlier lessons' trees down
@@ -54,10 +74,12 @@ describe.each(woodcutting.tutorials.map((tutorial) => [tutorial.name, tutorial] 
         const intended = shot(field, standing, lesson.tree, lessonAim(lesson));
         expect(new Set(intended.felled)).toEqual(new Set(lesson.trees));
         expect(intended.cabin).toBe(false);
+        expect(intended.patches).toEqual(lesson.patches);
         for (let off = -lesson.tolerance; off <= lesson.tolerance; off += 0.25) {
           const near = shot(field, standing, lesson.tree, (lesson.aim + off) * DEG);
           expect(new Set(near.felled), `${String(off)}° off`).toEqual(new Set(lesson.trees));
           expect(near.cabin).toBe(false);
+          expect(near.patches, `${String(off)}° off`).toEqual(lesson.patches);
         }
       },
     );
@@ -81,9 +103,14 @@ describe.each(woodcutting.tutorials.map((tutorial) => [tutorial.name, tutorial] 
         for (const tree of standing) {
           const own = lessonOf.get(tree);
           for (let step = 0; step < 720; step++) {
-            const { felled, cabin } = shot(field, standing, tree, step * 0.5 * DEG);
+            const { felled, cabin, patches } = shot(field, standing, tree, step * 0.5 * DEG);
             for (const other of felled)
               expect(lessonOf.get(other)?.id, `${tree} at ${String(step / 2)}°`).toBe(own?.id);
+            // A mushroom patch is only reached by the lesson it's in.
+            for (const patch of patches)
+              expect(patchLesson.get(patch), `${tree} at ${String(step / 2)}° on ${patch}`).toBe(
+                own?.id,
+              );
             if (cabin && own) cabinLessons.add(own.id);
           }
         }
@@ -100,7 +127,15 @@ describe.each(woodcutting.tutorials.map((tutorial) => [tutorial.name, tutorial] 
 
 describe('lesson aims', () => {
   it('measures how far an aim is from the lesson’s, either way round', () => {
-    const lesson = { id: 'l', text: 't', tree: 'a', aim: 350, tolerance: 5, trees: ['a'] };
+    const lesson = {
+      id: 'l',
+      text: 't',
+      tree: 'a',
+      aim: 350,
+      tolerance: 5,
+      trees: ['a'],
+      patches: [],
+    };
     expect(aimOff(lesson, 5 * DEG)).toBeCloseTo(15);
     expect(aimOff(lesson, -10 * DEG)).toBeCloseTo(0);
     expect(aimOff(lesson, 170 * DEG)).toBeCloseTo(180);
@@ -131,9 +166,9 @@ describe('tutorial data', () => {
   });
 });
 
-/** A round of tutorial `index`, with its events and the logs it banks. */
-function tutorialRound(index: number, seed = 3) {
-  const tutorial = woodcutting.tutorials[index];
+/** A round of the tutorial `id`, with its events, the logs it banks and what it forages. */
+function tutorialRound(id: string, seed = 3) {
+  const tutorial = woodcutting.tutorials.find((entry) => entry.id === id);
   if (!tutorial) throw new Error('No such tutorial');
   const plan = tutorialPlan(woodcutting, tutorial.id);
   const { logger } = testLogger();
@@ -142,6 +177,7 @@ function tutorialRound(index: number, seed = 3) {
   logger.onLog((event) => sink.events.push(event));
   const events: RoundEvent[] = [];
   let banked = 0;
+  const drops: Stack[] = [];
   const round = new WoodcuttingRound(
     plan.clearing,
     {
@@ -156,11 +192,15 @@ function tutorialRound(index: number, seed = 3) {
       view: 'test',
       tutorial,
       tutorialRetry: woodcutting.tutorialRetry,
+      ...(plan.forage && {
+        forage: woodcutting.forage,
+        bankDrops: (stacks: Stack[]) => drops.push(...stacks),
+      }),
       stars: { par: plan.par, ...woodcutting.stars, bonus: woodcutting.starBonus },
     },
     seed,
   );
-  return { round, tutorial, events, sink, banked: () => banked };
+  return { round, tutorial, events, sink, banked: () => banked, drops };
 }
 
 /** Holds the axe at full pull until the marker is on the yellow, then lets go. */
@@ -189,7 +229,7 @@ const types = (sink: { events: LogEvent[] }) => sink.events.map((event) => event
 
 describe('a guided tutorial round', () => {
   it('only lets the lesson’s tree be picked', () => {
-    const { round, sink } = tutorialRound(0);
+    const { round, sink } = tutorialRound('chains');
     round.touchTree('b1');
     expect(round.phase.kind).toBe('pick');
     expect(types(sink)).toContain('woodcutting.lessonOtherTree');
@@ -200,7 +240,7 @@ describe('a guided tutorial round', () => {
   });
 
   it('a missed try banks nothing and stands its trees back up, as often as it takes', () => {
-    const { round, events, sink, banked } = tutorialRound(0);
+    const { round, events, sink, banked } = tutorialRound('chains');
     for (let attempt = 1; attempt <= 2; attempt++) {
       // Felled the wrong way: only a1 goes down.
       fell(round, 'a1', Math.PI);
@@ -226,7 +266,7 @@ describe('a guided tutorial round', () => {
   });
 
   it('every lesson done ends the round with its logs banked, all 3 stars, and says so', () => {
-    const { round, tutorial, events, sink, banked } = tutorialRound(0);
+    const { round, tutorial, events, sink, banked } = tutorialRound('chains');
     for (const lesson of tutorial.lessons) fell(round, lesson.tree, lessonAim(lesson));
     expect(round.phase.kind).toBe('cleared');
     expect(banked()).toBe(9 + 16 + 25);
@@ -252,7 +292,7 @@ describe('a guided tutorial round', () => {
   });
 
   it('in tutorial 2 a cabin hit resets the lesson instead of ending the round', () => {
-    const { round, tutorial, events } = tutorialRound(1);
+    const { round, tutorial, events } = tutorialRound('hazards');
     const [boulder, cabin] = tutorial.lessons;
     if (!boulder || !cabin) throw new Error('Two lessons');
     fell(round, boulder.tree, lessonAim(boulder));
@@ -273,7 +313,7 @@ describe('a guided tutorial round', () => {
   });
 
   it('a missed boulder shot puts the boulder back where it was', () => {
-    const { round, tutorial } = tutorialRound(1);
+    const { round, tutorial } = tutorialRound('hazards');
     const start = round.clearing.boulders[0];
     const lesson = tutorial.lessons[0];
     if (!lesson) throw new Error('No lesson');
@@ -289,5 +329,75 @@ describe('a guided tutorial round', () => {
     expect(round.clearing.boulders[0]).not.toEqual(start);
     round.tick(woodcutting.tutorialRetry.seconds + 0.01);
     expect(round.clearing.boulders[0]).toEqual(start);
+  });
+});
+
+describe('the moss and mushrooms tutorial', () => {
+  it('forages exactly what it lays out: the row’s moss, then the red caps', () => {
+    const { round, tutorial, drops, banked } = tutorialRound('forage');
+    expect([...round.forage.trees.keys()].sort()).toEqual(['f1', 'f2', 'f3', 'm1']);
+    expect(round.forage.patches.map((patch) => patch.id)).toEqual(['p1']);
+    const [moss, mushrooms] = tutorial.lessons;
+    if (!moss || !mushrooms) throw new Error('Two lessons');
+    fell(round, moss.tree, lessonAim(moss));
+    expect(drops).toEqual([{ item: 'moss', count: 5 }]);
+    fell(round, mushrooms.tree, lessonAim(mushrooms));
+    expect(round.phase.kind).toBe('cleared');
+    // The mushroom tree's 1 red cap and the patch's 3.
+    expect(round.drops).toEqual([
+      { item: 'moss', count: 5 },
+      { item: 'red_cap', count: 1 + woodcutting.forage.patches.yield },
+    ]);
+    expect(banked()).toBe(9 + 4);
+  });
+
+  it('a mushroom shot that misses the patch goes again, and forages nothing', () => {
+    const { round, tutorial, drops, sink } = tutorialRound('forage');
+    const [moss, mushrooms] = tutorial.lessons;
+    if (!moss || !mushrooms) throw new Error('Two lessons');
+    fell(round, moss.tree, lessonAim(moss));
+    // Down the screen, away from the patch: nothing lands on it.
+    fell(round, mushrooms.tree, Math.PI / 2);
+    expect(round.phase).toMatchObject({ kind: 'retry' });
+    const retry = sink.events.filter((event) => event.type === 'woodcutting.lessonRetry').at(-1);
+    expect(retry?.data).toMatchObject({ lesson: 'mushrooms', missedPatches: ['p1'] });
+    expect(drops).toEqual([{ item: 'moss', count: 5 }]);
+    round.tick(woodcutting.tutorialRetry.seconds + 0.01);
+    expect(round.hasForaged('tree:m1')).toBe(false);
+    fell(round, mushrooms.tree, lessonAim(mushrooms));
+    expect(round.phase.kind).toBe('cleared');
+  });
+});
+
+describe('foraging by level', () => {
+  const forageLevel = woodcutting.unlocks.find((unlock) => unlock.forage)?.level ?? 1;
+
+  it('random clearings forage nothing below its unlock, and do from it', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      expect(generateClearing(woodcutting, seed, forageLevel - 1).forage).toBe(false);
+      expect(generateClearing(woodcutting, seed, forageLevel).forage).toBe(true);
+    }
+  });
+
+  it('tutorials forage only what their clearing lays out', () => {
+    expect(tutorialPlan(woodcutting, 'chains').forage).toBe(false);
+    expect(tutorialPlan(woodcutting, 'hazards').forage).toBe(false);
+    expect(tutorialPlan(woodcutting, 'forage').forage).toBe(true);
+  });
+
+  it('rejects a forage tutorial before foraging unlocks, or an unknown patch', () => {
+    expect(() =>
+      dataWith((raw) => {
+        const forage = raw.woodcutting.tutorials.find((entry) => entry.id === 'forage');
+        if (forage) forage.level = 2;
+      }),
+    ).toThrow(/moss and mushrooms are not unlocked/);
+    expect(() =>
+      dataWith((raw) => {
+        raw.woodcutting.tutorials
+          .find((entry) => entry.id === 'forage')
+          ?.lessons[1]?.patches?.push('nope');
+      }),
+    ).toThrow(/Unknown patch "nope"/);
   });
 });

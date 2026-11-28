@@ -765,7 +765,7 @@ export class WoodcuttingRound {
     const guide = this.#guide;
     if (guide && !guide.finished) {
       const felled = this.fallers.map((faller) => faller.step.tree);
-      if (guide.judge(felled, cabin) === 'retry') {
+      if (guide.judge(felled, cabin, this.#chainForage?.patches ?? []) === 'retry') {
         this.#miss(felled, cabin);
         return;
       }

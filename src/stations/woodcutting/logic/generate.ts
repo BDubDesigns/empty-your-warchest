@@ -20,6 +20,8 @@ export interface ClearingPlan {
   seed?: number;
   /** The guided tutorial this clearing is for, if it's one. */
   tutorial?: WoodcuttingTutorial;
+  /** Whether this round has moss and mushrooms to forage (from their unlock, or laid out by hand). */
+  forage: boolean;
 }
 
 export interface BestChain {
@@ -104,7 +106,8 @@ export function tutorialPlan(woodcutting: WoodcuttingData, id: string): Clearing
     (sum, lesson) => sum + chainLogs(lesson.trees.length, woodcutting.chainExponent),
     0,
   );
-  return { clearing, par, tutorial };
+  // A hand-made clearing forages only what it lays out.
+  return { clearing, par, tutorial, forage: clearing.forage !== undefined };
 }
 
 /**
@@ -140,6 +143,7 @@ export function generateClearing(
     clearing: chosen.clearing,
     par: clearingPar(chosen.clearing, chainExponent, generator.aimSamples, rules),
     seed,
+    forage: forest.forage,
   };
 }
 

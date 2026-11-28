@@ -83,21 +83,24 @@ export class TutorialGuide {
   }
 
   /**
-   * A try is down: `felled` is every tree it knocked over, `cabin` whether it hit the cabin. Passing
-   * moves on to the next lesson (or finishes the tutorial).
+   * A try is down: `felled` is every tree it knocked over, `cabin` whether it hit the cabin, and
+   * `patches` the mushroom patches it landed on. Passing moves on to the next lesson (or finishes
+   * the tutorial).
    */
-  judge(felled: readonly string[], cabin: boolean): LessonVerdict {
+  judge(felled: readonly string[], cabin: boolean, patches: readonly string[] = []): LessonVerdict {
     const lesson = this.lesson;
     if (!lesson) return 'pass';
     const down = new Set(felled);
     const missing = lesson.trees.filter((tree) => !down.has(tree));
-    if (cabin || missing.length > 0) {
+    const missed = lesson.patches.filter((patch) => !patches.includes(patch));
+    if (cabin || missing.length > 0 || missed.length > 0) {
       this.#log('woodcutting.lessonRetry', {
         lesson: lesson.id,
         try: this.#tries,
         felled,
         missing,
         cabin,
+        ...(lesson.patches.length > 0 && { patches, missedPatches: missed }),
       });
       return 'retry';
     }

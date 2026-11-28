@@ -8,13 +8,15 @@ export type WoodcuttingUnlock = WoodcuttingData['unlocks'][number];
 export function forestAt(woodcutting: WoodcuttingData, level: number) {
   let { trees, forkedShare } = woodcutting.generator;
   let hazards = false;
+  let forage = false;
   for (const unlock of woodcutting.unlocks) {
     if (unlock.level > level) break;
     trees = unlock.trees ?? trees;
     forkedShare = unlock.forkedShare ?? forkedShare;
     hazards ||= unlock.hazards === true;
+    forage ||= unlock.forage === true;
   }
-  return { trees, forkedShare, hazards };
+  return { trees, forkedShare, hazards, forage };
 }
 
 /** Whether the fast-fall switch is unlocked at this level. */

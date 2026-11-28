@@ -252,6 +252,27 @@ const clearingSchema = z.object({
       height: positive,
     })
     .optional(),
+  /**
+   * A hand-made clearing's forage, laid out by hand: what each listed tree drops (moss on its
+   * trunk, red caps at its foot), the moss on listed boulders, and mushroom patches (the forage
+   * rules' size). A hand-made clearing without it forages nothing; random clearings are seeded
+   * from the forage rules' shares instead, once foraging unlocks.
+   */
+  forage: z
+    .object({
+      trees: z
+        .array(
+          z.object({
+            tree: id,
+            moss: z.number().int().min(0).default(0),
+            mushrooms: z.number().int().min(0).default(0),
+          }),
+        )
+        .default([]),
+      boulders: z.array(z.object({ boulder: id, moss: positiveInt })).default([]),
+      patches: z.array(z.object({ id, x: nonNegative, y: nonNegative })).default([]),
+    })
+    .optional(),
 });
 
 /** Feel numbers for the woodcutting mini game. The debug menu can override them live. */
@@ -458,7 +479,8 @@ export const woodcuttingSchema = z.object({
    * tutorial's `level` plays it (level 1: the very first round), until it's finished; then `done`
    * is set and `xp` is given once, like a quest reward. Each lesson asks for one shot: touch
    * `tree`, fell it at `aim` (degrees: 0 right, 90 down the screen, toward the camera) and every
-   * one of `trees` must go down. The guide shows that aim, and says when the aim is within
+   * one of `trees` must go down (and a falling tree must land on every one of `patches`, the
+   * clearing's mushroom patches). The guide shows that aim, and says when the aim is within
    * `tolerance` degrees of it (every aim that close fells them all, so it never lies). A try that
    * leaves any of them standing, or hits the cabin, stands its trees back up (boulders back where
    * they were) and the lesson goes again, as often as it takes; a try that fells more is fine.
@@ -485,6 +507,7 @@ export const woodcuttingSchema = z.object({
               aim: z.number().min(-180).max(360),
               tolerance: z.number().positive().max(45),
               trees: z.array(id).min(1),
+              patches: z.array(id).default([]),
             }),
           )
           .min(1),
@@ -564,6 +587,8 @@ export const woodcuttingSchema = z.object({
       fastFall: z.literal(true).optional(),
       /** From this level random clearings have the cabin and boulders (none before). */
       hazards: z.literal(true).optional(),
+      /** From this level random clearings have moss and mushrooms to forage (none before). */
+      forage: z.literal(true).optional(),
     }),
   ),
   /** The fall and chain speeds the fast-fall switch uses (the faster feel from before Nov 23). */

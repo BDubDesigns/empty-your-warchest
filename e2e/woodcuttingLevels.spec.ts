@@ -9,6 +9,9 @@ const tile = stations.find((station) => station.id === 'tree_line');
 const curve = new XpCurve(tuning.xpCurve);
 const fastFallLevel = woodcutting.unlocks.find((unlock) => unlock.fastFall)?.level ?? 0;
 const hazardsLevel = woodcutting.unlocks.find((unlock) => unlock.hazards)?.level ?? 0;
+const forageLevel = woodcutting.unlocks.find((unlock) => unlock.forage)?.level ?? 0;
+const doneFlag = (id: string) =>
+  woodcutting.tutorials.find((tutorial) => tutorial.id === id)?.done ?? id;
 const allTutorials = woodcutting.tutorials.map((tutorial) => tutorial.done);
 
 /**
@@ -89,16 +92,25 @@ test('below the cabin’s level random clearings have no cabin to warn about', a
   await expect(page.locator('#screen-wood3d')).not.toHaveAttribute('data-lesson', /.+/);
 });
 
-test('the first visit at the cabin’s level opens tutorial 2, the boulder lesson first', async ({
+test('the first visit at the moss level opens the moss and mushrooms tutorial', async ({
   page,
 }) => {
   test.setTimeout(60_000);
-  await openTreeLineAt(page, hazardsLevel, allTutorials.slice(0, 1));
+  await openTreeLineAt(page, forageLevel, [doneFlag('chains')]);
+  await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'moss');
+  await expect(page.locator('.w3d-hint')).toContainText('moss for brewing');
+});
+
+test('the first visit at the cabin’s level opens the cabin tutorial, the boulder lesson first', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTreeLineAt(page, hazardsLevel, [doneFlag('chains'), doneFlag('forage')]);
   await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'boulder');
   await expect(page.locator('.w3d-hint')).toContainText('boulder');
 });
 
-test('after tutorial 2, the first random clearing has a cabin and warns about it once', async ({
+test('after the cabin tutorial, the first random clearing has a cabin and warns about it once', async ({
   page,
 }) => {
   test.setTimeout(60_000);

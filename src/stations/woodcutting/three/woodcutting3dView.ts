@@ -586,7 +586,8 @@ export class Woodcutting3DView implements ScreenView {
         logger: this.#deps.logger,
         feel: () => this.#feel(),
         chainExponent: this.#deps.game.data.woodcutting.chainExponent,
-        forage: game.data.woodcutting.forage,
+        // Moss and mushrooms only once they unlock (or laid out in a tutorial).
+        ...(plan.forage && { forage: game.data.woodcutting.forage }),
         ...(plan.seed !== undefined && { forageSeed: plan.seed }),
         bankDrops: (drops) => {
           for (const stack of drops) game.addItems(stack.item, stack.count);
@@ -2300,6 +2301,14 @@ export class Woodcutting3DView implements ScreenView {
         forage: event.forage,
       };
       this.#bestChain = Math.max(this.#bestChain, event.trees);
+      // A tutorial says what was foraged as it banks: "+5 moss".
+      if (this.#plan?.tutorial) {
+        const items = this.#deps.game.data.items;
+        for (const stack of event.forage.drops) {
+          const name = items.find((item) => item.id === stack.item)?.name ?? stack.item;
+          this.#flash(`+${String(stack.count)} ${name.toLowerCase()}`, 'good', 26);
+        }
+      }
     } else if (event.type === 'felledRest') {
       this.#startRipple(event.steps, event.logs, event.forage);
     } else if (event.type === 'missed') {

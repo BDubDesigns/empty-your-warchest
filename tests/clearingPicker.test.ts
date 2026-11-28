@@ -3,8 +3,14 @@ import { Game, newGameState } from '../src/core';
 import { ClearingPicker, generateClearing, woodcuttingSkill } from '../src/stations/woodcutting';
 import { data, testLogger } from './helpers';
 
-const [chains, hazards] = data.woodcutting.tutorials;
-if (!chains || !hazards) throw new Error('Two woodcutting tutorials in data');
+const tutorial = (id: string) => {
+  const found = data.woodcutting.tutorials.find((entry) => entry.id === id);
+  if (!found) throw new Error(`No tutorial "${id}" in data`);
+  return found;
+};
+const chains = tutorial('chains');
+const forage = tutorial('forage');
+const hazards = tutorial('hazards');
 const skill = woodcuttingSkill(data);
 
 function setup() {
@@ -43,9 +49,14 @@ describe('ClearingPicker', () => {
     ]);
   });
 
-  it('opens tutorial 2 on the first round at its level', async () => {
+  it('opens each later tutorial on the first round at its level: moss at 5, the cabin at 10', async () => {
     const { game, picker, sink, logger } = setup();
     game.markDone(chains.done);
+    game.setLevel(skill, forage.level - 1);
+    expect(picker.next().tutorial).toBeUndefined();
+    game.setLevel(skill, forage.level);
+    expect(picker.next()).toMatchObject({ tutorial: forage, clearing: { id: forage.clearing } });
+    picker.completeTutorial(forage);
     game.setLevel(skill, hazards.level - 1);
     expect(picker.next().tutorial).toBeUndefined();
     game.setLevel(skill, hazards.level);
@@ -53,7 +64,15 @@ describe('ClearingPicker', () => {
     picker.completeTutorial(hazards);
     expect(picker.next().tutorial).toBeUndefined();
     await logger.flush();
-    expect(sink.events.some((event) => event.type === 'woodcutting.tutorialReward')).toBe(true);
+    const rewards = sink.events.filter((event) => event.type === 'woodcutting.tutorialReward');
+    expect(rewards.map((event) => event.data?.tutorial)).toEqual([forage.id, hazards.id]);
+  });
+
+  it('a player who jumps past several levels gets the earliest tutorial due first', () => {
+    const { game, picker } = setup();
+    game.markDone(chains.done);
+    game.setLevel(skill, hazards.level);
+    expect(picker.next().tutorial).toBe(forage);
   });
 
   it('logs the cabin and boulders unlocking when the reward reaches their level', async () => {

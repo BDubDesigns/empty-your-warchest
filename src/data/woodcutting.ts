@@ -62,14 +62,42 @@ export const woodcutting = {
       boulders: [{ id: 'r1', x: 140, y: 130, radius: 20 }],
       cabin: { x: 44, y: 520, width: 64, depth: 96, height: 60 },
     },
+    {
+      id: 'tutorial_forage',
+      width: 360,
+      height: 640,
+      canopyRadius: 28,
+      trunkRadius: 7,
+      canopyStart: 0.3,
+      trees: [
+        // A row of mossy trees.
+        { id: 'f1', x: 90, y: 150, height: 90 },
+        { id: 'f2', x: 160, y: 150, height: 90 },
+        { id: 'f3', x: 230, y: 150, height: 90 },
+        // A mushroom tree knocking the next onto a patch it can't reach itself.
+        { id: 'm1', x: 100, y: 450, height: 90 },
+        { id: 'm2', x: 170, y: 450, height: 90 },
+      ],
+      forage: {
+        trees: [
+          { tree: 'f1', moss: 2 },
+          { tree: 'f2', moss: 1 },
+          { tree: 'f3', moss: 2 },
+          { tree: 'm1', mushrooms: 1 },
+        ],
+        patches: [{ id: 'p1', x: 250, y: 450 }],
+      },
+    },
   ],
   baseClearing: 'tutorial_chains',
-  // Tutorial 1 opens the very first round; tutorial 2 the first round at level 10, when the cabin
-  // and boulders unlock. Aims are degrees (0 right, 90 down the screen); `tolerance` is how close
-  // the aim must be for the guide to say it's lined up (every aim that close works, see the tests).
-  // XP: a tutorial 1 round banks 50 logs (250 XP) and its 3-star bonus 13 more (65 XP); with the
-  // reward, level 10 (1,154 XP) lands after it and about 2 typical rounds of 45 logs (225 XP each):
-  // 250 + 65 + 450 + 2 × 225 = 1,215. A guess, to tune.
+  // Tutorial 1 opens the very first round, the moss and mushrooms one the first round at level 5,
+  // and the cabin and boulders one at level 10, each when what it teaches unlocks. Aims are
+  // degrees (0 right, 90 down the screen); `tolerance` is how close the aim must be for the guide
+  // to say it's lined up (every aim that close works, see the tests). XP (Brandon, Nov 28: each
+  // step a round or two after the last; a guess, to tune): a typical round banks about 45 logs
+  // (225 XP). Tutorial 1 banks 50 logs and a 13-log star bonus (315 XP), + 50 = 365, level 4;
+  // a round later 590, level 6 (5 needs 388). The moss tutorial banks 13 logs and a 3-log bonus
+  // (80 XP), + 150 = 820, level 8; two rounds later 1,270, level 10 (needs 1,154; one is 1,045).
   tutorials: [
     {
       id: 'chains',
@@ -77,7 +105,7 @@ export const woodcutting = {
       done: 'tutorial.woodcutting',
       level: 1,
       clearing: 'tutorial_chains',
-      xp: 450,
+      xp: 50,
       lessons: [
         {
           id: 'row',
@@ -102,6 +130,33 @@ export const woodcutting = {
           aim: 90,
           tolerance: 8,
           trees: ['c1', 'c2', 'c3', 'c4', 'c5'],
+        },
+      ],
+    },
+    {
+      id: 'forage',
+      name: 'Tutorial: moss and mushrooms',
+      done: 'tutorial.woodcutting.forage',
+      level: 5,
+      clearing: 'tutorial_forage',
+      xp: 150,
+      lessons: [
+        {
+          id: 'moss',
+          text: 'Mossy trees drop moss for brewing: fell the row to gather it',
+          tree: 'f1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['f1', 'f2', 'f3'],
+        },
+        {
+          id: 'mushrooms',
+          text: 'Red caps grow at a tree’s foot and in patches: land a tree on the patch',
+          tree: 'm1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['m1', 'm2'],
+          patches: ['p1'],
         },
       ],
     },
@@ -156,7 +211,9 @@ export const woodcutting = {
   stars: { two: 0.4, three: 0.7, cabinCap: 1 },
   starBonus: { two: 0.1, three: 0.25 },
   unlocks: [
-    // Below 10 random clearings are trees only (Brandon, Nov 28): tutorial 2 teaches these.
+    // Below 5 clearings are bare trees (Brandon, Nov 28): the moss tutorial teaches foraging.
+    { level: 5, text: 'Moss and mushrooms', forage: true },
+    // Below 10, no cabin or boulders either (Brandon, Nov 28): the cabin tutorial teaches them.
     { level: 10, text: 'Cabins and boulders', hazards: true },
     { level: 10, text: 'Bigger clearings: up to 20 trees', trees: { min: 16, max: 20 } },
     { level: 20, text: 'Fast fall: a switch for faster falling trees', fastFall: true },

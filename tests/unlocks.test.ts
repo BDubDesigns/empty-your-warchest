@@ -21,12 +21,14 @@ describe('woodcutting unlocks', () => {
       trees: woodcutting.generator.trees,
       forkedShare: woodcutting.generator.forkedShare,
       hazards: false,
+      forage: false,
     });
     expect(forestAt(woodcutting, 10).trees).toEqual({ min: 16, max: 20 });
     expect(forestAt(woodcutting, 35)).toEqual({
       trees: { min: 16, max: 20 },
       forkedShare: 0.2,
       hazards: true,
+      forage: true,
     });
     expect(forestAt(woodcutting, 99).trees).toEqual({ min: 18, max: 22 });
   });

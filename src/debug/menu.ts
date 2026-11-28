@@ -348,12 +348,11 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
     logger.log('debug.clearing', { seed });
     say(`Next woodcutting round plays clearing #${String(seed >>> 0)}`);
   });
-  // One button per tutorial: "Play tutorial 1", "Play tutorial 2", in data order.
-  const playTutorials = deps.game.data.woodcutting.tutorials.map((tutorial, index) => {
+  // One button per tutorial, by its name: "Play tutorial: chains", and so on, in data order.
+  const playTutorials = deps.game.data.woodcutting.tutorials.map((tutorial) => {
     const button = el('button', {
       type: 'button',
-      textContent: `Play tutorial ${String(index + 1)}`,
-      title: tutorial.name,
+      textContent: `Play ${tutorial.name.charAt(0).toLowerCase()}${tutorial.name.slice(1)}`,
     });
     button.addEventListener('click', () => {
       deps.clearings.requestNext({ kind: 'tutorial', tutorial: tutorial.id });
