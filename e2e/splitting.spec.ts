@@ -133,6 +133,14 @@ test('the lightbulb shows the best split, and that log pays no XP', async ({ pag
   await card.getByRole('button', { name: 'Show me', exact: true }).tap();
   await expect(card).toBeHidden();
   await expect(page.locator('.sp-star-text')).toContainText('Shown: no XP');
+  // On the best, the bulb rests; turn away and it lights again, and snaps back with no ask.
+  await expect(bulb).toBeDisabled();
+  const bestTurn = await page.locator('.sp-turn').textContent();
+  await page.getByRole('button', { name: 'Turn the cuts clockwise' }).tap();
+  await expect(bulb).toBeEnabled();
+  await bulb.tap();
+  await expect(card).toBeHidden();
+  await expect(page.locator('.sp-turn')).toHaveText(bestTurn ?? '');
   await expect(bulb).toBeDisabled();
   expect(
     Number(await page.locator('#screen-splitting3d').getAttribute('data-worth')),

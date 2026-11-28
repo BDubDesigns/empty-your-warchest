@@ -68,9 +68,24 @@ describe('showing the best split', () => {
     expect(round.count).toBe(round.best.count);
     expect(round.plan.worth).toBe(round.best.worth);
     expect(events.some((event) => event.type === 'reveal')).toBe(true);
-    // Once shown, there's nothing more to show.
+    // On the best, there's nothing more to show.
     expect(round.canReveal).toBe(false);
     expect(round.reveal()).toBeUndefined();
+  });
+
+  it('turning away from the shown best can be snapped back, still with no XP', () => {
+    const { round, banked, events } = setup();
+    round.reveal();
+    round.choose(4);
+    round.turnTo(0);
+    expect(round.plan.worth).toBeLessThan(round.best.worth);
+    expect(round.canReveal).toBe(true);
+    round.reveal();
+    expect(round.rotation).toBeCloseTo(round.best.rotation);
+    expect(round.plan.worth).toBe(round.best.worth);
+    expect(events.filter((event) => event.type === 'reveal')).toHaveLength(2);
+    splitLog(round);
+    expect(banked()).toEqual({ worth: round.best.worth, xp: 0 });
   });
 
   it('a revealed log pays its staves, with no XP and no star bonus', () => {

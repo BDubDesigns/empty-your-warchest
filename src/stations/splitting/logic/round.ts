@@ -131,9 +131,12 @@ export class SplittingRound {
     return this.#revealed;
   }
 
-  /** Whether the 💡 has anything to show: planning, not shown yet, and not already on the best. */
+  /**
+   * Whether the 💡 has anything to show: planning, and not already on the best. Once shown it
+   * stays open, so turning away from the best can be snapped back (no second ask).
+   */
   get canReveal(): boolean {
-    return this.phase.kind === 'plan' && !this.#revealed && this.plan.worth < this.best.worth;
+    return this.phase.kind === 'plan' && this.plan.worth < this.best.worth;
   }
 
   /** What the head as chosen and turned makes. */
@@ -174,16 +177,18 @@ export class SplittingRound {
 
   /**
    * The 💡: snaps the head and turn to the best plan. The log is marked shown, so it pays its
-   * staves but no XP and no star bonus. Returns the plan, or nothing if there's nothing to show.
+   * staves but no XP and no star bonus. Shown again after turning away, it snaps back. Returns
+   * the plan, or nothing if there's nothing to show.
    */
   reveal(): Plan | undefined {
     if (!this.canReveal) return undefined;
     const had = this.plan;
     const from = { count: this.count, rotation: this.rotation };
+    const again = this.#revealed;
     this.count = this.best.count;
     this.rotation = snapTurn(this.rules, this.best.rotation);
     this.#revealed = true;
-    this.#logReveal('plan', had);
+    this.#logReveal('plan', had, again);
     this.#hooks.onEvent?.({ type: 'reveal', plan: this.best, from });
     return this.best;
   }
@@ -195,10 +200,11 @@ export class SplittingRound {
     return this.best;
   }
 
-  #logReveal(when: 'plan' | 'after', had: Plan): void {
+  #logReveal(when: 'plan' | 'after', had: Plan, again = false): void {
     this.#log('splitting.reveal', {
       log: this.log.id,
       when,
+      again,
       head: this.best.count,
       turn: degrees(this.best.rotation),
       shown: this.best.worth,

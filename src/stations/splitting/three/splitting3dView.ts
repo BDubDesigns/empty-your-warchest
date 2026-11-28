@@ -1256,6 +1256,11 @@ export class Splitting3DView implements ScreenView {
   #askReveal(): void {
     const round = this.#round;
     if (!round?.canReveal) return;
+    // Already shown this log (no XP or bonus anyway): snap straight back, no second ask.
+    if (round.revealed) {
+      round.reveal();
+      return;
+    }
     const note = (answer: string) => {
       this.#deps.logger.log('splitting.revealAsk', { log: round.log.id, answer });
     };
