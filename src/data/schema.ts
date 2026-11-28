@@ -1826,9 +1826,10 @@ const workersSchema = z.object({
           /** Workers here in a new game. */
           start: z.number().int().nonnegative(),
         }),
-        // The farm's: no recipe. Each worker tends `perMinute` plots a minute (src/core/farm.ts):
-        // harvests a ripe one onto the pile and replants what was there.
-        z.object({ plots: id, perMinute: positive, start: z.number().int().nonnegative() }),
+        // The farm's: no recipe. A worker is put on one plot (src/core/farm.ts): it replants the
+        // plot's pinned crop whenever it's empty and harvests it onto the pile when it's ripe.
+        // Workers are put on plots one by one at the farm, so none start there.
+        z.object({ plots: id }),
       ]),
     )
     .min(1),

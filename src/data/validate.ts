@@ -106,7 +106,7 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
       }
     });
   });
-  const crew = workers.jobs.reduce((sum, job) => sum + job.start, 0);
+  const crew = workers.jobs.reduce((sum, job) => sum + ('start' in job ? job.start : 0), 0);
   if (crew > workers.start) issue(['workers', 'jobs'], 'More workers start on jobs than you have');
 
   const firemaking = data.firemaking;
@@ -673,7 +673,7 @@ function checkFletching(
 /**
  * The farm: every crop's seed and harvest are real items (its seed something the bird hunt drops,
  * as seeds only come from birds), plots and crops open from level 1 and grow in level order, and
- * the bands and stars make sense.
+ * the dig, the watering and the stars make sense.
  */
 function checkFarming(
   data: GameData,
@@ -696,13 +696,6 @@ function checkFarming(
     if (seeds.has(crop.seed)) issue([...path, 'seed'], 'Another crop grows from this seed');
     seeds.add(crop.seed);
     if (!itemIds.has(crop.item)) issue([...path, 'item'], `Unknown item "${crop.item}"`);
-    if (crop.band.low >= crop.band.high) {
-      issue([...path, 'band'], 'The band must start under where it ends');
-    }
-    if (crop.band.high >= 1) issue([...path, 'band', 'high'], 'Leave room for mud above the band');
-    if (crop.band.low <= farming.watering.start.max) {
-      issue([...path, 'band', 'low'], 'The band must start above the driest a plot starts');
-    }
   });
   if (!farming.crops.some((crop) => crop.level === 1)) {
     issue(['farming', 'crops'], 'At least one crop must be open from level 1');
@@ -716,14 +709,40 @@ function checkFarming(
       issue(['farming', 'plots', index], 'Plots must grow, in level order');
     }
   });
-  const { start, stars, multiplier } = farming.watering;
-  if (start.min > start.max)
-    issue(['farming', 'watering', 'start'], 'min must not be more than max');
-  if (stars.one > stars.two || stars.two > stars.three) {
-    issue(['farming', 'watering', 'stars'], 'More stars must not need less');
+  const holes = farming.seedsPerHole;
+  if (holes[0]?.level !== 1) {
+    issue(['farming', 'seedsPerHole'], 'The first seeds a hole must be from level 1');
   }
-  if (multiplier.one < 1 || multiplier.one > multiplier.two || multiplier.two > multiplier.three) {
-    issue(['farming', 'watering', 'multiplier'], 'Must be 1 or more, and grow with the stars');
+  holes.forEach((entry, index) => {
+    const before = holes[index - 1];
+    if (before && (entry.count <= before.count || entry.level <= before.level)) {
+      issue(['farming', 'seedsPerHole', index], 'Seeds a hole must grow, in level order');
+    }
+  });
+  const { dig, water, growSpeed } = farming;
+  if (dig.target.min > dig.target.max) {
+    issue(['farming', 'dig', 'target'], 'min must not be more than max');
+  }
+  if (dig.target.min - dig.band - dig.kickUnder <= 0) {
+    issue(['farming', 'dig', 'target'], 'The smallest hole, kicked back, must still be a hole');
+  }
+  if (dig.target.max + dig.band >= dig.most) {
+    issue(['farming', 'dig', 'most'], 'Leave room to dig past the band');
+  }
+  if (dig.kickUnder <= dig.band) {
+    issue(['farming', 'dig', 'kickUnder'], 'The boot must leave the hole under its band');
+  }
+  if (water.band.low >= 1 || water.band.high <= 1) {
+    issue(['farming', 'water', 'band'], 'The band must hold an even wetting (1)');
+  }
+  if (water.puddle < water.band.high) {
+    issue(['farming', 'water', 'puddle'], 'Puddles show past the band, not in it');
+  }
+  if (water.cell * 3 > dig.target.min * water.moundScale * 2) {
+    issue(['farming', 'water', 'cell'], 'The smallest mound must be at least 3 cells across');
+  }
+  if (growSpeed.one !== 1 || growSpeed.one > growSpeed.two || growSpeed.two > growSpeed.three) {
+    issue(['farming', 'growSpeed'], '1 star is the normal pace; more stars must not be slower');
   }
   const { stages, treeDistance, treeHeight } = farming.looks;
   if (stages.sprout > stages.young || stages.young > stages.grown) {

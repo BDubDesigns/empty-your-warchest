@@ -5,7 +5,7 @@ import { onResize, onTap, text } from '../app/phaserUi';
 import { Sfx } from '../app/sfx';
 import { theme } from '../app/theme';
 import { splitDeposit } from '../app/warchestPour';
-import { hasJob, plotRate, workerRate, type Game, type Stack } from '../core';
+import { hasJob, tendsPlots, workerRate, type Game, type Stack } from '../core';
 import { campSpots, type CampSpot } from './layout';
 
 export interface CampDeps {
@@ -101,10 +101,11 @@ export class CampScene extends Phaser.Scene {
     let levelWidth = 10;
     let levelShare = 0;
     const drawLevel = () => levelFill.setSize(levelWidth * levelShare, LEVEL_BAR_HEIGHT);
-    // The station's workers: what they make a minute (the farm's, how often they tend a plot),
-    // − / + to move them on and off, and a Collect button for what they've made.
+    // The station's workers: what they make a minute, − / + to move them on and off, and a
+    // Collect button for what they've made. The farm's go on its plots one by one, at the farm:
+    // its tile says how many plots they tend, with no − / +.
     const rate = spot.kind === 'station' ? workerRate(game.data, spot.id) : undefined;
-    const tends = spot.kind === 'station' ? plotRate(game.data, spot.id) : undefined;
+    const plots = spot.kind === 'station' && tendsPlots(game.data, spot.id);
     const working = spot.kind === 'station' && hasJob(game.data, spot.id);
     const output = text(this, '', { fontSize: '12px', color: theme.fg });
     const crew = text(this, '', { fontSize: '16px', fontStyle: 'bold' });
@@ -141,6 +142,10 @@ export class CampScene extends Phaser.Scene {
       collectLabel,
     ]);
     if (!working) for (const part of workerParts) part.setVisible(false);
+    if (plots) {
+      for (const part of [less.glyph, more.glyph]) part.setVisible(false);
+      for (const part of [less.plate, more.plate]) part.setVisible(false).disableInteractive();
+    }
     if (isChest) {
       levelTrack.setVisible(false);
       levelFill.setVisible(false);
@@ -205,9 +210,12 @@ export class CampScene extends Phaser.Scene {
         if (!working) return;
         const workers = game.crew(spot.id);
         crew.setText(`👷 ${String(workers)}`);
-        const made = rate
-          ? `${itemText(game.data, rate.item, rate.count * workers)}/min`
-          : `a plot every ${String(Math.round(1 / ((tends ?? 1) * workers)))} min`;
+        if (plots) {
+          output.setText(`${String(workers)} of ${String(game.plots)} plots tended`);
+          output.setColor(workers > 0 ? theme.fg : theme.muted);
+          return;
+        }
+        const made = rate ? `${itemText(game.data, rate.item, rate.count * workers)}/min` : '';
         output.setText(workers > 0 ? made : 'No workers');
         output.setColor(workers > 0 ? theme.fg : theme.muted);
         less.plate.setAlpha(workers > 0 ? 1 : 0.4);

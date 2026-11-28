@@ -45,8 +45,8 @@ export class WateringCan {
     this.#body.add(body, rim, handle, spout, rose);
     for (const part of [body, rim, handle, spout, rose]) part.castShadow = true;
     this.group.add(this.#body);
-    // Bigger than life, so it reads on a phone over a 1.5 m plot.
-    this.#body.scale.setScalar(1.5);
+    // A touch bigger than life, so it reads on a phone.
+    this.#body.scale.setScalar(0.8);
 
     this.#drops = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.022, 6, 4),

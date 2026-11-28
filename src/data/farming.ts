@@ -1,7 +1,7 @@
 import type { GameDataInput } from './schema';
 
-// The farm (Farming, first slice). Every number is a first guess, meant to be tuned from playtest
-// logs. Gauges run from 0 (dust dry) to 1 (soaked).
+// The farm (Farming 2.0, Brandon, Nov 28: a round is one plot, dig, plant, cover, water). Every
+// number is a first guess, meant to be tuned from playtest logs. Distances are metres.
 export const farming = {
   // 4 plots to start, more with Farming level.
   plots: [
@@ -9,11 +9,19 @@ export const farming = {
     { level: 10, count: 6 },
     { level: 25, count: 8 },
   ],
+  // Brandon's: 1 seed a hole at 1, 2 at 5, 3 at 10, 4 at 20 and 5 at 30 (capped by the seeds had).
+  seedsPerHole: [
+    { level: 1, count: 1 },
+    { level: 5, count: 2 },
+    { level: 10, count: 3 },
+    { level: 20, count: 4 },
+    { level: 30, count: 5 },
+  ],
   // Woad and sunflowers to start. Red caps in a shady log bed (from the crow's mushroom spores)
-  // come later, with the moss bed.
+  // come later, with the moss bed. Each seed is a plant giving one of its crop.
   crops: [
     {
-      // Thirsty: its band sits high. Blue leaves for Alchemy, the farm's only source of them.
+      // Blue leaves for Alchemy, the farm's only source of them.
       id: 'woad',
       name: 'Woad',
       seed: 'woad_seed',
@@ -21,21 +29,20 @@ export const farming = {
       level: 1,
       starter: 4,
       growMinutes: 10,
-      yield: 3,
-      xp: 4,
-      band: { low: 0.62, high: 0.82 },
+      yield: 1,
+      xp: 12,
+      icon: '🌿',
       look: {
         shape: 'rosette',
         leaf: '#4f7f7a',
         stem: '#3c6a52',
         flower: '#f0d23a',
         centre: '#f0d23a',
-        plants: 4,
         height: 0.46,
       },
     },
     {
-      // Less thirsty, and quicker. Its petals are the yellow for Alchemy (no brew needs one yet).
+      // Quicker. Its petals are the yellow for Alchemy (no brew needs one yet).
       id: 'sunflower',
       name: 'Sunflower',
       seed: 'sunflower_seed',
@@ -43,62 +50,101 @@ export const farming = {
       level: 1,
       starter: 4,
       growMinutes: 6,
-      yield: 2,
-      xp: 5,
-      band: { low: 0.34, high: 0.54 },
+      yield: 1,
+      xp: 10,
+      icon: '🌻',
       look: {
         shape: 'stalk',
         leaf: '#5d9a34',
         stem: '#6f9a3a',
         flower: '#f6c21c',
         centre: '#5a3a1c',
-        plants: 3,
         height: 0.95,
       },
     },
   ],
-  watering: {
-    // About 15–30 s: four plots take about 6 s of pouring, plus moving the can between them.
-    seconds: 30,
-    start: { min: 0.04, max: 0.18 },
-    // Four plots' worth is 2.8 of a gauge: four woad plots need about 2.2 to reach their bands
-    // and 2.9 to reach the top of them, so a careless pour leaves the last one dry.
-    can: { perPlot: 0.7 },
-    // 3 stars only with every plot in its band; 2 from half of them, 1 from a quarter.
-    stars: { one: 0.25, two: 0.5, three: 1 },
-    multiplier: { one: 1.25, two: 1.5, three: 2 },
-    // 3 stars: half a seed back a plot, rounded down, so watering never makes seeds from nothing
-    // (seeds come from birds).
-    seedBonus: { three: 0.5 },
+  dig: {
+    // A hole 0.2–0.32 m across its radius, ±3.5 cm to land in the band: about a second of the
+    // shovel, three of the spade.
+    target: { min: 0.2, max: 0.32 },
+    band: 0.035,
+    minToPlant: 0.5,
+    most: 0.48,
+    // The boot fills it back to 6 cm under the target: just under the band, a second of spade.
+    kickUnder: 0.06,
   },
+  cover: { sectors: 8, spread: 0.35, need: 0.85 },
+  water: {
+    // The mound is 1.6 times the hole: 9 to 13 cells of 7.5 cm across, the can wetting a spot 5
+    // cells wide. Rows two cells apart at about 0.6–0.8 m/s water it evenly in 4–8 s; lingering
+    // about a second puddles a spot.
+    moundScale: 1.6,
+    cell: 0.075,
+    kernel: [1, 0.6, 0.22],
+    band: { low: 0.55, high: 1.7 },
+    puddle: 1.9,
+    doneAt: 0.4,
+    good: 0.7,
+  },
+  // Brandon's: 1 star is the normal pace, 2 grow 15% faster, 3 grow 25% faster.
+  growSpeed: { one: 1, two: 1.15, three: 1.25 },
+  rewater: { after: 0.5, bonus: 1 },
   worker: { stars: 1 },
   looks: {
     plotSize: 1.5,
     plotGap: 0.42,
     columns: 2,
-    bedHeight: 0.14,
+    bedHeight: 0.22,
     pitch: 56,
+    roundPitch: 52,
     fov: 38,
     margin: 0.45,
+    roundView: 1.25,
     stages: { sprout: 0.08, young: 0.35, grown: 0.7 },
-    soil: { dry: '#b48a5c', wet: '#4e3420', mud: '#3b2a1e' },
+    soil: { dry: '#e8d8c2', wet: '#4a3426', dug: '#a27a58', puddle: '#6f8790' },
+    soilLift: 1.3,
+    holeDepth: 0.6,
+    pileHeight: 0.17,
+    moundHeight: 0.1,
     treeDistance: { min: 11, max: 22 },
     treeHeight: { min: 4, max: 7 },
     seed: 23,
     tiers: {
-      high: { pixelRatio: 2, shadows: true, grass: true, furrows: true, trees: 18, drops: 36 },
-      low: { pixelRatio: 1.5, shadows: false, grass: false, furrows: false, trees: 8, drops: 14 },
+      high: {
+        pixelRatio: 2,
+        shadows: true,
+        grass: true,
+        soilSegments: 64,
+        trees: 18,
+        drops: 36,
+        clods: 90,
+      },
+      low: {
+        pixelRatio: 1.5,
+        shadows: false,
+        grass: false,
+        soilSegments: 32,
+        trees: 8,
+        drops: 14,
+        clods: 36,
+      },
     },
   },
   feel: {
-    // Woad's band is 0.2 wide: half a second of pouring; reaching it takes about 1.3 s.
-    pourRate: 0.4,
+    shovelRate: 0.075,
+    spadeRate: 0.022,
+    bootRate: 0.14,
+    scoopSeconds: 0.32,
+    pourRate: 4,
     liftPx: 70,
-    dryEndSeconds: 0.6,
+    pushPerMetre: 7,
     shakeStrength: 1,
-    buzzPlantMs: 10,
-    buzzBandMs: 18,
-    buzzMudMs: 50,
+    buzzScoopMs: 12,
+    buzzKickMs: 16,
+    buzzBandMs: 24,
+    buzzSeedMs: 8,
+    buzzPushMs: 6,
+    buzzPuddleMs: 30,
     buzzHarvestMs: 14,
   },
 } satisfies GameDataInput['farming'];

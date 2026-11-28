@@ -518,7 +518,7 @@ describe('hunting stand workers', () => {
     const job = data.workers.jobs.find(
       (entry) => 'recipe' in entry && entry.recipe === 'hunt_flock',
     );
-    expect((job?.perMinute ?? 0) * 3).toBeLessThan(2);
+    expect((job && 'perMinute' in job ? job.perMinute : 0) * 3).toBeLessThan(2);
   });
 });
 

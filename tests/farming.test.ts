@@ -5,26 +5,39 @@ import {
   MemoryStore,
   SaveStore,
   WorkClock,
+  canRewater,
+  growMinutes,
+  growSpeed,
   growth,
   harvestOf,
   isRipe,
-  multiplierFor,
   newGameState,
   plotCount,
-  seedBonus,
+  roundStars,
+  seedsPerHole,
+  seedsToPlant,
   stageOf,
-  wateringStars,
   type GameState,
   type LogEvent,
-  type Watering,
+  type Planting,
 } from '../src/core';
 import { parseGameData, type Farming } from '../src/data';
-import { canCapacity, soilState, WateringRound } from '../src/stations/farming';
+import {
+  Cover,
+  Dig,
+  MoistureGrid,
+  PlotRound,
+  RewaterRound,
+  Sweep,
+  kernelAt,
+  type PlotRoundResult,
+} from '../src/stations/farming';
 import { plotLayout, plotsCrossed } from '../src/stations/farming/logic/layout';
 import { data, editableRawData, testLogger } from './helpers';
 
 const MINUTE = 60_000;
 const rules: Farming = data.farming;
+const feel = rules.feel;
 const woad = rules.crops.find((crop) => crop.id === 'woad');
 const sunflower = rules.crops.find((crop) => crop.id === 'sunflower');
 if (!woad || !sunflower) throw new Error('No woad or sunflower in the data');
@@ -50,35 +63,76 @@ function recorder() {
 const events = (sink: readonly LogEvent[], type: string) =>
   sink.filter((event) => event.type === type);
 
-/** A watering of `plots` for `game`, with the round's records going into the game. */
-function watering(game: Game, plots: { plot: number; crop: string }[], seed = 'test') {
+/** A round at plot 0 of woad with `seeds`, its result recorded when it ends. */
+function round(seeds = 1, seed: string | number = 'test') {
   const { logger, sink } = recorder();
-  const round = new WateringRound(rules, rules.feel, plots, canCapacity(rules, game.plots), seed, {
+  const results: PlotRoundResult[] = [];
+  const play = new PlotRound(rules, feel, { plot: 0, crop: woad as never, seeds }, seed, {
     logger,
     level: 1,
-    record: (plot, water) => {
-      game.water(plot, water);
-    },
-    bank: (seeds) => {
-      for (const stack of seeds) game.addItems(stack.item, stack.count);
-    },
+    record: (result) => results.push(result),
   });
-  return { round, sink };
+  return { play, sink, results };
 }
 
-/** Pours on `plot` until its gauge reaches `level` (in small steps), then lifts the can. */
-function pourTo(round: WateringRound, plot: number, level: number) {
-  const gauge = round.gauge(plot);
-  if (!gauge) throw new Error(`No gauge on plot ${String(plot)}`);
-  round.aim(plot, true);
-  for (let step = 0; step < 2000 && gauge.moisture < level && round.water > 0; step++) {
-    round.tick(1 / 120);
+/** Holds the finger down with the current tool until `until(size)`, in small steps. */
+function digWhile(play: PlotRound, until: (size: number) => boolean) {
+  play.hold(true);
+  for (let step = 0; step < 20_000 && !until(play.dig.size); step++) play.tick(1 / 120);
+  play.hold(false);
+}
+
+/** Digs to the middle of the band: the shovel most of the way, the spade to finish. */
+function digToBand(play: PlotRound) {
+  const { dig } = play;
+  digWhile(play, (size) => size >= dig.low - 0.02);
+  play.setTool('spade');
+  digWhile(play, (size) => size >= dig.target);
+}
+
+/** Pushes every heap in from the rim to the middle, until it's covered. */
+function coverAll(play: PlotRound) {
+  const cover = play.cover;
+  if (!cover) throw new Error('Not covering');
+  const covering = () => play.phase === 'cover';
+  for (let pass = 0; pass < 10 && covering(); pass++) {
+    for (let heap = 0; heap < cover.heaps.length && covering(); heap++) {
+      const angle = cover.angleOf(heap);
+      const out = cover.hole * 2;
+      play.push(
+        { x: Math.cos(angle) * out, z: Math.sin(angle) * out },
+        { x: Math.cos(angle) * cover.hole * 0.2, z: Math.sin(angle) * cover.hole * 0.2 },
+      );
+    }
   }
-  round.aim(plot, false);
-  round.tick(1 / 120);
 }
 
-describe('plots and planting', () => {
+/**
+ * Sweeps the can over a mound of `radius` in rows `gap` m apart at `speed` m/s (back and forth,
+ * the can pouring all the way): an even, careful watering.
+ */
+function sweepRows(
+  aim: (spout: { x: number; z: number } | undefined, pouring: boolean) => void,
+  tick: (dt: number) => void,
+  radius: number,
+  speed: number,
+  gap: number,
+) {
+  const dt = 1 / 120;
+  let direction = 1;
+  for (let z = -radius + gap / 2; z <= radius; z += gap) {
+    const half = Math.sqrt(Math.max(radius * radius - z * z, 0));
+    for (let x = -half; x <= half; x += speed * dt) {
+      aim({ x: x * direction, z }, true);
+      tick(dt);
+    }
+    direction = -direction;
+  }
+  aim(undefined, false);
+  tick(dt);
+}
+
+describe('plots and seeds', () => {
   it('opens 4 plots at level 1, more with Farming level', () => {
     expect(plotCount(rules, 1)).toBe(4);
     expect(plotCount(rules, 9)).toBe(4);
@@ -88,42 +142,72 @@ describe('plots and planting', () => {
     expect(game.plots).toBe(6);
   });
 
+  it('puts 1 seed in a hole at 1, 2 at 5, 3 at 10, 4 at 20 and 5 at 30, capped by the seeds had', () => {
+    expect([1, 4, 5, 9, 10, 19, 20, 29, 30, 99].map((level) => seedsPerHole(rules, level))).toEqual(
+      [1, 1, 2, 2, 3, 3, 4, 4, 5, 5],
+    );
+    expect(seedsToPlant(rules, 30, 3)).toBe(3);
+    expect(seedsToPlant(rules, 30, 9)).toBe(5);
+    expect(seedsToPlant(rules, 10, 0)).toBe(0);
+    const { game } = newGame({ woad_seed: 7 }, 20);
+    expect(game.seedsFor('woad')).toBe(4);
+  });
+
   it('gives a starter pack of seeds once, when a crop opens', () => {
     const { game, sink } = newGame();
     expect(game.starterSeeds()).toEqual([
       { item: 'woad_seed', count: woad.starter },
       { item: 'sunflower_seed', count: sunflower.starter },
     ]);
-    expect(game.inventory.count('woad_seed')).toBe(woad.starter);
     expect(game.starterSeeds()).toEqual([]);
     expect(events(sink, 'farming.starter')).toHaveLength(2);
   });
 
-  it('plants any crop in any empty open plot, a seed each, and logs the growth starting', () => {
-    const { game, sink } = newGame({ woad_seed: 2, sunflower_seed: 1 });
-    expect(game.plant(0, 'woad', 0)).toBe(true);
-    expect(game.plant(3, 'sunflower', 0)).toBe(true);
-    expect(game.inventory.count('woad_seed')).toBe(1);
-    expect(game.inventory.count('sunflower_seed')).toBe(0);
+  it('plants an empty open plot with as many seeds as a hole takes, and logs it', () => {
+    const { game, sink } = newGame({ woad_seed: 5, sunflower_seed: 1 }, 10);
+    expect(game.plant(0, 'woad', 0, { stars: 3, by: 'player' })).toMatchObject({ seeds: 3 });
+    expect(game.inventory.count('woad_seed')).toBe(2);
+    // Fewer seeds left than a hole takes: all of them.
+    expect(game.plant(1, 'woad', 0, { stars: 1, by: 'player' })?.seeds).toBe(2);
     // Taken, out of seeds, or not open yet.
-    expect(game.plant(0, 'woad', 0)).toBe(false);
-    expect(game.plant(1, 'sunflower', 0)).toBe(false);
-    expect(game.plant(4, 'woad', 0)).toBe(false);
-    expect(game.farm.plots[0]?.planting).toEqual({ crop: 'woad', plantedAt: 0 });
-    expect(game.farm.plots[3]?.planting?.crop).toBe('sunflower');
-    expect(events(sink, 'farming.plant').map((event) => event.data)).toEqual([
-      { plot: 0, crop: 'woad', at: 0, growMinutes: woad.growMinutes, seedsLeft: 1 },
-      { plot: 3, crop: 'sunflower', at: 0, growMinutes: sunflower.growMinutes, seedsLeft: 0 },
-    ]);
+    expect(game.plant(0, 'sunflower', 0, { stars: 1, by: 'player' })).toBeUndefined();
+    expect(game.plant(2, 'woad', 0, { stars: 1, by: 'player' })).toBeUndefined();
+    expect(game.plant(6, 'sunflower', 0, { stars: 1, by: 'player' })).toBeUndefined();
+    expect(events(sink, 'farming.plant')[0]?.data).toEqual({
+      plot: 0,
+      crop: 'woad',
+      at: 0,
+      seeds: 3,
+      stars: 3,
+      by: 'player',
+      growMinutes: Math.round((woad.growMinutes / rules.growSpeed.three) * 100) / 100,
+      seedsLeft: 2,
+    });
+  });
+
+  it('skips: plants straight away at 1 star with the most seeds, and logs the skip', () => {
+    const { game, sink } = newGame({ sunflower_seed: 9 }, 5);
+    const planting = game.skip(2, 'sunflower', 4);
+    expect(planting).toEqual({
+      crop: 'sunflower',
+      plantedAt: 4,
+      seeds: 2,
+      stars: rules.worker.stars,
+      by: 'skip',
+    });
+    expect(game.inventory.count('sunflower_seed')).toBe(7);
+    expect(events(sink, 'farming.skip')[0]?.data).toEqual({
+      plot: 2,
+      crop: 'sunflower',
+      seeds: 2,
+    });
   });
 
   it('finds the plots a swipe crosses, in order, even a fast one', () => {
     const { spots } = plotLayout(rules.looks, 4);
     const [first, second, , fourth] = spots;
     if (!first || !second || !fourth) throw new Error('No plots');
-    // Across the top row in one move: both plots, left to right.
     expect(plotsCrossed(spots, rules.looks.plotSize, first, second)).toEqual([0, 1]);
-    // Corner to corner.
     expect(plotsCrossed(spots, rules.looks.plotSize, first, fourth)).toEqual([0, 3]);
     expect(plotsCrossed(spots, rules.looks.plotSize, { x: 50, z: 50 }, { x: 51, z: 50 })).toEqual(
       [],
@@ -131,221 +215,331 @@ describe('plots and planting', () => {
   });
 });
 
-describe('watering', () => {
-  it('gives each plot a gauge with its crop band, starting dry', () => {
-    const { game } = newGame({ woad_seed: 1, sunflower_seed: 1 });
-    game.plant(0, 'woad', 0);
-    game.plant(1, 'sunflower', 0);
-    const { round } = watering(game, [
-      { plot: 0, crop: 'woad' },
-      { plot: 1, crop: 'sunflower' },
-    ]);
-    const [thirsty, sunny] = round.gauges;
-    expect(thirsty?.band).toEqual(woad.band);
-    expect(sunny?.band).toEqual(sunflower.band);
-    // Woad is thirstier than sunflowers.
-    expect(woad.band.low).toBeGreaterThan(sunflower.band.high);
-    for (const gauge of round.gauges) {
-      expect(gauge.moisture).toBeGreaterThanOrEqual(rules.watering.start.min);
-      expect(gauge.moisture).toBeLessThanOrEqual(rules.watering.start.max);
-      expect(gauge.state).toBe('dry');
+describe('digging', () => {
+  const target = 0.26;
+
+  it('digs at a steady clip while held: the shovel fast, the spade slow', () => {
+    const dig = new Dig(rules.dig, feel, target);
+    dig.tick(1);
+    expect(dig.size).toBe(0);
+    dig.hold(true);
+    dig.tick(1);
+    expect(dig.size).toBeCloseTo(feel.shovelRate);
+    dig.setTool('spade');
+    dig.tick(1);
+    expect(dig.size).toBeCloseTo(feel.shovelRate + feel.spadeRate);
+    expect(feel.spadeRate).toBeLessThan(feel.shovelRate / 2);
+    dig.hold(false);
+    dig.tick(1);
+    expect(dig.size).toBeCloseTo(feel.shovelRate + feel.spadeRate);
+    // Two holds: the shovel's, and the spade's after the switch.
+    expect(dig.holds.map((hold) => hold.tool)).toEqual(['shovel', 'spade']);
+    expect(dig.switches).toBe(1);
+  });
+
+  it('reads the hole against its ring: under, in the band, or dug past it', () => {
+    const states: string[] = [];
+    const dig = new Dig(rules.dig, feel, target, (event) => {
+      if (event.type === 'state') states.push(event.state);
+    });
+    expect(dig.low).toBeCloseTo(target - rules.dig.band);
+    expect(dig.high).toBeCloseTo(target + rules.dig.band);
+    dig.hold(true);
+    for (let step = 0; step < 2000 && dig.size < dig.high + 0.01; step++) dig.tick(1 / 60);
+    expect(states).toEqual(['band', 'over']);
+    expect(dig.state).toBe('over');
+  });
+
+  it('can only be dug so far, and the seeds go in from part of the target', () => {
+    const dig = new Dig(rules.dig, feel, target);
+    expect(dig.canPlant).toBe(false);
+    dig.hold(true);
+    dig.tick((target * rules.dig.minToPlant) / feel.shovelRate + 0.01);
+    expect(dig.canPlant).toBe(true);
+    dig.tick(60);
+    expect(dig.size).toBe(rules.dig.most);
+  });
+
+  it('kicks dirt back with the boot to a little under the right size, never further', () => {
+    const kicks: number[] = [];
+    let floor = 0;
+    const dig = new Dig(rules.dig, feel, target, (event) => {
+      if (event.type === 'kick') kicks.push(event.size);
+      if (event.type === 'floor') floor++;
+    });
+    dig.hold(true);
+    dig.tick(0.45 / feel.shovelRate);
+    expect(dig.state).toBe('over');
+    dig.setTool('boot');
+    dig.tick(30);
+    expect(dig.size).toBeCloseTo(target - rules.dig.kickUnder);
+    expect(dig.size).toBeLessThan(dig.low);
+    expect(dig.state).toBe('under');
+    expect(kicks.length).toBeGreaterThan(0);
+    expect(floor).toBeGreaterThan(0);
+    // A bit has to be dug out again: the spade takes it back into the band.
+    dig.setTool('spade');
+    dig.tick((rules.dig.kickUnder - rules.dig.band / 2) / feel.spadeRate);
+    expect(dig.state).toBe('band');
+    // At the floor, the boot does nothing.
+    const small = new Dig(rules.dig, feel, target);
+    small.setTool('boot');
+    small.hold(true);
+    small.tick(5);
+    expect(small.size).toBe(0);
+  });
+});
+
+describe('a round at a plot', () => {
+  it('picks the hole size from the seed: the same seed, the same ring', () => {
+    const a = round(1, 'plot:0@12').play;
+    const b = round(1, 'plot:0@12').play;
+    const c = round(1, 'plot:0@13').play;
+    expect(a.dig.target).toBe(b.dig.target);
+    expect(a.dig.target).not.toBe(c.dig.target);
+    for (const play of [a, b, c]) {
+      expect(play.dig.target).toBeGreaterThanOrEqual(rules.dig.target.min);
+      expect(play.dig.target).toBeLessThanOrEqual(rules.dig.target.max);
     }
   });
 
-  it('pours only while held over a plot in the watering, at the pour rate', () => {
-    const { game } = newGame({ woad_seed: 1 });
-    game.plant(0, 'woad', 0);
-    const { round } = watering(game, [{ plot: 0, crop: 'woad' }]);
-    const gauge = round.gauge(0);
-    if (!gauge) throw new Error('No gauge');
-    const start = gauge.moisture;
-    // Held over a plot not being watered, or over the plot but not held: nothing.
-    round.aim(2, true);
-    round.tick(1);
-    round.aim(0, false);
-    round.tick(1);
-    expect(gauge.moisture).toBe(start);
-    round.aim(0, true);
-    round.tick(0.5);
-    expect(gauge.moisture).toBeCloseTo(start + rules.feel.pourRate * 0.5);
-    expect(round.water).toBeCloseTo(round.capacity - rules.feel.pourRate * 0.5);
+  it('digs, sows, covers and waters, in that order, for 3 stars, and logs each step', () => {
+    const { play, sink, results } = round(3);
+    expect(play.finishDig()).toBe(false);
+    digToBand(play);
+    expect(play.dropSeed()).toBe(false);
+    expect(play.finishDig()).toBe(true);
+    expect(play.phase).toBe('sow');
+    play.dropSeed();
+    play.dropSeed();
+    expect(play.phase).toBe('sow');
+    play.dropSeed();
+    expect(play.phase).toBe('cover');
+    // Covering is needed to finish: no watering yet.
+    expect(play.finishWater()).toBe(false);
+    coverAll(play);
+    expect(play.phase).toBe('water');
+    const sweep = play.sweep;
+    if (!sweep) throw new Error('No sweep');
+    expect(play.finishWater()).toBe(false);
+    sweepRows(
+      (spout, on) => {
+        play.aim(spout, on);
+      },
+      (dt) => {
+        play.tick(dt);
+      },
+      play.moundRadius,
+      0.8,
+      sweep.grid.cell * 2,
+    );
+    expect(play.finishWater()).toBe(true);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ seeds: 3, stars: 3, reason: 'done' });
+    expect(results[0]?.water?.good).toBe(true);
+    for (const type of [
+      'farming.roundStart',
+      'farming.dig',
+      'farming.tool',
+      'farming.hole',
+      'farming.sow',
+      'farming.cover',
+      'farming.water',
+      'farming.stars',
+    ]) {
+      expect(events(sink, type).length, type).toBeGreaterThan(0);
+    }
+    expect(events(sink, 'farming.roundStart')[0]?.data?.feel).toEqual(feel);
+    expect(events(sink, 'farming.hole')[0]?.data).toMatchObject({ inBand: true });
+    expect(events(sink, 'farming.stars')[0]?.data).toMatchObject({
+      stars: 3,
+      hole: true,
+      water: true,
+    });
   });
 
-  it('reads each gauge against its band: dry, in it, or mud past it', () => {
-    expect(soilState(0.2, woad.band)).toBe('dry');
-    expect(soilState(woad.band.low, woad.band)).toBe('good');
-    expect(soilState(woad.band.high, woad.band)).toBe('good');
-    expect(soilState(woad.band.high + 0.01, woad.band)).toBe('mud');
-  });
-
-  it('turns a plot to mud when it is poured past its band, a miss that stays', () => {
-    const { game } = newGame({ sunflower_seed: 1 });
-    game.plant(0, 'sunflower', 0);
-    const { round, sink } = watering(game, [{ plot: 0, crop: 'sunflower' }]);
-    pourTo(round, 0, sunflower.band.high + 0.1);
-    expect(round.gauge(0)?.state).toBe('mud');
-    round.finish();
-    expect(round.result).toMatchObject({ stars: 0, inBand: 0, mud: 1 });
-    expect(game.farm.plots[0]?.planting?.water).toMatchObject({ inBand: false, by: 'player' });
-    const [pour] = events(sink, 'farming.pour');
-    expect(pour?.data).toMatchObject({ plot: 0, crop: 'sunflower', state: 'mud', hit: false });
-  });
-
-  it('holds a set amount of water: four plots of woad take most of the can', () => {
-    const { game } = newGame({}, 1);
-    expect(canCapacity(rules, game.plots)).toBeCloseTo(rules.watering.can.perPlot * 4);
-    const needed = 4 * (woad.band.low - rules.watering.start.min);
-    const topped = 4 * (woad.band.high - rules.watering.start.max);
-    expect(canCapacity(rules, 4)).toBeGreaterThan(needed);
-    expect(canCapacity(rules, 4)).toBeLessThan(4 * woad.band.high);
-    expect(topped).toBeGreaterThan(0);
-  });
-
-  it('runs dry: the can stops pouring and the watering ends soon after', () => {
-    const { game } = newGame({ woad_seed: 4 });
-    for (let plot = 0; plot < 4; plot++) game.plant(plot, 'woad', 0);
-    const plots = [0, 1, 2, 3].map((plot) => ({ plot, crop: 'woad' }));
-    const { round } = watering(game, plots);
-    // Soak the first plots to the brim: the last one gets what's left, if any.
-    for (const plot of [0, 1, 2, 3]) pourTo(round, plot, 1);
-    expect(round.water).toBe(0);
-    for (let step = 0; step < 200 && round.phase === 'water'; step++) round.tick(1 / 60);
-    expect(round.result?.reason).toBe('dry');
-    const poured = round.gauges.reduce((sum, gauge) => sum + gauge.poured, 0);
-    expect(poured).toBeCloseTo(round.capacity);
-  });
-
-  it('gives stars from the share of plots in their band', () => {
-    const { stars } = rules.watering;
-    expect(wateringStars(stars, 4, 4)).toBe(3);
-    expect(wateringStars(stars, 3, 4)).toBe(2);
-    expect(wateringStars(stars, 2, 4)).toBe(2);
-    expect(wateringStars(stars, 1, 4)).toBe(1);
-    expect(wateringStars(stars, 0, 4)).toBe(0);
-    expect(wateringStars(stars, 1, 1)).toBe(3);
-  });
-
-  it('3 stars: every plot in its band, the bigger multiplier and extra seeds', () => {
-    const { game, sink } = newGame({ woad_seed: 2, sunflower_seed: 2 });
-    for (const [plot, crop] of [
-      [0, 'woad'],
-      [1, 'woad'],
-      [2, 'sunflower'],
-      [3, 'sunflower'],
+  it('gives a star for the hole and one for the watering, each on its own', () => {
+    expect(roundStars(false, false)).toBe(1);
+    expect(roundStars(true, false)).toBe(2);
+    expect(roundStars(false, true)).toBe(2);
+    expect(roundStars(true, true)).toBe(3);
+    // Overdug and left that way, then a careless watering: 1 star, still planted.
+    const { play, results } = round(1);
+    digWhile(play, (size) => size > play.dig.high + 0.02);
+    play.finishDig();
+    play.dropSeed();
+    coverAll(play);
+    // Lingering on a few spots: puddles there, dry between them.
+    const out = play.moundRadius * 0.55;
+    for (const [x, z] of [
+      [0, 0],
+      [out, 0],
+      [-out, 0],
+      [0, out],
+      [0, -out],
     ] as const) {
-      game.plant(plot, crop, 0);
+      play.aim({ x, z }, true);
+      for (let step = 0; step < 60; step++) play.tick(1 / 60);
     }
-    const plots = game.farm.plots.map((entry, plot) => ({
-      plot,
-      crop: entry.planting?.crop ?? '',
-    }));
-    const { round, sink: roundSink } = watering(game, plots);
-    for (const { plot, crop } of plots) {
-      const band = crop === 'woad' ? woad.band : sunflower.band;
-      pourTo(round, plot, (band.low + band.high) / 2);
-    }
-    round.finish();
-    expect(round.result).toMatchObject({ stars: 3, inBand: 4, plots: 4, reason: 'done' });
-    // Half a seed back a plot, rounded down: one of each.
-    expect(round.result?.bonus).toEqual([
-      { item: 'woad_seed', count: 1 },
-      { item: 'sunflower_seed', count: 1 },
-    ]);
-    expect(game.inventory.count('woad_seed')).toBe(1);
-    for (const plot of [0, 1, 2, 3]) {
-      expect(game.farm.plots[plot]?.planting?.water).toMatchObject({ stars: 3, inBand: true });
-    }
-    expect(events(roundSink, 'farming.pour')).toHaveLength(4);
-    expect(events(roundSink, 'farming.waterEnd')[0]?.data).toMatchObject({ stars: 3, inBand: 4 });
-    expect(events(sink, 'farming.plant')).toHaveLength(4);
+    const sweep = play.sweep;
+    if (!sweep) throw new Error('No sweep');
+    expect(sweep.ready).toBe(true);
+    play.finishWater();
+    expect(results[0]).toMatchObject({ stars: 1, seeds: 1 });
+    expect(results[0]?.hole.inBand).toBe(false);
+    expect(results[0]?.water?.good).toBe(false);
+    expect(results[0]?.water?.puddles).toBeGreaterThan(0);
+    expect(results[0]?.water?.dry).toBeGreaterThan(0);
   });
 
-  it('never makes seeds from nothing: one plot at 3 stars gives none back', () => {
-    expect(seedBonus(rules, 3, ['woad'])).toEqual([]);
-    expect(seedBonus(rules, 2, ['woad', 'woad', 'woad', 'woad'])).toEqual([]);
-    expect(seedBonus(rules, 3, ['woad', 'woad', 'woad', 'woad'])).toEqual([
-      { item: 'woad_seed', count: 2 },
-    ]);
+  it('plants with the stars so far when left once the seeds are in; nothing before', () => {
+    const early = round(2);
+    digToBand(early.play);
+    early.play.exit();
+    expect(early.results).toEqual([]);
+    const late = round(2);
+    digToBand(late.play);
+    late.play.finishDig();
+    late.play.dropSeed();
+    late.play.dropSeed();
+    late.play.exit();
+    expect(late.results[0]).toMatchObject({ seeds: 2, stars: 2, reason: 'leave' });
+    expect(events(late.sink, 'farming.stars')[0]?.data).toMatchObject({ leftAt: 'cover' });
   });
 
-  it('is once per planting', () => {
-    const { game } = newGame({ woad_seed: 1 });
-    game.plant(0, 'woad', 0);
-    const water: Watering = { stars: 2, inBand: true, moisture: 0.7, by: 'player' };
-    expect(game.water(0, water)).toBe(true);
-    expect(game.water(0, { ...water, stars: 3 })).toBe(false);
-    expect(game.farm.plots[0]?.planting?.water?.stars).toBe(2);
-    // Nothing to water in an empty plot.
-    expect(game.water(1, water)).toBe(false);
+  it('moves the pile in as it is pushed: a wedge at a time, inward strokes only', () => {
+    const cover = new Cover(rules.cover, 0.25, feel.pushPerMetre);
+    expect(cover.filled).toBe(0);
+    // Outward, or from far off the pile: nothing.
+    expect(cover.push({ x: 0.1, z: 0 }, { x: 0.4, z: 0 })).toBe(0);
+    expect(cover.push({ x: 5, z: 0 }, { x: 4, z: 0 })).toBe(0);
+    const moved = cover.push({ x: 0.4, z: 0 }, { x: 0.35, z: 0 });
+    expect(moved).toBeGreaterThan(0);
+    // The heap it was over gives the most; the ones beside it a share.
+    const [first, second] = cover.heaps;
+    const last = cover.heaps[cover.heaps.length - 1];
+    expect(first).toBeLessThan(second ?? 1);
+    expect(second).toBeCloseTo(last ?? 0);
+    expect(second).toBeLessThan(1);
+    expect(cover.heaps[3]).toBe(1);
+    expect(cover.covered).toBe(false);
+  });
+});
+
+describe('watering: sweep the soil', () => {
+  const radius = 0.4;
+
+  it('counts the cells in the mound, and soaks the spout spot most, its rings less', () => {
+    const grid = new MoistureGrid(rules.water, radius);
+    expect(grid.size % 2).toBe(1);
+    expect(grid.size * grid.cell).toBeCloseTo(radius * 2, 0);
+    expect(grid.count).toBeGreaterThan(grid.size * grid.size * 0.7);
+    expect(grid.count).toBeLessThan(grid.size * grid.size);
+    // A bigger mound has more cells, the same size.
+    expect(new MoistureGrid(rules.water, radius * 1.5).count).toBeGreaterThan(grid.count * 1.8);
+    const middle = (grid.size - 1) / 2;
+    grid.soak(0, 0, 1);
+    expect(grid.get(middle, middle)).toBeCloseTo(rules.water.kernel[0] ?? 0);
+    expect(grid.get(middle + 1, middle)).toBeCloseTo(rules.water.kernel[1] ?? 0);
+    expect(grid.get(middle, middle + 2)).toBeCloseTo(rules.water.kernel[2] ?? 0);
+    expect(grid.get(middle + 4, middle)).toBe(0);
+    // Eased between rings.
+    expect(kernelAt([1, 0.5], 0.5)).toBeCloseTo(0.75);
+    expect(kernelAt([1, 0.5], 2)).toBe(0);
   });
 
-  it('plays out the same for the same pours at the same times (seeded)', () => {
-    const play = () => {
-      const { game } = newGame({ woad_seed: 2 });
-      game.plant(0, 'woad', 0);
-      game.plant(1, 'woad', 0);
-      const { round, sink } = watering(game, [
-        { plot: 0, crop: 'woad' },
-        { plot: 1, crop: 'woad' },
-      ]);
-      const script: [number | undefined, boolean, number][] = [
-        [0, true, 1.4],
-        [undefined, false, 0.3],
-        [1, true, 2.1],
-        [1, false, 0.1],
-      ];
-      for (const [plot, held, seconds] of script) {
-        round.aim(plot, held);
-        for (let t = 0; t < seconds; t += 1 / 60) round.tick(1 / 60);
+  it('puddles a spot lingered on, and leaves a missed one dry', () => {
+    const puddles: number[] = [];
+    const sweep = new Sweep(rules.water, feel, radius, (event) => {
+      if (event.type === 'puddle') puddles.push(event.cell);
+    });
+    sweep.aim({ x: -radius * 0.5, z: 0 }, true);
+    for (let step = 0; step < 120; step++) sweep.tick(1 / 60);
+    const stats = sweep.grid.stats();
+    expect(stats.puddles).toBeGreaterThan(0);
+    expect(puddles.length).toBe(stats.puddles);
+    expect(stats.dry).toBeGreaterThan(stats.cells / 2);
+    expect(sweep.grid.sample(radius * 0.7, 0)).toBe(0);
+    // Lifting the finger stops the can.
+    sweep.aim({ x: 0, z: 0 }, false);
+    const before = sweep.poured;
+    sweep.tick(1);
+    expect(sweep.poured).toBe(before);
+  });
+
+  it('is good from an even sweep in about 5 to 10 seconds, forgiving a few puddles', () => {
+    const sweep = new Sweep(rules.water, feel, radius);
+    sweepRows(
+      (spout, on) => {
+        sweep.aim(spout, on);
+      },
+      (dt) => {
+        sweep.tick(dt);
+      },
+      radius,
+      0.8,
+      sweep.grid.cell * 2,
+    );
+    const result = sweep.finish();
+    expect(result.good).toBe(true);
+    expect(result.seconds).toBeGreaterThan(3);
+    expect(result.seconds).toBeLessThan(10);
+    // A sweep too quick to soak in is not.
+    const quick = new Sweep(rules.water, feel, radius);
+    sweepRows(
+      (spout, on) => {
+        quick.aim(spout, on);
+      },
+      (dt) => {
+        quick.tick(dt);
+      },
+      radius,
+      4,
+      quick.grid.cell * 2,
+    );
+    expect(quick.finish().good).toBe(false);
+  });
+
+  it('plays out the same for the same moves (no randomness in the soil)', () => {
+    const run = () => {
+      const sweep = new Sweep(rules.water, feel, radius);
+      for (let step = 0; step < 200; step++) {
+        sweep.aim({ x: Math.sin(step / 20) * radius, z: Math.cos(step / 13) * radius * 0.7 }, true);
+        sweep.tick(1 / 60);
       }
-      round.finish();
-      return { result: round.result, gauges: round.gauges, logs: sink.map((event) => event.data) };
+      return [...sweep.grid.cells];
     };
-    expect(play()).toEqual(play());
-    // A different seed starts the soil differently.
-    const { game } = newGame({ woad_seed: 1 });
-    game.plant(0, 'woad', 0);
-    const a = watering(game, [{ plot: 0, crop: 'woad' }], 'a').round.gauges[0]?.start;
-    const b = watering(game, [{ plot: 0, crop: 'woad' }], 'b').round.gauges[0]?.start;
-    expect(a).not.toBe(b);
+    expect(run()).toEqual(run());
   });
 });
 
 describe('growth and harvest', () => {
-  it('multiplies the yield by the stars only for plots in their band; never below the base', () => {
-    const { watering } = rules;
-    expect(multiplierFor(watering)).toBe(1);
-    expect(multiplierFor(watering, { stars: 3, inBand: false, moisture: 0.95, by: 'player' })).toBe(
-      1,
-    );
-    expect(multiplierFor(watering, { stars: 0, inBand: true, moisture: 0.7, by: 'player' })).toBe(
-      1,
-    );
-    expect(multiplierFor(watering, { stars: 1, inBand: true, moisture: 0.7, by: 'worker' })).toBe(
-      watering.multiplier.one,
-    );
-    expect(multiplierFor(watering, { stars: 3, inBand: true, moisture: 0.7, by: 'player' })).toBe(
-      watering.multiplier.three,
-    );
-    const planting = { crop: 'woad', plantedAt: 0 };
-    expect(harvestOf(rules, 0, planting).count).toBe(woad.yield);
-    const watered = {
-      ...planting,
-      water: { stars: 3, inBand: true, moisture: 0.7, by: 'player' as const },
-    };
-    expect(harvestOf(rules, 0, watered)).toMatchObject({
-      item: 'woad',
-      count: woad.yield * watering.multiplier.three,
-      xp: woad.yield * watering.multiplier.three * woad.xp,
-    });
+  const planted = (stars: number, extra: Partial<Planting> = {}): Planting => ({
+    crop: 'woad',
+    plantedAt: 5,
+    seeds: 2,
+    stars,
+    by: 'player',
+    ...extra,
+  });
+
+  it('grows 15% faster at 2 stars and 25% faster at 3', () => {
+    expect(growSpeed(rules, 1)).toBe(1);
+    expect(growSpeed(rules, 2)).toBeCloseTo(1.15);
+    expect(growSpeed(rules, 3)).toBeCloseTo(1.25);
+    expect(growMinutes(rules, planted(1))).toBe(woad.growMinutes);
+    expect(growMinutes(rules, planted(2))).toBeCloseTo(woad.growMinutes / 1.15);
+    expect(growMinutes(rules, planted(3))).toBeCloseTo(woad.growMinutes / 1.25);
+    const at = 5 + woad.growMinutes / 1.25;
+    expect(isRipe(rules, planted(3), at)).toBe(true);
+    expect(isRipe(rules, planted(2), at)).toBe(false);
+    expect(isRipe(rules, planted(1), at)).toBe(false);
   });
 
   it('grows on the farm clock through its stages, and a ripe crop waits (nothing dies)', () => {
-    const planting = { crop: 'woad', plantedAt: 5 };
+    const planting = planted(1);
     expect(growth(rules, planting, 5)).toBe(0);
     expect(growth(rules, planting, 5 + woad.growMinutes / 2)).toBeCloseTo(0.5);
-    expect(isRipe(rules, planting, 5 + woad.growMinutes - 0.01)).toBe(false);
-    expect(isRipe(rules, planting, 5 + woad.growMinutes)).toBe(true);
     expect(growth(rules, planting, 5 + woad.growMinutes * 100)).toBe(1);
     const { stages } = rules.looks;
     expect(stageOf(stages, 0)).toBe('seed');
@@ -353,53 +547,95 @@ describe('growth and harvest', () => {
     expect(stageOf(stages, stages.young)).toBe('young');
     expect(stageOf(stages, stages.grown)).toBe('grown');
     expect(stageOf(stages, 1)).toBe('ripe');
-    // Each crop takes 5 to 15 minutes.
-    for (const crop of rules.crops) {
-      expect(crop.growMinutes).toBeGreaterThanOrEqual(5);
-      expect(crop.growMinutes).toBeLessThanOrEqual(15);
-    }
+  });
+
+  it('gives a crop a seed, and re-watering adds one, however many seeds', () => {
+    expect(harvestOf(rules, 0, planted(1))).toMatchObject({ count: 2, xp: 2 * woad.xp });
+    expect(harvestOf(rules, 0, planted(3, { seeds: 5, rewatered: true }))).toMatchObject({
+      count: 5 + rules.rewater.bonus,
+      rewatered: true,
+    });
+    expect(harvestOf(rules, 0, planted(1, { seeds: 1, rewatered: true })).count).toBe(2);
+  });
+
+  it('offers a re-water from half its growing until ripe, once', () => {
+    const planting = planted(1);
+    const half = 5 + woad.growMinutes * rules.rewater.after;
+    expect(canRewater(rules, planting, half - 0.1)).toBe(false);
+    expect(canRewater(rules, planting, half)).toBe(true);
+    expect(canRewater(rules, planting, 5 + woad.growMinutes)).toBe(false);
+    expect(canRewater(rules, { ...planting, rewatered: true }, half)).toBe(false);
+    const { game, sink } = newGame({ woad_seed: 1 });
+    game.plant(0, 'woad', 0, { stars: 1, by: 'player' });
+    expect(game.rewater(0, 1)).toBe(false);
+    expect(game.rewater(0, woad.growMinutes * 0.6)).toBe(true);
+    expect(game.rewater(0, woad.growMinutes * 0.7)).toBe(false);
+    expect(events(sink, 'farming.rewater')).toHaveLength(1);
+    expect(game.harvest(0, woad.growMinutes)?.count).toBe(1 + rules.rewater.bonus);
+  });
+
+  it('re-waters with the same sweep: finishing it counts, leaving first does not', () => {
+    const { logger, sink } = recorder();
+    const recorded: number[] = [];
+    const hooks = { logger, level: 1, record: () => recorded.push(1) };
+    const left = new RewaterRound(rules, feel, { plot: 1, crop: 'woad', radius: 0.4 }, hooks);
+    expect(left.finish()).toBe(false);
+    left.exit();
+    const done = new RewaterRound(rules, feel, { plot: 1, crop: 'woad', radius: 0.4 }, hooks);
+    sweepRows(
+      (spout, on) => {
+        done.aim(spout, on);
+      },
+      (dt) => {
+        done.tick(dt);
+      },
+      0.4,
+      0.8,
+      done.sweep.grid.cell * 2,
+    );
+    expect(done.finish()).toBe(true);
+    expect(recorded).toHaveLength(1);
+    expect(events(sink, 'farming.water').map((event) => event.data?.kind)).toEqual([
+      'rewater',
+      'rewater',
+    ]);
+    expect(events(sink, 'farming.roundStart')[0]?.data).toMatchObject({ kind: 'rewater' });
   });
 
   it('grows on real time, while away too, up to the shared away cap', () => {
     const clock = new ManualClock(0);
     const { game, sink } = newGame({ woad_seed: 1, sunflower_seed: 1 });
     const work = new WorkClock(game, clock.now());
-    game.plant(0, 'sunflower', 0);
-    game.plant(1, 'woad', 0);
-    // Four minutes playing: counted live (owed), not banked yet.
+    game.plant(0, 'sunflower', 0, { stars: 1, by: 'player' });
+    game.plant(1, 'woad', 0, { stars: 3, by: 'player' });
     clock.advance(4 * MINUTE);
     const now = () => game.farm.minutes + work.owedAt(clock.now());
     expect(now()).toBeCloseTo(4);
-    // Away for two hours: only the cap counts.
     work.hidden(clock.now());
     clock.advance(120 * MINUTE);
     work.visible(clock.now());
     expect(now()).toBeCloseTo(4 + data.workers.awayCapMinutes);
     work.bank(clock.now());
     expect(game.farm.minutes).toBeCloseTo(4 + data.workers.awayCapMinutes);
-    expect(work.owedAt(clock.now())).toBe(0);
     const ripe = events(sink, 'farming.ripe').map((event) => event.data?.plot);
     expect(ripe.sort()).toEqual([0, 1]);
   });
 
   it('harvests a ripe plot into the warchest with its XP, and logs it; not an unripe one', () => {
-    const { game, sink } = newGame({ woad_seed: 1, sunflower_seed: 1 });
-    game.plant(0, 'woad', 0);
-    game.plant(1, 'sunflower', 0);
-    game.water(0, { stars: 2, inBand: true, moisture: 0.7, by: 'player' });
-    const at = sunflower.growMinutes;
-    expect(game.harvest(0, at)).toBeUndefined();
-    const harvest = game.harvest(1, at);
-    expect(harvest).toMatchObject({ item: 'sunflower_petals', count: sunflower.yield });
-    expect(game.inventory.count('sunflower_petals')).toBe(sunflower.yield);
-    expect(game.xp('farming')).toBe(sunflower.yield * sunflower.xp);
-    expect(game.farm.plots[1]).toEqual({ last: 'sunflower' });
-    const woadHarvest = game.harvest(0, woad.growMinutes);
-    const count = Math.round(woad.yield * rules.watering.multiplier.two);
-    expect(woadHarvest?.count).toBe(count);
-    expect(game.inventory.count('woad')).toBe(count);
+    const { game, sink } = newGame({ woad_seed: 9, sunflower_seed: 1 }, 10);
+    game.plant(0, 'woad', 0, { stars: 2, by: 'player' });
+    game.plant(1, 'sunflower', 0, { stars: 1, by: 'player' });
+    expect(game.harvest(0, sunflower.growMinutes)).toBeUndefined();
+    expect(game.harvest(1, sunflower.growMinutes)).toMatchObject({
+      item: 'sunflower_petals',
+      count: 1,
+    });
+    expect(game.xp('farming')).toBeGreaterThanOrEqual(sunflower.xp);
+    expect(game.farm.plots[1]).toEqual({});
+    expect(game.harvest(0, woad.growMinutes / 1.15)?.count).toBe(3);
+    expect(game.inventory.count('woad')).toBe(3);
     // Harvests give crops, not seeds.
-    expect(game.inventory.count('woad_seed')).toBe(0);
+    expect(game.inventory.count('woad_seed')).toBe(6);
     expect(events(sink, 'farming.harvest').map((event) => event.data?.crop)).toEqual([
       'sunflower',
       'woad',
@@ -407,72 +643,97 @@ describe('growth and harvest', () => {
   });
 });
 
-describe('farm workers', () => {
-  it('tend a plot every 15 minutes: harvest onto the pile, replant what was there at 1 star', () => {
-    const { game, sink } = newGame({ woad_seed: 3 });
-    game.setLevel('command', 5);
-    game.assignWorker('farm', 1);
+describe('farm workers, one a plot', () => {
+  it('go on plots one by one while there are free workers, and count as the farm crew', () => {
+    const { game, sink } = newGame();
+    expect(game.crew('farm')).toBe(0);
+    // The starting crew is out at the other stations: free one up.
+    game.assignWorker('tree_line', -1);
+    expect(game.freeWorkers).toBe(1);
+    expect(game.setPlotWorker(2, true)).toBe(true);
     expect(game.crew('farm')).toBe(1);
-    game.plant(0, 'woad', 0);
-    game.water(0, { stars: 3, inBand: true, moisture: 0.7, by: 'player' });
-    // 15 minutes: one tend, of the ripe plot (its own 3-star watering).
-    game.work(15);
-    expect(game.pile('farm')).toEqual([
-      { item: 'woad', count: woad.yield * rules.watering.multiplier.three },
-    ]);
-    expect(game.pileXp('farm')).toBe(woad.yield * rules.watering.multiplier.three * woad.xp);
-    const replanted = game.farm.plots[0]?.planting;
-    expect(replanted).toMatchObject({ crop: 'woad', plantedAt: 15 });
-    expect(replanted?.water).toMatchObject({
+    expect(game.freeWorkers).toBe(0);
+    expect(game.setPlotWorker(3, true)).toBe(false);
+    expect(game.setPlotWorker(9, true)).toBe(false);
+    // The camp's − / + never moves the farm's workers.
+    game.assignWorker('farm', -1);
+    expect(game.crew('farm')).toBe(1);
+    expect(game.setPlotWorker(2, false)).toBe(true);
+    expect(game.freeWorkers).toBe(1);
+    expect(events(sink, 'farming.worker').map((event) => event.data?.on)).toEqual([true, false]);
+  });
+
+  it('replant the pinned crop when the plot is empty, the most seeds allowed, at 1 star', () => {
+    const { game, sink } = newGame({ woad_seed: 5 }, 5);
+    game.assignWorker('tree_line', -1);
+    game.setPlotWorker(0, true);
+    // No crop pinned: nothing to plant.
+    game.work(1);
+    expect(game.farm.plots[0]?.planting).toBeUndefined();
+    game.pin(0, 'woad');
+    expect(events(sink, 'farming.pin')[0]?.data).toEqual({ plot: 0, crop: 'woad' });
+    game.work(1);
+    expect(game.farm.plots[0]?.planting).toMatchObject({
+      crop: 'woad',
+      seeds: 2,
       stars: rules.worker.stars,
-      inBand: true,
       by: 'worker',
     });
-    expect(game.inventory.count('woad_seed')).toBe(1);
-    const tend = events(sink, 'farming.tend')[0]?.data;
-    expect(tend).toMatchObject({ workers: 1, replanted: [{ plot: 0, crop: 'woad' }] });
-    // Collecting pays the XP, like any station's pile.
-    game.collect('farm');
-    expect(game.inventory.count('woad')).toBe(woad.yield * rules.watering.multiplier.three);
-    expect(game.xp('farming')).toBeGreaterThan(0);
+    expect(game.inventory.count('woad_seed')).toBe(3);
+    expect(events(sink, 'farming.tend')[0]?.data).toMatchObject({
+      planted: [{ plot: 0, crop: 'woad', seeds: 2 }],
+    });
   });
 
-  it('replant an empty plot that had a crop, and stop when the seeds run out', () => {
-    const { game } = newGame({ sunflower_seed: 1 });
-    game.setLevel('command', 5);
-    game.assignWorker('farm', 1);
-    game.plant(0, 'sunflower', 0);
-    game.harvest(0, sunflower.growMinutes);
-    expect(game.inventory.count('sunflower_seed')).toBe(0);
-    const result = game.work(15);
-    expect(result.stations.find((work) => work.station === 'farm')?.short).toBe('sunflower_seed');
-    expect(game.farm.plots[0]?.planting).toBeUndefined();
-    game.addItems('sunflower_seed', 1);
-    game.work(15);
-    expect(game.farm.plots[0]?.planting?.crop).toBe('sunflower');
+  it('harvest it when ripe onto the farm pile, with its XP, and replant', () => {
+    const { game } = newGame({ woad_seed: 2 });
+    game.assignWorker('tree_line', -1);
+    game.pin(1, 'woad');
+    game.setPlotWorker(1, true);
+    // A crop the player planted there is harvested too, when it's ripe.
+    game.plant(1, 'woad', 0, { stars: 1, by: 'player' });
+    game.work(woad.growMinutes + 1);
+    expect(game.pile('farm')).toEqual([{ item: 'woad', count: 1 }]);
+    expect(game.pileXp('farm')).toBe(woad.xp);
+    expect(game.farm.plots[1]?.planting?.by).toBe('worker');
+    expect(game.inventory.count('woad_seed')).toBe(0);
+    // Out of seeds: the plot waits empty after the next harvest.
+    game.work(woad.growMinutes + 1);
+    expect(game.pile('farm')).toEqual([{ item: 'woad', count: 2 }]);
+    expect(game.farm.plots[1]?.planting).toBeUndefined();
+    const work = game.work(1);
+    expect(work.farm?.short).toBe('woad_seed');
+    // Workers never re-water.
+    expect(game.collect('farm').items).toEqual([{ item: 'woad', count: 2 }]);
   });
 
-  it('are about a tenth of playing', () => {
-    const job = data.workers.jobs.find((entry) => 'plots' in entry);
-    if (!job) throw new Error('No farm job');
-    // Played: four woad plots at 3 stars every growing time. A worker: a plot a tend at 1 star.
-    const played = (4 * woad.yield * rules.watering.multiplier.three) / woad.growMinutes;
-    const worker = job.perMinute * woad.yield * rules.watering.multiplier.one;
-    expect(worker / played).toBeGreaterThan(0.05);
-    expect(worker / played).toBeLessThan(0.2);
+  it('keep the minimum of seeds back, and only tend their own plots', () => {
+    const { game } = newGame({ sunflower_seed: 6 }, 10);
+    game.setMinimum('sunflower_seed', 5);
+    game.assignWorker('tree_line', -1);
+    game.pin(0, 'sunflower');
+    game.pin(1, 'sunflower');
+    game.setPlotWorker(0, true);
+    game.work(1);
+    expect(game.farm.plots[0]?.planting?.seeds).toBe(1);
+    expect(game.farm.plots[1]?.planting).toBeUndefined();
+    expect(game.inventory.count('sunflower_seed')).toBe(5);
   });
 
   it('move the farm clock on even with no one there', () => {
     const { game } = newGame();
-    game.work(7.5);
-    expect(game.farm.minutes).toBeCloseTo(7.5);
+    game.work(3);
+    expect(game.farm.minutes).toBe(3);
   });
 });
 
 describe('saving the farm', () => {
-  it('keeps the plots and the clock, and an older save gets an empty farm', () => {
+  it('keeps the plots, pins, workers and the clock', () => {
     const { game } = newGame({ woad_seed: 1 });
-    game.plant(2, 'woad', 3);
+    game.assignWorker('tree_line', -1);
+    game.plant(2, 'woad', 3, { stars: 2, by: 'player' });
+    game.pin(1, 'sunflower');
+    game.setPlotWorker(1, true);
     game.work(1);
     const store = new MemoryStore();
     const saves = new SaveStore(store, data, new ManualClock(0));
@@ -481,17 +742,19 @@ describe('saving the farm', () => {
     expect(loaded.status).toBe('loaded');
     expect(loaded.state.farm).toEqual({
       minutes: 1,
-      plots: [{}, {}, { planting: { crop: 'woad', plantedAt: 3 } }],
+      plots: [
+        {},
+        { pin: 'sunflower', worker: true },
+        { planting: { crop: 'woad', plantedAt: 3, seeds: 1, stars: 2, by: 'player' } },
+      ],
     });
-    const old = JSON.parse(store.get('warchest.save') ?? '{}') as { state: { farm?: unknown } };
-    delete old.state.farm;
-    store.set('warchest.save', JSON.stringify(old));
-    expect(saves.load().state.farm).toEqual({ minutes: 0, plots: [] });
+    const again = new Game(data, loaded.state, testLogger().logger);
+    expect(again.crew('farm')).toBe(1);
   });
 
-  it('discards a save with a plot of a crop the data no longer has', () => {
+  it('discards a save with an old farm (no migrations), or a crop the data no longer has', () => {
     const { game } = newGame({ woad_seed: 1 });
-    game.plant(0, 'woad', 0);
+    game.plant(0, 'woad', 0, { stars: 1, by: 'player' });
     const store = new MemoryStore();
     const saves = new SaveStore(store, data, new ManualClock(0));
     const snapshot = game.snapshot();
@@ -499,6 +762,22 @@ describe('saving the farm', () => {
     if (plot?.planting) plot.planting.crop = 'turnip';
     saves.save(snapshot);
     expect(saves.load().status).toBe('discarded');
+    const old = game.snapshot() as unknown as { farm: { plots: Record<string, unknown>[] } };
+    old.farm.plots[0] = { planting: { crop: 'woad', plantedAt: 0 }, last: 'woad' };
+    saves.save(old as unknown as GameState);
+    expect(saves.load().status).toBe('discarded');
+  });
+
+  it('gives back farm workers beyond what you have, from the last plot', () => {
+    const { game } = newGame();
+    game.assignWorker('tree_line', -1);
+    game.setPlotWorker(0, true);
+    const state = game.snapshot();
+    state.farm.plots[3] = { worker: true };
+    const fitted = new Game(data, state, testLogger().logger);
+    expect(fitted.crew('farm')).toBe(1);
+    expect(fitted.farm.plots[0]?.worker).toBe(true);
+    expect(fitted.farm.plots[3]?.worker).toBeUndefined();
   });
 });
 
@@ -524,21 +803,31 @@ describe('farming data', () => {
     }, 'No bird drops "feather"');
   });
 
-  it('checks the bands, the plots and the stars make sense', () => {
-    invalid((raw) => {
-      const crop = raw.farming.crops[0];
-      if (crop) crop.band = { low: 0.8, high: 0.6 };
-    }, 'The band must start under where it ends');
-    invalid((raw) => {
-      const crop = raw.farming.crops[0];
-      if (crop) crop.band = { low: 0.6, high: 1 };
-    }, 'Leave room for mud');
+  it('checks the plots, seeds, dig, watering and stars make sense', () => {
     invalid((raw) => {
       raw.farming.plots = [{ level: 2, count: 4 }];
     }, 'The first plots must be open from level 1');
     invalid((raw) => {
-      raw.farming.watering.stars = { one: 0.6, two: 0.5, three: 1 };
-    }, 'More stars must not need less');
+      raw.farming.seedsPerHole = [
+        { level: 1, count: 2 },
+        { level: 5, count: 1 },
+      ];
+    }, 'Seeds a hole must grow');
+    invalid((raw) => {
+      raw.farming.dig.kickUnder = raw.farming.dig.band / 2;
+    }, 'The boot must leave the hole under its band');
+    invalid((raw) => {
+      raw.farming.dig.most = raw.farming.dig.target.max;
+    }, 'Leave room to dig past the band');
+    invalid((raw) => {
+      raw.farming.water.band = { low: 0.5, high: 0.9 };
+    }, 'The band must hold an even wetting');
+    invalid((raw) => {
+      raw.farming.water.cell = 1;
+    }, 'at least 3 cells across');
+    invalid((raw) => {
+      raw.farming.growSpeed = { one: 1, two: 1.3, three: 1.2 };
+    }, 'more stars must not be slower');
     invalid((raw) => {
       const job = raw.workers.jobs.find((entry) => 'plots' in entry);
       if (job && 'plots' in job) job.plots = 'tree_line';
