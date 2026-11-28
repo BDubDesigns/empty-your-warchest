@@ -19,6 +19,9 @@ const TILE_HEIGHT = 140;
 /** The − and + buttons that move workers on and off a station, and the Collect button. */
 const WORKER_BUTTON = 44;
 const COLLECT_HEIGHT = 30;
+/** The level bar under each station's skill and level: its height, and its gap to the edges. */
+const LEVEL_BAR_HEIGHT = 4;
+const LEVEL_BAR_INSET = 22;
 /** How high a poured piece arcs over the straight line to the chest, in pixels. */
 const POUR_ARC = 110;
 const SOUNDS = Object.fromEntries(
@@ -90,6 +93,14 @@ export class CampScene extends Phaser.Scene {
       fontStyle: 'bold',
     });
     const detail = text(this, '', { fontSize: '13px', color: theme.muted });
+    // How far the skill is to its next level, under the level (stations only).
+    const levelTrack = this.add.rectangle(0, 0, 10, LEVEL_BAR_HEIGHT, theme.gridHex);
+    const levelFill = this.add
+      .rectangle(0, 0, 10, LEVEL_BAR_HEIGHT, theme.accentHex)
+      .setOrigin(0, 0.5);
+    let levelWidth = 10;
+    let levelShare = 0;
+    const drawLevel = () => levelFill.setSize(levelWidth * levelShare, LEVEL_BAR_HEIGHT);
     // The station's workers: what they make a minute (the farm's, how often they tend a plot),
     // − / + to move them on and off, and a Collect button for what they've made.
     const rate = spot.kind === 'station' ? workerRate(game.data, spot.id) : undefined;
@@ -123,11 +134,17 @@ export class CampScene extends Phaser.Scene {
       plate,
       name,
       detail,
+      levelTrack,
+      levelFill,
       ...workerParts,
       collectPlate,
       collectLabel,
     ]);
     if (!working) for (const part of workerParts) part.setVisible(false);
+    if (isChest) {
+      levelTrack.setVisible(false);
+      levelFill.setVisible(false);
+    }
     // Only stations have piles to collect.
     collectPlate.setVisible(false);
     collectLabel.setVisible(false);
@@ -147,6 +164,11 @@ export class CampScene extends Phaser.Scene {
         const centred = !working;
         name.setPosition(0, centred ? -12 : -52);
         detail.setPosition(0, centred ? 14 : -32);
+        levelWidth = width - LEVEL_BAR_INSET * 2;
+        const levelY = centred ? 30 : -21;
+        levelTrack.setSize(levelWidth, LEVEL_BAR_HEIGHT).setPosition(0, levelY);
+        levelFill.setPosition(-levelWidth / 2, levelY);
+        drawLevel();
         output.setPosition(0, -14);
         collectPlate.setSize(width - 16, COLLECT_HEIGHT).setPosition(0, 12);
         (collectPlate.input?.hitArea as Phaser.Geom.Rectangle | undefined)?.setSize(
@@ -172,6 +194,8 @@ export class CampScene extends Phaser.Scene {
           return;
         }
         detail.setText(`${spot.skillName} · Lv ${String(game.level(spot.skill))}`);
+        levelShare = game.xpCurve.progress(game.xp(spot.skill));
+        drawLevel();
         const pile = game.pile(spot.id).filter((stack) => stack.count > 0);
         collectPlate.setVisible(pile.length > 0);
         collectLabel.setVisible(pile.length > 0);
