@@ -2832,7 +2832,7 @@ export class Woodcutting3DView implements ScreenView {
     };
     const root = el('div', 'w3d-ui');
     const perf = el('div', 'w3d-perf');
-    const hint = el('div', 'w3d-hint');
+    const hint = el('div', 'w3d-hint hud-text-panel');
     const panel = el('div', 'w3d-panel');
     const aim = el('div', 'w3d-aim');
     const button = (label: string, action: () => void, wide = false) => {
