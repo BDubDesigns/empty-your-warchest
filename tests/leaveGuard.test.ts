@@ -10,8 +10,17 @@ import {
 import { PhoneBack, type HistoryLike } from '../src/app/phoneBack';
 
 function setupGuard(cost: string | undefined, inStation = true) {
-  const state = { cost, left: 0, exited: 0, shown: [] as LeaveAsk[], hidden: 0 };
+  const state = {
+    cost,
+    left: 0,
+    exited: 0,
+    shown: [] as LeaveAsk[],
+    hidden: 0,
+    paused: [] as boolean[],
+  };
   const logged: { type: string; data: Record<string, unknown> }[] = [];
+  /** Every log line, the pause and resume ones too (`logged` leaves them out). */
+  const events: { type: string; data: Record<string, unknown> }[] = [];
   let answer: ((go: boolean) => void) | undefined;
   const prompt: LeavePrompt = {
     show(ask, onAnswer) {
@@ -33,12 +42,17 @@ function setupGuard(cost: string | undefined, inStation = true) {
     exit: () => {
       state.exited += 1;
     },
-    log: (type, data) => logged.push({ type, data }),
+    pause: (paused) => state.paused.push(paused),
+    log: (type, data) => {
+      events.push({ type, data });
+      if (type !== 'app.pause' && type !== 'app.resume') logged.push({ type, data });
+    },
   });
   return {
     guard,
     state,
     logged,
+    events,
     answer: (go: boolean) => {
       answer?.(go);
     },
@@ -46,6 +60,64 @@ function setupGuard(cost: string | undefined, inStation = true) {
 }
 
 describe('LeaveGuard', () => {
+  it('freezes the station while the card is up, and resumes on Keep', () => {
+    const { guard, state, events, answer } = setupGuard(undefined);
+    guard.request();
+    expect(state.paused).toEqual([true]);
+    answer(false);
+    expect(state.paused).toEqual([true, false]);
+    expect(
+      events.filter((entry) => entry.type.startsWith('app.p') || entry.type === 'app.resume'),
+    ).toEqual([
+      { type: 'app.pause', data: { station: 'archery', reason: 'leave' } },
+      { type: 'app.resume', data: { station: 'archery', reason: 'kept' } },
+    ]);
+  });
+
+  it('resumes before Go runs, so the station is running when it ends the round', () => {
+    const { guard, state, answer } = setupGuard(undefined);
+    let pausedWhenGo: boolean[] = [];
+    guard.requestAction('End round', () => {
+      pausedWhenGo = [...state.paused];
+    });
+    expect(state.paused).toEqual([true]);
+    answer(true);
+    expect(pausedWhenGo).toEqual([true, false]);
+  });
+
+  it('resumes when the card is dismissed under it, once', () => {
+    const { guard, state, events } = setupGuard(undefined);
+    guard.request();
+    guard.dismiss();
+    guard.dismiss();
+    expect(state.paused).toEqual([true, false]);
+    expect(events.at(-1)).toEqual({
+      type: 'app.resume',
+      data: { station: 'archery', reason: 'dismissed' },
+    });
+  });
+
+  it('resumes when the phone back counts as Keep', () => {
+    const { guard, state } = setupGuard(undefined);
+    guard.phoneBack();
+    guard.phoneBack();
+    expect(state.paused).toEqual([true, false]);
+  });
+
+  it("doesn't freeze anything for the camp's Leave the game card", () => {
+    const { guard, state } = setupGuard(undefined, false);
+    guard.campBack();
+    expect(guard.asking).toBe(true);
+    guard.dismiss();
+    expect(state.paused).toEqual([]);
+  });
+
+  it('does not freeze when Back to camp leaves at once (the warchest)', () => {
+    const { guard, state } = setupGuard('x', false);
+    guard.request();
+    expect(state.paused).toEqual([]);
+  });
+
   it('asks even when nothing is in flight, with the plain line', () => {
     const { guard, state } = setupGuard(undefined);
     guard.request();

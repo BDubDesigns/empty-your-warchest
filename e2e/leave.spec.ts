@@ -7,12 +7,21 @@ import { stations } from '../src/data/stations';
 test.use({ deviceScaleFactor: 1 });
 
 /** Opens a station from the camp, with this inventory in the warchest. */
-async function open(page: Page, mechanic: string, inventory: Record<string, number>) {
+async function open(
+  page: Page,
+  mechanic: string,
+  inventory: Record<string, number>,
+  /** The siege's feel with these changed, as Debug's live-tuning sliders leave it. */
+  tuning: Record<string, number> = {},
+) {
   const station = stations.find((entry) => entry.mechanic === mechanic);
   if (!station) throw new Error(`No ${mechanic} station in data`);
   const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
   await page.addInitScript(
-    ({ inventory, xp }) => {
+    ({ inventory, xp, tuning }) => {
+      if (Object.keys(tuning).length > 0) {
+        localStorage.setItem('warchest.tuning.siege', JSON.stringify(tuning));
+      }
       localStorage.setItem(
         'warchest.save',
         JSON.stringify({
@@ -27,7 +36,7 @@ async function open(page: Page, mechanic: string, inventory: Record<string, numb
         }),
       );
     },
-    { inventory, xp },
+    { inventory, xp, tuning },
   );
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
@@ -238,4 +247,51 @@ test("woodcutting: the phone's back and End round both ask; the summary's button
   await summary.getByRole('button', { name: 'Back to camp' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(card(page)).toBeHidden();
+});
+
+test('siege: the bell timer stands still while the leave card is up, and runs on after Keep playing', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // A guard rings the bell on the first spear; the reinforcements are far off, so the round
+  // doesn't end while it's watched.
+  await open(
+    page,
+    'siege',
+    { spear: 60 },
+    {
+      alertSpearRadius: 500,
+      reactSeconds: 0,
+      runnerDelaySeconds: 0,
+      runnerSpeed: 40,
+      reinforcementSeconds: 600,
+    },
+  );
+  await expect(page.locator('body')).toHaveAttribute('data-siege', 'aim', { timeout: 90_000 });
+  const view = page.locator('#screen-siege3d');
+  await page.getByRole('button', { name: 'Fire' }).tap();
+  await expect(view).toHaveAttribute('data-alarm', 'rang', { timeout: 60_000 });
+  const left = async () => Number(await view.getAttribute('data-reinforcements'));
+  /** Waits for the timer to tick down; says how long that took (software 3D runs slow). */
+  const tick = async () => {
+    const was = await left();
+    const started = Date.now();
+    await expect.poll(left, { timeout: 60_000 }).toBeLessThan(was);
+    return Date.now() - started;
+  };
+  await tick();
+  const gap = await tick();
+  await back(page).tap();
+  await expect(card(page)).toBeVisible();
+  await expect(view).toHaveAttribute('data-paused', '');
+  // The frame already in flight when the card opened may still tick it once, so read it now.
+  await page.waitForTimeout(300);
+  const frozenAt = await left();
+  // Long enough for the timer to have dropped twice if it were running.
+  await page.waitForTimeout(Math.min(gap * 2.5, 20_000));
+  expect(await left()).toBe(frozenAt);
+  await card(page).getByRole('button', { name: 'Keep playing' }).tap();
+  await expect(card(page)).toBeHidden();
+  await expect(view).not.toHaveAttribute('data-paused', '');
+  await expect.poll(left, { timeout: 60_000 }).toBeLessThan(frozenAt);
 });
