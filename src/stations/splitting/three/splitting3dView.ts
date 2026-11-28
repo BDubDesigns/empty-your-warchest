@@ -29,6 +29,7 @@ import {
   drawSplitGrain,
 } from '../../../app/woodGrain';
 import { capturePointer } from '../../../app/pointer';
+import { scrollTray } from '../../../app/scrollTray';
 import { REVEAL_WORDING, RevealCard, revealBestRow, revealButton } from '../../../app/reveal';
 
 export interface Splitting3DDeps {
@@ -1578,24 +1579,9 @@ export class Splitting3DView implements ScreenView {
       this.#askReveal();
     });
     reveal.classList.add('sp-reveal');
-    // The heads sit on a rounded panel with a thin scroll bar of our own along its bottom edge:
-    // the row scrolls sideways once it is wider than the screen, and this is how you can tell.
-    const panel = el('div', 'sp-panel');
-    const track = el('div', 'sp-scroll-track');
-    const thumb = el('div', 'sp-scroll-thumb');
-    track.append(thumb);
-    panel.append(heads, track);
-    const syncScroll = () => {
-      const { scrollWidth, clientWidth, scrollLeft } = heads;
-      const over = scrollWidth > clientWidth + 1;
-      panel.dataset.overflow = over ? 'true' : 'false';
-      if (!over) return;
-      thumb.style.width = `${String((clientWidth / scrollWidth) * 100)}%`;
-      thumb.style.transform = `translateX(${String((scrollLeft / clientWidth) * 100)}%)`;
-    };
-    heads.addEventListener('scroll', syncScroll, { passive: true });
-    new ResizeObserver(syncScroll).observe(heads);
-    picker.append(reveal, panel);
+    // The heads sit on a tray with a scroll bar, so you can tell the row swipes sideways.
+    const { tray, sync: syncScroll } = scrollTray(heads);
+    picker.append(reveal, tray);
     const flashes = el('div', 'sp-flashes');
     const controls = el('div', 'sp-controls');
     const left = button('↺', 'sp-button sp-nudge', () => {

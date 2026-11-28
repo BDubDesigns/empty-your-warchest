@@ -191,8 +191,8 @@ test('the head picker sits on a panel whose scroll bar shows once the row overfl
   await expect(page.locator('body')).toHaveAttribute('data-splitting', 'plan', {
     timeout: 20_000,
   });
-  await expect(page.locator('.sp-panel')).toBeVisible();
-  await expect(page.locator('.sp-scroll-track')).toBeHidden();
+  await expect(page.locator('.hud-tray')).toBeVisible();
+  await expect(page.locator('.hud-tray-track')).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -206,9 +206,9 @@ test('with many heads open the scroll bar shows and its thumb follows the swipe'
   await expect(page.locator('body')).toHaveAttribute('data-splitting', 'plan', {
     timeout: 20_000,
   });
-  const track = page.locator('.sp-scroll-track');
-  const thumb = page.locator('.sp-scroll-thumb');
-  await expect(page.locator('.sp-panel')).toBeVisible();
+  const track = page.locator('.hud-tray-track');
+  const thumb = page.locator('.hud-tray-thumb');
+  await expect(page.locator('.hud-tray')).toBeVisible();
   await expect(track).toBeVisible();
   await expect(thumb).toBeVisible();
   // Back to the start (the row opens centred on the chosen head), then to the far end.

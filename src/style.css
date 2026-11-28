@@ -1697,54 +1697,11 @@ body:not([data-view='camp']) #build-label {
   pointer-events: none;
 }
 
-.sp-picker {
-  --sp-track-height: 4px;
-  --sp-track-inset: 14px;
-  --sp-track-gap: 5px;
-}
-
-/* The rounded panel under the heads (like the stars panel and the sum pill), always shown. */
-.sp-panel {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  margin-right: 12px;
-  border-radius: 14px;
-  background: rgb(22 18 12 / 0.55);
-  box-shadow:
-    0 4px 14px rgb(0 0 0 / 0.3),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
-  pointer-events: auto;
-}
-
-/* Our own scroll bar, so it looks the same on every phone: the thumb is the share in view. */
-.sp-scroll-track {
-  position: absolute;
-  left: var(--sp-track-inset);
-  right: var(--sp-track-inset);
-  bottom: var(--sp-track-gap);
-  height: var(--sp-track-height);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.14);
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.sp-panel[data-overflow='false'] .sp-scroll-track {
-  display: none;
-}
-
-.sp-scroll-thumb {
-  height: 100%;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.6);
-}
-
 .sp-heads {
   display: flex;
   justify-content: safe center;
   gap: 6px;
-  padding: 10px 14px calc(var(--sp-track-height) + var(--sp-track-gap) + 4px);
+  padding: 10px 14px calc(var(--hud-track-height) + var(--hud-track-gap) + 4px);
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
@@ -3507,6 +3464,60 @@ body:not([data-view='camp']) #build-label {
 .fl-bucket {
   margin-left: auto;
   background: rgb(90 58 24 / 0.85);
+}
+
+/*
+ * Shared HUD panels (any station): a rounded, see-through dark panel, like the stars and sum pills.
+ * .hud-tray holds a sideways-scrolling row (src/app/scrollTray.ts) and draws its scroll bar;
+ * .hud-text-panel is the same look with no bar, for hints, tips and other on-screen text.
+ */
+.hud-tray,
+.hud-text-panel {
+  border-radius: 14px;
+  background: rgb(22 18 12 / 0.55);
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
+.hud-text-panel {
+  padding: 6px 12px;
+  text-align: center;
+}
+
+.hud-tray {
+  --hud-track-height: 4px;
+  --hud-track-inset: 14px;
+  --hud-track-gap: 5px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-right: 12px;
+  pointer-events: auto;
+}
+
+/* Our own scroll bar: the thumb is the share in view. Only drawn when the row overflows. */
+.hud-tray-track {
+  position: absolute;
+  left: var(--hud-track-inset);
+  right: var(--hud-track-inset);
+  bottom: var(--hud-track-gap);
+  height: var(--hud-track-height);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hud-tray[data-overflow='false'] .hud-tray-track {
+  display: none;
+}
+
+.hud-tray-thumb {
+  height: 100%;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.6);
 }
 
 /* The shared "show the best" help (src/app/reveal.ts): the 💡 button, and the "Best: N" row with
