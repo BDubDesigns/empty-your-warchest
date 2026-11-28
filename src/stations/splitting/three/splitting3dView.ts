@@ -29,6 +29,7 @@ import {
   drawSplitGrain,
 } from '../../../app/woodGrain';
 import { capturePointer } from '../../../app/pointer';
+import { scrollTray } from '../../../app/scrollTray';
 import { REVEAL_WORDING, RevealCard, revealBestRow, revealButton } from '../../../app/reveal';
 
 export interface Splitting3DDeps {
@@ -1590,7 +1591,9 @@ export class Splitting3DView implements ScreenView {
       this.#askReveal();
     });
     reveal.classList.add('sp-reveal');
-    picker.append(reveal, heads);
+    // The heads sit on a tray with a scroll bar, so you can tell the row swipes sideways.
+    const { tray, sync: syncScroll } = scrollTray(heads);
+    picker.append(reveal, tray);
     const flashes = el('div', 'sp-flashes');
     const controls = el('div', 'sp-controls');
     const left = button('↺', 'sp-button sp-nudge', () => {
@@ -1649,6 +1652,7 @@ export class Splitting3DView implements ScreenView {
       sum,
       picker,
       heads,
+      syncScroll,
       reveal,
       bestRow: best,
       ghost,
@@ -1713,6 +1717,7 @@ export class Splitting3DView implements ScreenView {
       return item;
     });
     this.#ui.heads.replaceChildren(...buttons);
+    this.#ui.syncScroll();
   }
 
   #updateUi(): void {

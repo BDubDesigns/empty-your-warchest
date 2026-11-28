@@ -10,11 +10,13 @@ test.use({ deviceScaleFactor: 1 });
 const bench = stations.find((station) => station.mechanic === 'splitting');
 const feel = splitting.feel;
 
-/** Opens the workbench with `logs` logs in the warchest. */
-async function openWorkbench(page: Page, logs: number) {
+/** Opens the workbench with `logs` logs in the warchest (and `splittingXp` XP in Splitting). */
+async function openWorkbench(page: Page, logs: number, splittingXp = 0) {
   if (!bench) throw new Error('No splitting station in data');
   // Every skill in data at 0, so the save fits the data and isn't discarded.
-  const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
+  const xp = Object.fromEntries(
+    skills.map((skill) => [skill.id, skill.id === 'splitting' ? splittingXp : 0]),
+  );
   await page.addInitScript(
     ({ count, xp }) => {
       localStorage.setItem(
@@ -176,4 +178,59 @@ test('after a split under 3 stars the result shows the best and a ghost of it', 
 test('with no logs the workbench says so', async ({ page }) => {
   await openWorkbench(page, 0);
   await expect(page.locator('.sp-card')).toContainText('No logs', { timeout: 20_000 });
+});
+
+test('the head picker sits on a panel whose scroll bar shows once the row overflows', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // A few heads fit: the panel is there, the scroll bar is not.
+  await openWorkbench(page, 3);
+  await expect(page.locator('body')).toHaveAttribute('data-splitting', 'plan', {
+    timeout: 20_000,
+  });
+  await expect(page.locator('.hud-tray')).toBeVisible();
+  await expect(page.locator('.hud-tray-track')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('with many heads open the scroll bar shows and its thumb follows the swipe', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openWorkbench(page, 3, 1_000_000_000);
+  await expect(page.locator('body')).toHaveAttribute('data-splitting', 'plan', {
+    timeout: 20_000,
+  });
+  const track = page.locator('.hud-tray-track');
+  const thumb = page.locator('.hud-tray-thumb');
+  await expect(page.locator('.hud-tray')).toBeVisible();
+  await expect(track).toBeVisible();
+  await expect(thumb).toBeVisible();
+  // Back to the start (the row opens centred on the chosen head), then to the far end.
+  await page.locator('.sp-heads').evaluate((heads) => {
+    heads.scrollLeft = 0;
+  });
+  const trackBox = await track.boundingBox();
+  if (!trackBox) throw new Error('No scroll bar');
+  // The thumb is the visible share, so narrower than the track, and rests at its left end.
+  await expect
+    .poll(async () => (await thumb.boundingBox())?.x ?? 99999)
+    .toBeLessThan(trackBox.x + 2);
+  const start = await thumb.boundingBox();
+  if (!start) throw new Error('No thumb');
+  expect(start.width).toBeLessThan(trackBox.width - 10);
+  await page.locator('.sp-heads').evaluate((heads) => {
+    heads.scrollLeft = heads.scrollWidth;
+  });
+  await expect.poll(async () => (await thumb.boundingBox())?.x ?? 0).toBeGreaterThan(start.x + 10);
+  const end = await thumb.boundingBox();
+  if (!end) throw new Error('No thumb');
+  // At the far end the thumb reaches the track's right end.
+  expect(end.x + end.width).toBeGreaterThan(trackBox.x + trackBox.width - 2);
+  expect(errors).toEqual([]);
 });
