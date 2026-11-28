@@ -48,6 +48,9 @@ async function openCauldron(page: Page) {
   );
   await expect(page.locator('body')).toHaveAttribute('data-view', `station:${cauldron.id}`);
   await expect(page.locator('body')).toHaveAttribute('data-brewing', 'brew', { timeout: 20_000 });
+  // The hint and the ingredient shelf sit on the shared HUD panels, not bare on the scene.
+  await expect(page.locator('.br-hint')).toHaveClass(/hud-text-panel/);
+  await expect(page.locator('.hud-tray.br-dock .br-shelf')).toBeVisible();
 }
 
 /** Drags a finger round the pot `turns` times. */

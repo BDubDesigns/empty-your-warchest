@@ -2021,15 +2021,9 @@ body:not([data-view='camp']) #build-label {
 }
 
 /* The rack sizes: one per size open, and the next one locked with the level it opens at. */
-.fm-sizes {
-  position: absolute;
-  top: calc(var(--safe-top) + 100px);
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
+/* The rack sizes sit on a tray (.hud-tray-fit); this puts the tray. */
+.hud-tray.fm-dock {
+  top: calc(var(--safe-top) + 96px);
 }
 
 .fm-size {
@@ -2539,13 +2533,8 @@ body:not([data-view='camp']) #build-label {
 }
 
 /* The shelf: a tile per ingredient, its colour behind its icon. Drag the icon onto the pot. */
-.br-shelf {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--safe-bottom) + 96px);
-  transform: translateX(-50%);
-  display: flex;
-  gap: 8px;
+.hud-tray.br-dock {
+  bottom: calc(var(--safe-bottom) + 90px);
 }
 
 .br-jar {
@@ -2553,8 +2542,8 @@ body:not([data-view='camp']) #build-label {
   display: grid;
   justify-items: center;
   align-content: start;
-  /* Five tiles fit across a narrow phone with 12 px either side. */
-  width: min(76px, calc((100vw - 56px) / 5));
+  /* Five tiles fit on the tray across a narrow phone (12 px either side, then the tray's padding). */
+  width: min(76px, calc((100vw - 76px) / 5));
   min-height: 86px;
   padding: 4px 2px 0;
   border: 2px solid rgb(0 0 0 / 0.45);
@@ -2813,10 +2802,6 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-.sg-ui[data-alarm='rang'] .sg-objectives {
-  top: calc(var(--safe-top) + 186px);
-}
-
 /* Just over the spot and shot buttons: up top it would cover the fort. */
 .sg-hint {
   position: absolute;
@@ -2832,11 +2817,10 @@ body:not([data-view='camp']) #build-label {
 /* The round's objectives, just under the throws (or the reinforcements' timer), each ticked off. */
 .sg-objectives {
   position: absolute;
-  top: calc(var(--safe-top) + 170px);
+  top: calc(var(--safe-top) + 186px);
   left: 12px;
   right: 12px;
-  margin: 0;
-  padding: 0;
+  margin-block: 0;
   list-style: none;
   text-align: center;
   font:
@@ -3288,12 +3272,8 @@ body:not([data-view='camp']) #build-label {
 }
 
 /* The quiver: one button per arrow kind, bottom left beside the bow. */
-.ar-quiver {
-  position: absolute;
-  left: calc(var(--safe-left) + 10px);
-  bottom: calc(var(--safe-bottom) + 14px);
-  display: flex;
-  gap: 6px;
+.hud-tray.ar-dock {
+  bottom: calc(var(--safe-bottom) + 10px);
 }
 
 .ar-kind {
@@ -3402,15 +3382,8 @@ body:not([data-view='camp']) #build-label {
 }
 
 /* The batch picker (its buttons are the fire pit's rack sizes, .fm-size). */
-.fl-sizes {
-  position: absolute;
-  top: calc(var(--safe-top) + 166px);
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
+.hud-tray.fl-dock {
+  top: calc(var(--safe-top) + 160px);
 }
 
 .fl-size {
@@ -3691,8 +3664,17 @@ body:not([data-view='camp']) #build-label {
 }
 
 .hud-text-panel {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
   padding: 6px 12px;
   text-align: center;
+}
+
+/* A hint with nothing to say shows no panel. */
+.hud-text-panel:empty {
+  display: none;
 }
 
 .hud-tray {
@@ -3727,6 +3709,45 @@ body:not([data-view='camp']) #build-label {
   height: 100%;
   border-radius: 999px;
   background: rgb(255 255 255 / 0.6);
+}
+
+/*
+ * A picker row on a tray that hugs it (fitTray in src/app/scrollTray.ts): the station's own
+ * .xx-dock class sets where it sits (top or bottom). The row scrolls sideways if it ever overflows.
+ */
+.hud-tray.hud-tray-fit {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  flex: none;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0;
+}
+
+.hud-tray-fit > .hud-tray-row {
+  display: flex;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.hud-tray-fit > .hud-tray-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* Room under the row for the scroll bar, only when there is one. */
+.hud-tray-fit[data-overflow='true'] > .hud-tray-row {
+  padding-bottom: calc(var(--hud-track-height) + var(--hud-track-gap) + 4px);
+}
+
+/* A hidden row takes its tray with it. */
+.hud-tray-fit > .hud-tray-row[hidden],
+.hud-tray-fit:has(> .hud-tray-row[hidden]) {
+  display: none;
 }
 
 /* The shared "show the best" help (src/app/reveal.ts): the 💡 button, and the "Best: N" row with

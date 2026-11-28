@@ -66,6 +66,9 @@ test('draws the bow and shoots an arrow, logged with its draw and aim', async ({
   await openStand(page, { fletched_arrow: 20, bare_arrow: 3 });
   await expect(page.locator('body')).toHaveAttribute('data-archery', 'hunt', { timeout: 20_000 });
   const screen = page.locator('#screen-archery3d');
+  // The hint and the quiver switch sit on the shared HUD panels, not bare on the scene.
+  await expect(page.locator('.ar-hint')).toHaveClass(/hud-text-panel/);
+  await expect(page.locator('.hud-tray.ar-dock .ar-quiver')).toBeVisible();
   // The counter shows points against par: every bird that flies by this round.
   const par = Number(await screen.getAttribute('data-par'));
   expect(par).toBeGreaterThan(0);
