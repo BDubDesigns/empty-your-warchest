@@ -4,10 +4,11 @@
 // picker and a pinned sign, the farm menu, a re-watering, and the farm on the Low tier. Prints what
 // each costs to draw (draw calls, triangles, texture MB).
 // usage: node tools/farming/shots.mjs <the game's URL, e.g. http://localhost:5173/> <out dir> [level]
+//   [name prefix, e.g. v2-]
 import { mkdir } from 'node:fs/promises';
 import { chromium, devices } from '@playwright/test';
 
-const [url, out, levelArg] = process.argv.slice(2);
+const [url, out, levelArg, prefix = ''] = process.argv.slice(2);
 if (!url || !out) throw new Error('usage: node tools/farming/shots.mjs <url> <out dir> [level]');
 await mkdir(out, { recursive: true });
 const level = Number(levelArg ?? 10);
@@ -97,8 +98,8 @@ async function openFarm(tier) {
 
 const screenOf = (page) => page.locator('#screen-farming3d');
 
-async function shot(page, name) {
-  await page.screenshot({ path: `${out}/${name}.png` });
+async function shot(page, name, clip) {
+  await page.screenshot({ path: `${out}/${prefix}${name}.png`, ...(clip && { clip }) });
   const screen = screenOf(page);
   const [calls, triangles, mb] = await Promise.all(
     ['data-calls', 'data-triangles', 'data-texture-mb'].map((name) => screen.getAttribute(name)),
@@ -146,7 +147,7 @@ async function holdUntil(page, until, name) {
 }
 
 /** Sweeps the can over the mound in rows, the stream `lift` px above the finger. */
-async function sweep(page, rows, { linger = 0, name, lift = 70, upTo = rows } = {}) {
+async function sweep(page, rows, { linger = 0, name, closeUp, lift = 70, upTo = rows } = {}) {
   const touch = await finger(page);
   const x = await data(page, 'hole-x');
   const y = await data(page, 'hole-y');
@@ -156,9 +157,9 @@ async function sweep(page, rows, { linger = 0, name, lift = 70, upTo = rows } = 
     const dy = -r * 0.62 + (row / Math.max(rows - 1, 1)) * r * 1.24;
     const half = Math.sqrt(Math.max(r * r - dy * dy * 1.6, 0));
     const from = row % 2 === 0 ? -half : half;
-    for (let step = 0; step <= 10; step++) {
-      await touch.move(x + from - (from * 2 * step) / 10, y + dy + lift);
-      await page.waitForTimeout(16);
+    // Quick moves: software-drawn frames are slow, and each frame soaks where the can is.
+    for (let step = 0; step <= 5; step++) {
+      await touch.move(x + from - (from * 2 * step) / 5, y + dy + lift);
     }
   }
   if (linger > 0) {
@@ -166,6 +167,18 @@ async function sweep(page, rows, { linger = 0, name, lift = 70, upTo = rows } = 
     await page.waitForTimeout(linger);
   }
   if (name) await shot(page, name);
+  if (closeUp) {
+    // Wet against dry, close: the mound round the hole, the can moved off it.
+    await touch.move(x + r * 2.5, y - r * 2 + lift);
+    await page.waitForTimeout(400);
+    const half = r * 1.5;
+    await shot(page, closeUp, {
+      x: x - half,
+      y: y - half * 0.8,
+      width: half * 2,
+      height: half * 1.6,
+    });
+  }
   await touch.up();
 }
 
@@ -256,7 +269,7 @@ await high.locator('#screen-farming3d[data-phase=water]').waitFor();
 await high.waitForTimeout(500);
 await shot(high, 'water-start');
 // Half a sweep, lingering at the end for a puddle: wet, puddle and dry all show.
-await sweep(high, 7, { upTo: 3, linger: 900, name: 'water-sweep-mid' });
+await sweep(high, 7, { upTo: 4, linger: 700, name: 'water-sweep-mid', closeUp: 'wet-dry-closeup' });
 await sweep(high, 7);
 await high.locator('#screen-farming3d[data-ready=true]').waitFor({ timeout: 20_000 });
 await shot(high, 'water-ready');

@@ -217,6 +217,7 @@ export class Field {
       this.#show(index, Boolean(look));
       this.#signs.show(index, Boolean(look));
       if (!look || !spot) return;
+      parts.soil.tick(time);
       if (look.live || look.key !== parts.key) {
         parts.soil.update(look.soil);
         parts.key = look.live ? '' : look.key;

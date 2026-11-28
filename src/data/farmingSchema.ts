@@ -180,6 +180,26 @@ export const farmingSchema = z.object({
     stages: z.object({ sprout: fraction, young: fraction, grown: fraction }),
     soil: z.object({ dry: hexColor, wet: hexColor, dug: hexColor, puddle: hexColor }),
     soilLift: positive,
+    /**
+     * How water looks in the soil. Moisture goes into a `texels`-square texture over each plot (0
+     * to 1 is 0 to `scale` wettings), blurred `blur` times so wet edges feather. Wet soil is the
+     * photo times `soil.wet`, with `gloss` of the specular at `shine.wet` shininess; a puddle has
+     * `puddleGloss` at `shine.puddle`, `sky` of the sky (`soil.puddle`) in it, its rim `rim`
+     * darker and a moving glint `glint` bright. The mound's edge is a furrow `moundRim` darker.
+     */
+    wet: z.object({
+      texels: z.number().int().min(8).max(128),
+      blur: z.number().int().nonnegative(),
+      scale: positive,
+      specular: hexColor,
+      gloss: nonNegative,
+      puddleGloss: nonNegative,
+      shine: z.object({ wet: positive, puddle: positive }),
+      sky: fraction,
+      rim: fraction,
+      glint: nonNegative,
+      moundRim: fraction,
+    }),
     holeDepth: positive,
     pileHeight: positive,
     moundHeight: positive,

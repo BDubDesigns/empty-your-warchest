@@ -33,9 +33,13 @@ export const FLAT: SoilShape = {
 /**
  * One plot's soil, built in code over the farm-soil photo (public/textures/ground): a grid of
  * `segments` squares a side whose heights are bent into the dug hole, the heaps of dirt round it
- * and the planted mound, with fine tilth bumps everywhere; tinted per corner pale when dry, dark
- * when wet and rich brown where freshly dug. Over it, a glossy film: a faint sheen on wet soil and
- * shiny puddles past the wet band (corner by corner see-through, so the light glints on them).
+ * and the planted mound (a soft furrow round its edge), with fine tilth bumps everywhere; tinted
+ * per corner pale and crumbly when dry, rich brown where freshly dug and darker down in the hole.
+ *
+ * Water is the soil's own: its moisture goes into a small texture over the plot (eased between the
+ * rules' cells and blurred, so a wet patch feathers into dry soil as water soaks in), and the
+ * soil's shader darkens the photo toward a deep wet brown and gives it a gloss as it wets. Past the
+ * wet band it pools: a glossy puddle with a darker rim, the sky in it and a glint moving on it.
  */
 export class SoilPatch {
   readonly group = new THREE.Group();
@@ -44,17 +48,23 @@ export class SoilPatch {
   readonly #size: number;
   readonly #seed: number;
   readonly #soil: THREE.Mesh;
-  readonly #film: THREE.Mesh;
-  readonly #material: THREE.MeshLambertMaterial;
+  readonly #material: THREE.MeshPhongMaterial;
   #geometry = new THREE.BufferGeometry();
-  #filmGeometry = new THREE.BufferGeometry();
   /** Each corner's tilth bump (m) and its lumpiness (0 to 1, for heaps of dug dirt), fixed. */
   #tilth = new Float32Array(0);
   #lumps = new Float32Array(0);
   #segments = 0;
   #shape: SoilShape = FLAT;
-  readonly #tints: { dry: THREE.Color; wet: THREE.Color; dug: THREE.Color; puddle: THREE.Color };
+  readonly #tints: { dry: THREE.Color; dug: THREE.Color };
   readonly #color = new THREE.Color();
+  /** The plot's moisture, texel by texel (0 to 255 is 0 to `scale` wettings), and blur buffers. */
+  readonly #moisture: THREE.DataTexture;
+  readonly #pixels: Uint8Array;
+  readonly #wet: Float32Array;
+  readonly #blur: Float32Array;
+  readonly #time = { value: 0 };
+  /** The moisture last drawn everywhere (when it's even), so an unchanged plot isn't redrawn. */
+  #evenWet: number | undefined;
 
   constructor(
     looks: Farming['looks'],
@@ -67,33 +77,95 @@ export class SoilPatch {
     this.#water = water;
     this.#size = looks.plotSize;
     this.#seed = seed;
-    this.#tints = {
-      dry: new THREE.Color(looks.soil.dry),
-      wet: new THREE.Color(looks.soil.wet),
-      dug: new THREE.Color(looks.soil.dug),
-      puddle: new THREE.Color(looks.soil.puddle),
-    };
-    this.#material = new THREE.MeshLambertMaterial({ vertexColors: true, map });
+    this.#tints = { dry: new THREE.Color(looks.soil.dry), dug: new THREE.Color(looks.soil.dug) };
+    const texels = looks.wet.texels;
+    this.#wet = new Float32Array(texels * texels);
+    this.#blur = new Float32Array(texels * texels);
+    this.#pixels = new Uint8Array(texels * texels);
+    this.#moisture = new THREE.DataTexture(this.#pixels, texels, texels, THREE.RedFormat);
+    this.#moisture.magFilter = THREE.LinearFilter;
+    this.#moisture.minFilter = THREE.LinearFilter;
+    this.#moisture.needsUpdate = true;
+    this.#material = new THREE.MeshPhongMaterial({
+      vertexColors: true,
+      map,
+      specular: new THREE.Color(looks.wet.specular),
+      shininess: looks.wet.shine.puddle,
+    });
     // Lifted, as the photo's own browns darken it: the dry tint can then read pale and dusty.
     this.#material.color.setScalar(looks.soilLift);
+    this.#wetShader();
     this.#soil = new THREE.Mesh(undefined, this.#material);
     this.#soil.receiveShadow = true;
-    this.#film = new THREE.Mesh(
-      undefined,
-      new THREE.MeshPhongMaterial({
-        vertexColors: true,
-        transparent: true,
-        shininess: 110,
-        specular: 0xdfe8f0,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -2,
-      }),
-    );
-    this.#film.renderOrder = 1;
-    this.group.add(this.#soil, this.#film);
+    this.group.add(this.#soil);
     this.setSegments(segments);
+  }
+
+  /** The soil's shader, with the water in it (see the class's note). */
+  #wetShader(): void {
+    const looks = this.#looks;
+    const water = this.#water;
+    const wet = looks.wet;
+    const darken = new THREE.Color(looks.soil.wet);
+    const sky = new THREE.Color(looks.soil.puddle);
+    const float = (value: number) => value.toFixed(4);
+    const vec3 = (color: THREE.Color) =>
+      `vec3(${float(color.r)}, ${float(color.g)}, ${float(color.b)})`;
+    // Puddles ease in from a little under the band's top to a little past the puddle line.
+    const reach = water.puddle - water.band.high;
+    this.#material.onBeforeCompile = (shader) => {
+      shader.uniforms.moistureMap = { value: this.#moisture };
+      shader.uniforms.wetTime = this.#time;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vMoistureUv;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>\nvMoistureUv = vec2(position.x, position.z) / ${float(this.#size)} + 0.5;`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec2 vMoistureUv;
+uniform sampler2D moistureMap;
+uniform float wetTime;`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+float moisture = texture2D(moistureMap, vMoistureUv).r * ${float(wet.scale)};
+float soilWet = smoothstep(0.0, 1.0, moisture);
+float soilPuddle = smoothstep(${float(water.band.high - reach)}, ${float(water.puddle + reach)}, moisture);
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${vec3(darken)}, soilWet);
+// A puddle's edge is darker, where the water meets the soil.
+float soilRim = soilPuddle * (1.0 - soilPuddle) * 4.0;
+diffuseColor.rgb *= 1.0 - ${float(wet.rim)} * soilRim;`,
+        )
+        .replace(
+          '#include <specularmap_fragment>',
+          `float specularStrength = ${float(wet.gloss)} * soilWet + ${float(wet.puddleGloss)} * soilPuddle;`,
+        )
+        .replace(
+          '#include <lights_phong_fragment>',
+          `#include <lights_phong_fragment>
+material.specularShininess = mix(${float(wet.shine.wet)}, shininess, soilPuddle);`,
+        )
+        .replace(
+          '#include <envmap_fragment>',
+          `#include <envmap_fragment>
+// The sky in a puddle (more at a glancing look), and the sun's glint moving on it.
+float soilFacing = abs(dot(normalize(vViewPosition), normal));
+float soilFresnel = 0.35 + 0.65 * pow(1.0 - soilFacing, 2.0);
+outgoingLight = mix(outgoingLight, ${vec3(sky)}, soilPuddle * ${float(wet.sky)} * soilFresnel);
+float soilGlint = pow(max(sin(vMoistureUv.x * 190.0 + wetTime * 2.1) * sin(vMoistureUv.y * 170.0 - wetTime * 1.7), 0.0), 18.0);
+outgoingLight += vec3(${float(wet.glint)}) * soilGlint * soilPuddle;`,
+        );
+    };
+  }
+
+  /** Moves the puddles' glints on (`time` in seconds). */
+  tick(time: number): void {
+    this.#time.value = time;
   }
 
   /** Rebuilds the grid at `segments` squares a side (a graphics tier's). */
@@ -101,7 +173,6 @@ export class SoilPatch {
     if (segments === this.#segments) return;
     this.#segments = segments;
     this.#geometry.dispose();
-    this.#filmGeometry.dispose();
     const size = this.#size;
     const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
     geometry.rotateX(-Math.PI / 2);
@@ -115,16 +186,8 @@ export class SoilPatch {
     }
     const count = geometry.getAttribute('position').count;
     geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    // The film shares the soil's corners, with its own colour and see-through-ness.
-    const film = new THREE.BufferGeometry();
-    film.setIndex(geometry.getIndex());
-    film.setAttribute('position', geometry.getAttribute('position'));
-    film.setAttribute('normal', geometry.getAttribute('normal'));
-    film.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
     this.#geometry = geometry;
-    this.#filmGeometry = film;
     this.#soil.geometry = geometry;
-    this.#film.geometry = film;
     // Tilth: fine crumbs everywhere and a few bigger clods, seeded per plot.
     this.#tilth = new Float32Array(count);
     this.#lumps = new Float32Array(count);
@@ -151,61 +214,85 @@ export class SoilPatch {
     return this.#looks.bedHeight + this.#bend(x, z, shape).height;
   }
 
-  /** Bends and tints the soil to `shape`. */
+  /** Bends and tints the soil to `shape`, and draws its moisture. */
   update(shape: SoilShape): void {
     this.#shape = shape;
     const geometry = this.#geometry;
     const position = geometry.getAttribute('position') as THREE.BufferAttribute;
     const color = geometry.getAttribute('color') as THREE.BufferAttribute;
-    const film = this.#filmGeometry.getAttribute('color') as THREE.BufferAttribute;
-    const { dry, wet, dug, puddle } = this.#tints;
-    const { band } = this.#water;
-    const puddleAt = this.#water.puddle;
+    const { dry, dug } = this.#tints;
     const top = this.#looks.bedHeight;
     const deepest = Math.max(this.#looks.bedHeight - 0.03, 0.01);
-    let filmed = 0;
+    const furrow = this.#looks.wet.moundRim;
     for (let index = 0; index < position.count; index++) {
       const x = position.getX(index);
       const z = position.getZ(index);
       const bend = this.#bend(x, z, shape, this.#lumps[index] ?? 0.5);
       position.setY(index, top + bend.height + (this.#tilth[index] ?? 0));
-      const moisture = shape.wet ? shape.wet(x, z) : shape.wetAll;
-      const wetness = Math.min(Math.max(moisture, 0), 1) ** 0.8;
-      this.#color.copy(dry).lerp(dug, bend.fresh).lerp(wet, wetness);
-      // Down in the hole it's darker (less light gets in).
-      if (bend.height < 0)
+      this.#color.copy(dry).lerp(dug, bend.fresh);
+      // Down in the hole it's darker (less light gets in); a faint furrow rings the mound.
+      if (bend.height < 0) {
         this.#color.multiplyScalar(1 - 0.5 * Math.min(-bend.height / deepest, 1));
-      color.setXYZ(index, this.#color.r, this.#color.g, this.#color.b);
-      // The film: a dark sheen as it wets, a puddle past the band, the sky glinting in it.
-      let alpha = 0;
-      let glint = 0;
-      if (moisture > band.low) alpha = 0.16 * Math.min((moisture - band.low) / (1 - band.low), 1);
-      // Eased in from a little under the band's top, so a puddle's edge isn't a hard step.
-      const from = band.high - (puddleAt - band.high);
-      if (moisture > from) {
-        const t = Math.min((moisture - from) / (puddleAt + (puddleAt - band.high) - from), 1);
-        glint = t * t * (3 - 2 * t);
-        alpha = Math.max(alpha, 0.16 + 0.46 * glint);
       }
-      this.#color.copy(wet).lerp(puddle, glint);
-      film.setXYZW(index, this.#color.r, this.#color.g, this.#color.b, alpha);
-      filmed = Math.max(filmed, alpha);
+      this.#color.multiplyScalar(1 - bend.rim * furrow);
+      color.setXYZ(index, this.#color.r, this.#color.g, this.#color.b);
     }
-    // Dry soil has no film to draw.
-    this.#film.visible = filmed > 0.005;
     position.needsUpdate = true;
     color.needsUpdate = true;
-    film.needsUpdate = true;
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
+    this.#drawMoisture(shape);
   }
 
-  /** The height a shape gives at (x, z) above the bed's top, and how freshly dug it is (0 to 1). */
-  #bend(x: number, z: number, shape: SoilShape, lump = 0.5): { height: number; fresh: number } {
+  /**
+   * Draws the moisture into the plot's texture: eased from the rules' cells (MoistureGrid.sample),
+   * then blurred so wet edges feather into dry soil. The texture's own filtering smooths between
+   * its texels.
+   */
+  #drawMoisture(shape: SoilShape): void {
+    const pixels = this.#pixels;
+    const { texels, blur, scale } = this.#looks.wet;
+    const byte = (moisture: number) => Math.round(Math.min(Math.max(moisture / scale, 0), 1) * 255);
+    const wetAt = shape.wet;
+    if (!wetAt) {
+      if (this.#evenWet === shape.wetAll) return;
+      this.#evenWet = shape.wetAll;
+      pixels.fill(byte(shape.wetAll));
+      this.#moisture.needsUpdate = true;
+      return;
+    }
+    this.#evenWet = undefined;
+    const size = this.#size;
+    const wet = this.#wet;
+    for (let row = 0; row < texels; row++) {
+      for (let col = 0; col < texels; col++) {
+        const x = ((col + 0.5) / texels - 0.5) * size;
+        const z = ((row + 0.5) / texels - 0.5) * size;
+        wet[row * texels + col] = wetAt(x, z);
+      }
+    }
+    let from = wet;
+    let into = this.#blur;
+    for (let pass = 0; pass < blur; pass++) {
+      boxBlur(from, into, texels);
+      [from, into] = [into, from];
+    }
+    for (let index = 0; index < pixels.length; index++) pixels[index] = byte(from[index] ?? 0);
+    this.#moisture.needsUpdate = true;
+  }
+
+  /** The height a shape gives at (x, z) above the bed's top, how freshly dug, and the mound's rim. */
+  #bend(
+    x: number,
+    z: number,
+    shape: SoilShape,
+    lump = 0.5,
+  ): { height: number; fresh: number; rim: number } {
     const looks = this.#looks;
     const r = Math.hypot(x, z);
     let height = 0;
     let fresh = 0;
+    let rim = 0;
     const hole = shape.hole;
     if (hole > 0) {
       // The bowl: as deep as the data's share of its radius, never through the bed.
@@ -233,19 +320,40 @@ export class SoilPatch {
         fresh = Math.max(fresh, Math.min(Math.max((rise - 0.008) / 0.03, 0), 1));
       });
     }
-    if (shape.mound > 0 && r < shape.mound) {
-      const t = r / shape.mound;
-      height += looks.moundHeight * shape.rise * (1 - t * t) ** 2;
-      fresh = Math.max(fresh, (1 - t) * 0.7 * shape.rise);
+    if (shape.mound > 0) {
+      if (r < shape.mound) {
+        const t = r / shape.mound;
+        height += looks.moundHeight * shape.rise * (1 - t * t) ** 2;
+        fresh = Math.max(fresh, (1 - t) * 0.7 * shape.rise);
+      }
+      // The mound's edge: a soft furrow, so it shows what's been covered.
+      const off = (r - shape.mound) / (shape.mound * 0.12);
+      rim = Math.exp(-off * off) * shape.rise;
     }
-    return { height, fresh };
+    return { height, fresh, rim };
   }
 
   dispose(): void {
     this.#geometry.dispose();
-    this.#filmGeometry.dispose();
     this.#material.dispose();
-    (this.#film.material as THREE.Material).dispose();
+    this.#moisture.dispose();
+  }
+}
+
+/** One pass of a 3 × 3 box blur over a `size` square (edges clamped). */
+function boxBlur(from: Float32Array, into: Float32Array, size: number): void {
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      let sum = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        const r = Math.min(Math.max(row + dr, 0), size - 1);
+        for (let dc = -1; dc <= 1; dc++) {
+          const c = Math.min(Math.max(col + dc, 0), size - 1);
+          sum += from[r * size + c] ?? 0;
+        }
+      }
+      into[row * size + col] = sum / 9;
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import { itemText } from '../../../app/itemText';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
+import { scrollTray } from '../../../app/scrollTray';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -1331,8 +1332,11 @@ export class Farming3DView implements ScreenView {
     const flash = el('div', 'fa-flash');
     flash.hidden = true;
     const tags = el('div', 'fa-tags');
-    const hint = el('div', 'fa-hint');
+    const hint = el('div', 'fa-hint hud-text-panel');
+    // The round's buttons: the tools on a tray, and Sow or Done over it.
     const tools = el('div', 'fa-tools');
+    const toolRow = el('div', 'fa-tool-row');
+    const goRow = el('div', 'fa-go-row');
     const toolButtons = TOOLS.map(({ tool, label }) => {
       const pick = button(label, 'fa-tool fa-dig-tool', () => {
         this.#round?.setTool(tool);
@@ -1360,18 +1364,25 @@ export class Farming3DView implements ScreenView {
       this.#shown = '';
     });
     cancel.setAttribute('aria-label', 'Cancel this plot');
-    tools.append(cancel, ...toolButtons, plant, done);
+    toolRow.append(cancel, ...toolButtons);
+    const toolTray = scrollTray(toolRow);
+    goRow.append(plant, done);
+    tools.append(goRow, toolTray.tray);
     const menuButton = button('📋 Plots', 'fa-menu-button', () => {
       this.#menu.show(!this.#menu.open);
     });
+    // The seeds to plant, on a tray that scrolls sideways when more crops open.
     const seeds = el('div', 'fa-seeds');
+    const seedRow = el('div', 'fa-seed-row');
+    const seedTray = scrollTray(seedRow);
+    seeds.append(seedTray.tray);
     const seedButtons = this.#rules.crops.map((crop) => {
       const seed = button('', 'fa-seed', () => {
         this.#crop = crop.id;
         this.#shown = '';
       });
       seed.dataset.crop = crop.id;
-      seeds.append(seed);
+      seedRow.append(seed);
       return { crop, button: seed };
     });
     const card = el('div', 'fm-card fa-card');
@@ -1416,6 +1427,7 @@ export class Farming3DView implements ScreenView {
       hint,
       tools,
       toolButtons,
+      toolTray: toolTray.tray,
       cancel,
       plant,
       done,
@@ -1569,6 +1581,8 @@ export class Farming3DView implements ScreenView {
     ui.plant.hidden = !digging;
     ui.plant.disabled = !round?.dig.canPlant;
     ui.done.hidden = !ready;
+    ui.tools.hidden = mode !== 'round' && mode !== 'rewater';
+    ui.toolTray.hidden = !digging && ui.cancel.hidden;
     ui.menuButton.hidden = mode !== 'farm';
     ui.seeds.hidden = mode !== 'farm';
     for (const { crop, button } of ui.seedButtons) {
