@@ -121,12 +121,17 @@ test('archery: Back to camp asks while an arrow is in the air, and Keep playing 
   await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
 });
 
-test('brewing: an empty pot loses nothing, so Back to camp leaves at once', async ({ page }) => {
+test('brewing: an empty pot still asks, with the plain line', async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, 'brewing', { red_cap: 20, moss: 20, woad: 20, ash: 20 });
   await expect(page.locator('body')).toHaveAttribute('data-brewing', 'brew', { timeout: 20_000 });
-  // An empty pot loses nothing: no card.
   await back(page).tap();
+  await expect(card(page)).toBeVisible();
+  await expect(card(page)).toContainText('back to the camp');
+  await card(page).getByRole('button', { name: 'Keep playing' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
+  await back(page).tap();
+  await card(page).getByRole('button', { name: 'Leave' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(card(page)).toBeHidden();
 });
@@ -168,18 +173,69 @@ test("the phone's back acts like Back to camp", async ({ page }) => {
   await card(page).getByRole('button', { name: 'Leave' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(page.locator('#screen-phaser canvas')).toBeVisible();
-  // At the camp, back is the browser's own again: it leaves the page.
+  // At the camp, back asks about leaving the game: Stay stays.
+  const gameCard = page.getByRole('alertdialog', { name: 'Leave the game?' });
   await page.goBack();
-  expect(page.url()).toBe('about:blank');
+  await expect(gameCard).toBeVisible();
+  await gameCard.getByRole('button', { name: 'Stay' }).tap();
+  await expect(gameCard).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  // Back again, then back with the card up counts as Stay.
+  await page.goBack();
+  await expect(gameCard).toBeVisible();
+  await page.goBack();
+  await expect(gameCard).toBeHidden();
+  // Leave goes for real.
+  await page.goBack();
+  await gameCard.getByRole('button', { name: 'Leave' }).tap();
+  await expect.poll(() => page.url()).toBe('about:blank');
 });
 
-test("the phone's back with nothing to lose goes straight to camp", async ({ page }) => {
+test("the phone's back with nothing to lose still asks", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, 'brewing', { red_cap: 20, moss: 20, woad: 20, ash: 20 });
   await expect(page.locator('body')).toHaveAttribute('data-brewing', 'brew', { timeout: 20_000 });
   await page.goBack();
+  await expect(card(page)).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
+  await card(page).getByRole('button', { name: 'Leave' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expect(page.locator('#screen-phaser canvas')).toBeVisible();
+});
+
+test("woodcutting: the phone's back and End round both ask; the summary's buttons don't", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // CI draws 3D in software: the simpler trees and no outside scenery keep it fast enough.
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
+    localStorage.setItem('warchest.woodcutting.scenery', 'off');
+  });
+  await open(page, 'woodcutting3d', {});
+  await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
+    timeout: 20_000,
+  });
+  const endCard = page.getByRole('alertdialog', { name: 'End this round?' });
+  const summary = page.locator('.w3d-summary');
+  // The phone's back asks instead of ending the round.
+  await page.goBack();
+  await expect(endCard).toBeVisible();
+  await expect(summary).toBeHidden();
+  // Back again, with the card up, counts as Keep playing.
+  await page.goBack();
+  await expect(endCard).toBeHidden();
+  await expect(summary).toBeHidden();
+  // The on-screen End round asks too.
+  await page.getByRole('button', { name: 'End round' }).tap();
+  await expect(endCard).toBeVisible();
+  await endCard.getByRole('button', { name: 'Keep playing' }).tap();
+  await expect(summary).toBeHidden();
+  await page.getByRole('button', { name: 'End round' }).tap();
+  await endCard.getByRole('button', { name: 'End round' }).tap();
+  await expect(summary).toBeVisible();
+  // The summary's own button is already a deliberate choice: no second question.
+  await summary.getByRole('button', { name: 'Back to camp' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(card(page)).toBeHidden();
-  // The camp's own back is the browser's: the game isn't kept in a loop.
-  await expect(page.locator('#screen-phaser canvas')).toBeVisible();
 });

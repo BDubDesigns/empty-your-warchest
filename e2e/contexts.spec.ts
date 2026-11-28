@@ -132,9 +132,11 @@ test('going in and out of the stations many times keeps the camp drawing', async
     if (station.mechanic === 'woodcutting3d') {
       await expect(back).toHaveText('End round');
       await back.tap();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
       await page.locator('.w3d-summary').getByRole('button', { name: 'Back to camp' }).tap();
     } else {
       await back.tap();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
     }
     await viewIs(page, 'camp');
     expect(await liveContexts(page), `live contexts after ${station.id}`).toBeLessThanOrEqual(
