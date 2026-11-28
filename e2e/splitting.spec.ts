@@ -101,6 +101,78 @@ test('splits a log into staves that land in the chest', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+/** Strikes and pumps the head through. */
+async function splitThrough(page: Page) {
+  const body = page.locator('body');
+  await page.getByRole('button', { name: 'Strike', exact: true }).tap();
+  await expect(body).toHaveAttribute('data-splitting', 'pump');
+  for (let stroke = 0; stroke < feel.pumpsMany + 2; stroke++) {
+    if ((await body.getAttribute('data-splitting')) !== 'pump') break;
+    await pump(page);
+  }
+  await expect(body).toHaveAttribute('data-splitting', 'done', { timeout: 15_000 });
+}
+
+test('the lightbulb shows the best split, and that log pays no XP', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openWorkbench(page, 3);
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-splitting', 'plan', { timeout: 20_000 });
+  const bulb = page.getByRole('button', { name: 'Show the best' });
+  await bulb.tap();
+  const card = page.getByRole('alertdialog', { name: 'Show the best split?' });
+  await expect(card).toContainText("This log won't earn XP or a star bonus.");
+  // Keeping on trying leaves the plan alone.
+  const worth = await page.locator('#screen-splitting3d').getAttribute('data-worth');
+  await card.getByRole('button', { name: 'Keep trying first' }).tap();
+  await expect(card).toBeHidden();
+  await expect(bulb).toBeEnabled();
+  await bulb.tap();
+  await card.getByRole('button', { name: 'Show me', exact: true }).tap();
+  await expect(card).toBeHidden();
+  await expect(page.locator('.sp-star-text')).toContainText('Shown: no XP');
+  // On the best, the bulb rests; turn away and it lights again, and snaps back with no ask.
+  await expect(bulb).toBeDisabled();
+  const bestTurn = await page.locator('.sp-turn').textContent();
+  await page.getByRole('button', { name: 'Turn the cuts clockwise' }).tap();
+  await expect(bulb).toBeEnabled();
+  await bulb.tap();
+  await expect(card).toBeHidden();
+  await expect(page.locator('.sp-turn')).toHaveText(bestTurn ?? '');
+  await expect(bulb).toBeDisabled();
+  expect(
+    Number(await page.locator('#screen-splitting3d').getAttribute('data-worth')),
+  ).toBeGreaterThan(Number(worth));
+  await splitThrough(page);
+  await expect(page.locator('.sp-card')).toContainText('Shown: no XP', { timeout: 10_000 });
+  await expect(page.locator('.sp-card .reveal-best')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('after a split under 3 stars the result shows the best and a ghost of it', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openWorkbench(page, 3);
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-splitting', 'plan', { timeout: 20_000 });
+  // A log starts well short of its best, so striking at once is under 3 stars.
+  await splitThrough(page);
+  const best = page.locator('.sp-card .reveal-best');
+  await expect(best).toContainText(/Best: \d+ staves? with the \d+-way/, { timeout: 10_000 });
+  await best.getByRole('button', { name: 'Show me' }).tap();
+  await expect(page.locator('.sp-ghost')).toBeVisible();
+  await expect(page.locator('.sp-card')).toBeHidden();
+  await page.locator('.sp-ghost').getByRole('button', { name: 'Done' }).tap();
+  await expect(page.locator('.sp-ghost')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Next log' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('with no logs the workbench says so', async ({ page }) => {
   await openWorkbench(page, 0);
   await expect(page.locator('.sp-card')).toContainText('No logs', { timeout: 20_000 });
