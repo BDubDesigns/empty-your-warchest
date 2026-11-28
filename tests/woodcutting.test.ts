@@ -20,6 +20,7 @@ import {
   treesHit,
   woodcuttingFeel,
 } from '../src/stations/woodcutting';
+import { firstClearing } from './firstClearing';
 import { data, dataWith } from './helpers';
 
 function firstOf<T>(list: readonly T[]): T {
@@ -186,7 +187,7 @@ describe('chain resolution', () => {
   });
 
   it('gives the same chain every time', () => {
-    const c = firstOf(data.woodcutting.clearings);
+    const c = firstClearing;
     const first = resolveChain(c, all(c), 'a1', Math.atan2(60, 70), ROLL);
     expect(resolveChain(c, all(c), 'a1', Math.atan2(60, 70), ROLL)).toEqual(first);
     expect(first.length).toBeGreaterThan(1);
@@ -205,7 +206,7 @@ describe('chain resolution', () => {
 
 describe('the hand-made clearing', () => {
   it('has the diagonal chain it was laid out for', () => {
-    const c = firstOf(data.woodcutting.clearings);
+    const c = firstClearing;
     const angle = Math.atan2(170 - 110, 140 - 70);
     expect(ids(resolveChain(c, all(c), 'a1', angle, ROLL)).slice(0, 4)).toEqual([
       'a1',

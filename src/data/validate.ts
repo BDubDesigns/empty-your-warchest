@@ -347,12 +347,55 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
       issue([...path, 'cabin'], 'The cabin is outside the clearing');
     }
   });
-  if (!woodcutting.clearings.some((clearing) => clearing.id === woodcutting.tutorialClearing)) {
-    issue(
-      ['woodcutting', 'tutorialClearing'],
-      `Unknown clearing "${woodcutting.tutorialClearing}"`,
-    );
+  const base = woodcutting.clearings.find((clearing) => clearing.id === woodcutting.baseClearing);
+  if (!base) {
+    issue(['woodcutting', 'baseClearing'], `Unknown clearing "${woodcutting.baseClearing}"`);
   }
+  woodcutting.clearings.forEach((clearing, index) => {
+    if (base && (clearing.width !== base.width || clearing.height !== base.height)) {
+      issue(['woodcutting', 'clearings', index], 'Every clearing must be the base clearing’s size');
+    }
+  });
+  // Tutorials: each on a known clearing, every tree of it in exactly one lesson, and one that
+  // teaches the cabin and boulders opens no earlier than they unlock.
+  const hazardsLevel = woodcutting.unlocks.find((unlock) => unlock.hazards)?.level;
+  const tutorialIds = new Set<string>();
+  const doneKeys = new Set<string>();
+  woodcutting.tutorials.forEach((tutorial, index) => {
+    const path = ['woodcutting', 'tutorials', index];
+    if (tutorialIds.has(tutorial.id)) issue([...path, 'id'], `Duplicate tutorial "${tutorial.id}"`);
+    tutorialIds.add(tutorial.id);
+    if (doneKeys.has(tutorial.done)) issue([...path, 'done'], `Duplicate flag "${tutorial.done}"`);
+    doneKeys.add(tutorial.done);
+    if (tutorial.level > data.tuning.xpCurve.maxLevel) {
+      issue([...path, 'level'], `Level ${String(tutorial.level)} is past the max level`);
+    }
+    const clearing = woodcutting.clearings.find((entry) => entry.id === tutorial.clearing);
+    if (!clearing) {
+      issue([...path, 'clearing'], `Unknown clearing "${tutorial.clearing}"`);
+      return;
+    }
+    const hazards = clearing.cabin !== undefined || clearing.boulders.length > 0;
+    if (hazards && (hazardsLevel === undefined || tutorial.level < hazardsLevel)) {
+      issue([...path, 'level'], 'Its cabin and boulders are not unlocked at this level');
+    }
+    const trees = new Set(clearing.trees.map((tree) => tree.id));
+    const taught = new Set<string>();
+    tutorial.lessons.forEach((lesson, lessonIndex) => {
+      const at = [...path, 'lessons', lessonIndex];
+      if (!lesson.trees.includes(lesson.tree)) {
+        issue([...at, 'tree'], `"${lesson.tree}" must be one of the lesson's trees`);
+      }
+      lesson.trees.forEach((tree, treeIndex) => {
+        if (!trees.has(tree)) issue([...at, 'trees', treeIndex], `Unknown tree "${tree}"`);
+        if (taught.has(tree)) issue([...at, 'trees', treeIndex], `"${tree}" is in two lessons`);
+        taught.add(tree);
+      });
+    });
+    for (const tree of trees) {
+      if (!taught.has(tree)) issue([...path, 'lessons'], `Tree "${tree}" is in no lesson`);
+    }
+  });
   const generator = woodcutting.generator;
   for (const key of ['trees', 'height', 'forkSpread'] as const) {
     if (generator[key].min > generator[key].max) {
@@ -393,9 +436,9 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   if (feel.timingWindow >= 1) {
     issue(['woodcutting', 'feel', 'timingWindow'], 'The green zone must be narrower than the bar');
   }
-  // The scenery is laid out round the tutorial clearing (every clearing shares its size).
+  // The scenery is laid out round the base clearing (every clearing shares its size).
   const scenery = woodcutting.scenery;
-  const size = woodcutting.clearings.find((entry) => entry.id === woodcutting.tutorialClearing);
+  const size = base;
   scenery.plants.forEach((plant, index) => {
     if (plant.height.min > plant.height.max) {
       issue(['woodcutting', 'scenery', 'plants', index, 'height'], 'min must not be more than max');

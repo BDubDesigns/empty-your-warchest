@@ -3,10 +3,11 @@ import {
   fastFallUnlocked,
   forestAt,
   generateClearing,
+  logUnlocks,
   unlocksBetween,
   woodcuttingSkill,
 } from '../src/stations/woodcutting';
-import { data, dataWith } from './helpers';
+import { data, dataWith, testLogger } from './helpers';
 
 const woodcutting = data.woodcutting;
 
@@ -19,10 +20,38 @@ describe('woodcutting unlocks', () => {
     expect(forestAt(woodcutting, 1)).toEqual({
       trees: woodcutting.generator.trees,
       forkedShare: woodcutting.generator.forkedShare,
+      hazards: false,
     });
     expect(forestAt(woodcutting, 10).trees).toEqual({ min: 16, max: 20 });
-    expect(forestAt(woodcutting, 35)).toEqual({ trees: { min: 16, max: 20 }, forkedShare: 0.2 });
+    expect(forestAt(woodcutting, 35)).toEqual({
+      trees: { min: 16, max: 20 },
+      forkedShare: 0.2,
+      hazards: true,
+    });
     expect(forestAt(woodcutting, 99).trees).toEqual({ min: 18, max: 22 });
+  });
+
+  it('brings the cabin and boulders into random clearings from level 10, none before', () => {
+    expect(forestAt(woodcutting, 9).hazards).toBe(false);
+    expect(forestAt(woodcutting, 10).hazards).toBe(true);
+    for (let seed = 1; seed <= 12; seed++) {
+      const below = generateClearing(woodcutting, seed, 9).clearing;
+      expect(below.cabin).toBeUndefined();
+      expect(below.boulders).toEqual([]);
+      const at = generateClearing(woodcutting, seed, 10).clearing;
+      expect(at.cabin).toBeDefined();
+      expect(at.boulders.length).toBeGreaterThanOrEqual(woodcutting.generator.boulders.count.min);
+    }
+    expect(
+      unlocksBetween(woodcutting, 9, 10).some((unlock) => unlock.text === 'Cabins and boulders'),
+    ).toBe(true);
+  });
+
+  it('logs each unlock reached', async () => {
+    const { logger, sink } = testLogger();
+    logUnlocks(logger, woodcutting, 9, 10);
+    await logger.flush();
+    expect(sink.events.filter((event) => event.type === 'woodcutting.unlock')).toHaveLength(2);
   });
 
   it('unlocks the fast-fall switch at its level', () => {
@@ -31,7 +60,7 @@ describe('woodcutting unlocks', () => {
   });
 
   it('lists what a level-up unlocks', () => {
-    expect(unlocksBetween(woodcutting, 9, 21).map((unlock) => unlock.level)).toEqual([10, 20]);
+    expect(unlocksBetween(woodcutting, 9, 21).map((unlock) => unlock.level)).toEqual([10, 10, 20]);
     expect(unlocksBetween(woodcutting, 10, 10)).toEqual([]);
   });
 

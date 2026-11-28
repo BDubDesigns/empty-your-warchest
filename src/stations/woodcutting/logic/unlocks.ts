@@ -1,3 +1,4 @@
+import type { EventLogger } from '../../../core';
 import { byId, type GameData } from '../../../data';
 
 type WoodcuttingData = GameData['woodcutting'];
@@ -6,12 +7,14 @@ export type WoodcuttingUnlock = WoodcuttingData['unlocks'][number];
 /** How random clearings are made at a woodcutting level: the generator, changed by every unlock reached. */
 export function forestAt(woodcutting: WoodcuttingData, level: number) {
   let { trees, forkedShare } = woodcutting.generator;
+  let hazards = false;
   for (const unlock of woodcutting.unlocks) {
     if (unlock.level > level) break;
     trees = unlock.trees ?? trees;
     forkedShare = unlock.forkedShare ?? forkedShare;
+    hazards ||= unlock.hazards === true;
   }
-  return { trees, forkedShare };
+  return { trees, forkedShare, hazards };
 }
 
 /** Whether the fast-fall switch is unlocked at this level. */
@@ -26,6 +29,18 @@ export function unlocksBetween(
   to: number,
 ): WoodcuttingUnlock[] {
   return woodcutting.unlocks.filter((unlock) => unlock.level > from && unlock.level <= to);
+}
+
+/** Logs each unlock reached going from level `from` up to `to` (e.g. the cabin and boulders). */
+export function logUnlocks(
+  logger: EventLogger,
+  woodcutting: WoodcuttingData,
+  from: number,
+  to: number,
+): void {
+  for (const unlock of unlocksBetween(woodcutting, from, to)) {
+    logger.log('woodcutting.unlock', { level: unlock.level, text: unlock.text });
+  }
 }
 
 /** The skill woodcutting trains: the felling recipe's station's skill. */

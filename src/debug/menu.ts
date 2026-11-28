@@ -315,18 +315,18 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
     ]);
   });
 
-  // Woodcutting clearing: replay a layout by its seed, or the tutorial.
+  // Woodcutting clearing: replay a layout by its seed, or a tutorial.
   const clearingNow = el('p');
   const showClearing = (): void => {
     const current = deps.clearings.current;
     const request = deps.clearings.request;
     const now = current
-      ? `Now: ${current.seed === undefined ? 'tutorial clearing' : `clearing #${String(current.seed)}`} · par ${String(current.par)}`
+      ? `Now: ${current.tutorial?.name ?? `clearing #${String(current.seed)}`} · par ${String(current.par)}`
       : 'No round played yet';
     const next =
       request === undefined
         ? ''
-        : ` · next round: ${request.kind === 'tutorial' ? 'tutorial' : `#${String(request.seed)}`}`;
+        : ` · next round: ${request.kind === 'tutorial' ? request.tutorial : `#${String(request.seed)}`}`;
     clearingNow.textContent = now + next;
   };
   deps.clearings.onChange(showClearing);
@@ -348,11 +348,19 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
     logger.log('debug.clearing', { seed });
     say(`Next woodcutting round plays clearing #${String(seed >>> 0)}`);
   });
-  const playTutorial = el('button', { type: 'button', textContent: 'Tutorial next' });
-  playTutorial.addEventListener('click', () => {
-    deps.clearings.requestNext({ kind: 'tutorial' });
-    logger.log('debug.clearing', { tutorial: true });
-    say('Next woodcutting round plays the tutorial clearing');
+  // One button per tutorial: "Play tutorial 1", "Play tutorial 2", in data order.
+  const playTutorials = deps.game.data.woodcutting.tutorials.map((tutorial, index) => {
+    const button = el('button', {
+      type: 'button',
+      textContent: `Play tutorial ${String(index + 1)}`,
+      title: tutorial.name,
+    });
+    button.addEventListener('click', () => {
+      deps.clearings.requestNext({ kind: 'tutorial', tutorial: tutorial.id });
+      logger.log('debug.clearing', { tutorial: tutorial.id });
+      say(`Next woodcutting round plays ${tutorial.name}`);
+    });
+    return button;
   });
 
   // Live tuning
@@ -512,7 +520,8 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
       section(
         'Woodcutting clearing',
         clearingNow,
-        el('div', { className: 'debug-row' }, [seedInput, playSeed, playTutorial]),
+        el('div', { className: 'debug-row' }, [seedInput, playSeed]),
+        el('div', { className: 'debug-row' }, playTutorials),
       ),
       ...tuningSections,
       section('Time', lastSeen, el('div', { className: 'debug-row' }, skipButtons)),

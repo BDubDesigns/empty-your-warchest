@@ -27,17 +27,19 @@ import {
   cabinSagTilt,
   fallTip,
   previewFelling,
+  trunkAngles,
   type BoulderRoll,
   type FallStep,
   type Point,
 } from '../logic/chain';
+import { lessonAim } from '../logic/tutorial';
 import { fallTilt, rollDistance } from '../logic/fall';
 import type { ChainForage, Forage } from '../logic/forage';
 import { WoodcuttingRound, type RoundEvent, type RoundRoller } from '../logic/round';
 import { chainLogs } from '../logic/score';
 import type { ClearingPicker } from '../clearingPicker';
 import type { FastFall } from '../fastFall';
-import { fastFallUnlocked, unlocksBetween, woodcuttingSkill } from '../logic/unlocks';
+import { fastFallUnlocked, logUnlocks, unlocksBetween, woodcuttingSkill } from '../logic/unlocks';
 import type { ClearingPlan } from '../logic/generate';
 import {
   treeStyleFor,
@@ -140,6 +142,9 @@ const COLORS = {
   patch: 0x4e3a28,
   redCap: 0xd8301e,
   stalk: 0xf1e8d6,
+  /** A tutorial lesson's tree and the aim to line up; green once the aim is lined up. */
+  lesson: 0xffffff,
+  linedUp: 0x8fd16f,
 };
 /** The fence: how tall, and posts about this far apart (clearing units). */
 const FENCE_HEIGHT = 0.42;
@@ -203,6 +208,17 @@ const HANDLE_REACH = 0.9;
 const STRIKE_TURN = (50 * Math.PI) / 180;
 const HANDS_ABOVE = 0.2;
 const DEG = Math.PI / 180;
+/**
+ * A forked tree is one trunk up to the fork, `FORK_HEIGHT` up (above the notch, so the axe cuts a
+ * single trunk), then its trunks bend apart over `FORK_BEND` (world units), each leaning toward
+ * the side it will fall to.
+ */
+const FORK_HEIGHT = CUT_HEIGHT + 0.6;
+const FORK_BEND = 0.9;
+/** Before it's aimed, a forked tree's trunks fan out as if felled toward the camera, so the V shows. */
+const FORK_FACING = Math.PI / 2;
+/** A knocked forked tree turns to its fall's direction over this much of the fall (radians). */
+const FORK_TWIST = Math.PI / 4;
 
 interface TreeVisual {
   tree: ClearingTree;
@@ -214,11 +230,16 @@ interface TreeVisual {
    * Trunk directions once it has fallen, how far each tipped (less than flat if it's leaning on
    * the cabin), and when it started sinking away.
    */
-  fallen?: { trunks: number[]; tilts: number[]; sinkAt?: number };
+  fallen?: { angle: number; trunks: number[]; tilts: number[]; sinkAt?: number };
   /** Once it has crashed into the cabin: when the cabin caved in, and how far each trunk sinks. */
   sag?: { at: number; tilts: (number | undefined)[] };
   /** Set once the chopped tree has broken at its notch: the trunks tip from this height. */
   brokenAt?: number;
+  /**
+   * A forked tree: which way its fork faces while it stands (the aim its trunks fan out around),
+   * and its ×2 tag on screen.
+   */
+  fork?: { facing: number; badge: HTMLElement };
 }
 
 /** Banked logs held back from the HUD chest until they pour in from the felled trees. */
@@ -463,6 +484,11 @@ export class Woodcutting3DView implements ScreenView {
   #ripplePour: PendingPour | undefined;
   /** Logs Fell the rest banked this round, for the summary. */
   #felledRestLogs = 0;
+  /** XP the tutorial gave for finishing it (for the summary), held off the level bar till then. */
+  #tutorialXp = 0;
+  #rewardXp: XpDeposit | undefined;
+  /** What the hint says now, so it's only rewritten when that changes. */
+  #hintKey = '';
 
   private constructor(
     element: HTMLElement,
@@ -478,10 +504,8 @@ export class Woodcutting3DView implements ScreenView {
     this.#deps = deps;
     this.#models = models;
     const { woodcutting } = deps.game.data;
-    const clearing = woodcutting.clearings.find(
-      (entry) => entry.id === woodcutting.tutorialClearing,
-    );
-    if (!clearing) throw new Error('No woodcutting tutorial clearing in data');
+    const clearing = woodcutting.clearings.find((entry) => entry.id === woodcutting.baseClearing);
+    if (!clearing) throw new Error('No woodcutting base clearing in data');
     this.#clearing = clearing;
     this.#style = treeStyleFor(deps.treeStyle.value, deps.graphics.tier);
 
@@ -561,6 +585,7 @@ export class Woodcutting3DView implements ScreenView {
           this.#bankedXp = this.#skillBar.hold(game.xp(this.#skill) - xpBefore);
           if (after > before) {
             this.#levelUpPending = { from: this.#levelUpPending?.from ?? before, to: after };
+            logUnlocks(this.#deps.logger, game.data.woodcutting, before, after);
           }
           return result.produced.reduce((sum, stack) => sum + stack.count, 0);
         },
@@ -568,7 +593,10 @@ export class Woodcutting3DView implements ScreenView {
           this.#onEvent(event);
         },
         view: '3d',
-        fellRest: game.data.woodcutting.fellRest,
+        // A tutorial is its lessons: no felling the rest of them at once.
+        ...(plan.tutorial
+          ? { tutorial: plan.tutorial, tutorialRetry: game.data.woodcutting.tutorialRetry }
+          : { fellRest: game.data.woodcutting.fellRest }),
         stars: {
           par: plan.par,
           ...game.data.woodcutting.stars,
@@ -583,7 +611,12 @@ export class Woodcutting3DView implements ScreenView {
     this.#birds.clear();
     this.#buildTrees({ keepFallen: false });
     this.#buildHazards();
-    this.#hazardHint = this.#clearing.cabin !== undefined && !game.hasDone(HAZARD_HINT);
+    // A tutorial says it all in its lessons.
+    this.#hazardHint =
+      this.#clearing.cabin !== undefined && !plan.tutorial && !game.hasDone(HAZARD_HINT);
+    this.#tutorialXp = 0;
+    this.#rewardXp = undefined;
+    this.#hintKey = '';
     this.#lastPhase = '';
     this.#bestChain = 0;
     this.#xpAtStart = game.xp(this.#skill);
@@ -632,7 +665,6 @@ export class Woodcutting3DView implements ScreenView {
     this.#skillBar.settle();
     this.#bankedXp = undefined;
     this.#round.exit();
-    this.#deps.clearings.finished();
     this.#logPerformance();
     delete document.body.dataset.woodcutting;
     this.#lastPhase = '';
@@ -713,7 +745,9 @@ export class Woodcutting3DView implements ScreenView {
     this.#rolling = [];
     this.#cabin = undefined;
     this.#buildFence();
-    this.#clearing.boulders.forEach((boulder, index) => {
+    // Where the boulders are now: a tutorial lesson that goes again starts them where it did.
+    const now = (this.#round as WoodcuttingRound | undefined)?.clearing ?? this.#clearing;
+    now.boulders.forEach((boulder, index) => {
       const model = this.#boulderModel(boulder.radius * SCALE, treeSeed(boulder.id) + index);
       const diameter = boulder.radius * 2 * SCALE;
       const spinner = new THREE.Group();
@@ -1025,14 +1059,21 @@ export class Woodcutting3DView implements ScreenView {
   #buildTrees({ keepFallen }: { keepFallen: boolean }): void {
     // Switching tree style mid-round rebuilds every tree: keep which ones are already down (and
     // being hauled off), or they'd pop back up looking standing when they aren't.
+    // A missed tutorial try's trees are standing again: they come back up.
+    const round = this.#round as WoodcuttingRound | undefined;
     const fallen = new Map(
       [...this.#trees.values()].flatMap((visual) =>
-        !keepFallen ? [] : visual.fallen ? [[visual.tree.id, { ...visual.fallen }] as const] : [],
+        !keepFallen || !visual.fallen || round?.standing.has(visual.tree.id)
+          ? []
+          : [[visual.tree.id, { ...visual.fallen }] as const],
       ),
     );
     for (const carver of this.#carvers.values()) carver.dispose();
     this.#carvers.clear();
-    for (const visual of this.#trees.values()) this.#scene.remove(visual.root);
+    for (const visual of this.#trees.values()) {
+      this.#scene.remove(visual.root);
+      visual.fork?.badge.remove();
+    }
     this.#trees.clear();
     for (const key of [...this.#forageLooks.keys()]) {
       if (key.startsWith('tree:')) this.#forageLooks.delete(key);
@@ -1042,23 +1083,22 @@ export class Woodcutting3DView implements ScreenView {
       const root = new THREE.Group();
       root.position.copy(this.#world(tree));
       const seed = treeSeed(tree.id);
-      const forks = tree.forks?.length ?? 1;
       const trunks: THREE.Group[] = [];
-      for (let i = 0; i < forks; i++) {
+      // A forked tree's trunks are one model, bent apart above the fork (see #bendTrunk).
+      const offsets = tree.forks ?? [0];
+      offsets.forEach((offset, i) => {
         const pivot = new THREE.Group();
-        if (forks > 1) {
-          const around = (i / forks) * Math.PI * 2 + seed;
-          pivot.position.set(Math.cos(around) * 0.2, 0, Math.sin(around) * 0.2);
-        }
-        const source = sources[(seed + i) % sources.length] ?? sources[0];
+        const pick = tree.forks ? seed : seed + i;
+        const source = sources[pick % sources.length] ?? sources[0];
         if (!source) throw new Error('No tree models loaded');
         const canopy = this.#clearing.canopyRadius;
         const model = this.#treeModel(source, (tree.height + canopy) * SCALE, canopy * SCALE);
-        model.rotation.y = ((seed % 360) + i * 137) * DEG;
+        model.rotation.y = ((seed % 360) + (tree.forks ? 0 : i * 137)) * DEG;
+        if (tree.forks) this.#bendTrunk(model, tree, offset);
         pivot.add(model);
         root.add(pivot);
         trunks.push(pivot);
-      }
+      });
       const stump = this.#modelOfHeight(this.#models.stump, 0.22);
       stump.visible = false;
       root.add(stump);
@@ -1088,8 +1128,113 @@ export class Woodcutting3DView implements ScreenView {
       }
       this.#scene.add(root);
       const down = fallen.get(tree.id);
-      this.#trees.set(tree.id, { tree, root, trunks, stump, ...(down ? { fallen: down } : {}) });
+      const fork = tree.forks
+        ? { facing: FORK_FACING, badge: this.#forkBadge(tree.forks.length) }
+        : undefined;
+      this.#trees.set(tree.id, {
+        tree,
+        root,
+        trunks,
+        stump,
+        ...(down ? { fallen: down } : {}),
+        ...(fork ? { fork } : {}),
+      });
     }
+  }
+
+  /** A forked tree's ×2 tag (×3 for three trunks), in the sticker style, over the overlay. */
+  #forkBadge(trunks: number): HTMLElement {
+    const badge = document.createElement('div');
+    badge.className = 'w3d-fork-badge';
+    badge.textContent = `×${String(trunks)}`;
+    badge.hidden = true;
+    this.#ui.badges.append(badge);
+    return badge;
+  }
+
+  /**
+   * Bends one trunk of a forked tree so it leans `offset` degrees (its fork, from the data) toward
+   * the side it falls to: straight up to the fork, then curving over. The fork faces the trunk's
+   * pivot's +x (see #turnFork): turned to the aim and tipped over, each trunk's canopy lies on the
+   * line the rules give it (`offset` from the aim, `tree.height` out), so what lands is what
+   * counts. The bend is baked into a copy of the trunk's geometry, once.
+   */
+  #bendTrunk(model: THREE.Group, tree: ClearingTree, offset: number): void {
+    if (offset === 0) return;
+    const lean = offset * DEG;
+    const from = FORK_HEIGHT;
+    const to = FORK_HEIGHT + FORK_BEND;
+    /** Where a point (pivot space) goes: turned about the fork by `angle` and drawn out `stretch`. */
+    const bend = (point: THREE.Vector3, angle: number, stretch: number) => {
+      const above = point.y - from;
+      if (above <= 0) return point;
+      const t = Math.min(above / (to - from), 1);
+      const share = t * t * (3 - 2 * t);
+      const turn = angle * share;
+      const y = above * (1 + (stretch - 1) * share);
+      const z = point.z;
+      return point.set(
+        point.x,
+        from + y * Math.cos(turn) - z * Math.sin(turn),
+        y * Math.sin(turn) + z * Math.cos(turn),
+      );
+    };
+    // The canopy's centre (`tree.height` up the trunk) must end up `offset` off the upright and
+    // as far from the stump: solve for the bend that puts it there.
+    const reach = tree.height * SCALE;
+    let angle = lean;
+    let stretch = 1;
+    for (let step = 0; step < 12; step++) {
+      const at = bend(new THREE.Vector3(0, reach, 0), angle, stretch);
+      angle += lean - Math.atan2(at.z, at.y);
+      stretch *= reach / Math.hypot(at.y, at.z);
+    }
+    model.updateMatrixWorld(true);
+    const inverse = new THREE.Matrix4();
+    model.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const mesh = child as THREE.Mesh;
+      const toPivot = mesh.matrixWorld.clone();
+      inverse.copy(toPivot).invert();
+      const toPivotNormal = new THREE.Matrix3().getNormalMatrix(toPivot);
+      const fromPivotNormal = new THREE.Matrix3().getNormalMatrix(inverse);
+      const geometry = mesh.geometry.clone();
+      const position = geometry.getAttribute('position');
+      const normal = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
+      const point = new THREE.Vector3();
+      const facing = new THREE.Vector3();
+      for (let index = 0; index < position.count; index++) {
+        point.fromBufferAttribute(position, index).applyMatrix4(toPivot);
+        const above = point.y - from;
+        const t = Math.min(Math.max(above / (to - from), 0), 1);
+        const turn = angle * t * t * (3 - 2 * t);
+        bend(point, angle, stretch).applyMatrix4(inverse);
+        position.setXYZ(index, point.x, point.y, point.z);
+        if (normal && turn !== 0) {
+          facing.fromBufferAttribute(normal, index).applyMatrix3(toPivotNormal);
+          facing.applyAxisAngle(new THREE.Vector3(1, 0, 0), turn);
+          facing.applyMatrix3(fromPivotNormal).normalize();
+          normal.setXYZ(index, facing.x, facing.y, facing.z);
+        }
+      }
+      position.needsUpdate = true;
+      if (normal) normal.needsUpdate = true;
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      mesh.geometry = geometry;
+    });
+  }
+
+  /**
+   * Turns a forked tree's trunks to fan out around `facing` (clearing radians) and tips them over
+   * toward `aim` by `tilts` (each trunk's own, radians from upright).
+   */
+  #turnFork(visual: TreeVisual, aim: number, tilts: readonly number[], facing = aim): void {
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -facing);
+    const axis = new THREE.Vector3(Math.sin(aim), 0, -Math.cos(aim)).normalize();
+    visual.trunks.forEach((trunk, index) => {
+      trunk.quaternion.setFromAxisAngle(axis, tilts[index] ?? 0).multiply(turn);
+    });
   }
 
   /**
@@ -1155,11 +1300,66 @@ export class Woodcutting3DView implements ScreenView {
       /** A boulder it sets rolling: one line per leg between fence bounces. */
       rollLegs: Array.from({ length: 6 }, () => strip(COLORS.gold, 0.85)),
     }));
+    // A tutorial lesson: a ring round the tree to touch, and the fall to line up (one line and
+    // arrow per trunk), green once the aim is close enough.
+    const lesson = {
+      ring: flat(new THREE.RingGeometry(canopy + 0.3, canopy + 0.44, 40), COLORS.lesson, 0.9),
+      lines: Array.from({ length: 3 }, () => strip(COLORS.lesson, 0.85)),
+      heads: Array.from({ length: 3 }, () =>
+        flat(new THREE.ShapeGeometry(arrowShape).scale(1.4, 1.4, 1.4), COLORS.lesson, 0.9),
+      ),
+    };
     return {
       selection: flat(new THREE.RingGeometry(canopy + 0.12, canopy + 0.24, 40), COLORS.accent, 1),
       tether: strip(COLORS.accent, 0.6),
       sets,
+      lesson,
     };
+  }
+
+  /**
+   * The lesson's guide: its tree ringed (pulsing while it waits to be touched), and the fall to
+   * line up drawn from it, each trunk's line to where its top lands. Green once lined up.
+   */
+  #updateLessonGuide(): void {
+    const { ring, lines, heads } = this.#guides.lesson;
+    ring.visible = false;
+    for (const mesh of [...lines, ...heads]) mesh.visible = false;
+    const round = this.#round;
+    const guide = round.guide;
+    const lesson = guide?.lesson;
+    const phase = round.phase;
+    delete this.#element.dataset.lesson;
+    delete this.#element.dataset.linedUp;
+    if (!guide || !lesson || (phase.kind !== 'pick' && phase.kind !== 'aim')) return;
+    const tree = this.#trees.get(lesson.tree)?.tree;
+    if (!tree || !round.standing.has(tree.id)) return;
+    const aimed = phase.kind === 'aim' ? phase.angle : undefined;
+    const linedUp = aimed !== undefined && guide.linedUp(aimed);
+    this.#element.dataset.lesson = lesson.id;
+    this.#element.dataset.linedUp = String(linedUp);
+    const color = linedUp ? COLORS.linedUp : COLORS.lesson;
+    for (const mesh of [ring, ...lines, ...heads]) {
+      mesh.material.color.setHex(color);
+    }
+    const base = this.#world(tree);
+    ring.position.set(base.x, 0.03, base.z);
+    const pulse = phase.kind === 'pick' ? 1 + 0.08 * Math.sin(round.now * 5) : 1;
+    ring.scale.setScalar(pulse);
+    ring.visible = true;
+    trunkAngles(tree, lessonAim(lesson)).forEach((angle, index) => {
+      const line = lines[index];
+      const head = heads[index];
+      if (!line || !head) return;
+      const direction = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+      const tip = this.#world(fallTip(tree, angle));
+      const from = base.clone().addScaledVector(direction, 0.35);
+      const to = tip.clone().addScaledVector(direction, -0.2);
+      this.#placeStrip(line, from, to, 0.1);
+      head.position.set(to.x, 0.05, to.z);
+      head.rotation.set(0, -angle, 0);
+      head.visible = true;
+    });
   }
 
   #placeStrip(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, width: number): void {
@@ -1186,6 +1386,7 @@ export class Woodcutting3DView implements ScreenView {
     for (const boulder of this.#boulders.values()) boulder.ring.visible = phase.kind === 'aim';
     // What the guide shows, for the e2e test: the cabin, or a boulder set rolling.
     delete this.#element.dataset.guide;
+    this.#updateLessonGuide();
     // The ground guides are for the overview; the chop close-up stays clean.
     if (phase.kind !== 'aim') return;
     const tree = this.#trees.get(phase.tree)?.tree;
@@ -1790,16 +1991,24 @@ export class Woodcutting3DView implements ScreenView {
     return this.#raycaster.ray.intersectPlane(this.#groundPlane, new THREE.Vector3()) ?? undefined;
   }
 
+  /**
+   * The standing tree nearest a touch, within reach. In a lesson its tree comes first, so a touch
+   * near it picks it even if another is nearer (the round ignores, and logs, a touch on another).
+   */
   #treeNear(point: Point): ClearingTree | undefined {
     const reach = Math.max(25, this.#clearing.canopyRadius * 1.8);
-    let best: { tree: ClearingTree; distance: number } | undefined;
-    for (const id of this.#round.standing) {
-      const tree = this.#trees.get(id)?.tree;
-      if (!tree) continue;
-      const distance = Math.hypot(tree.x - point.x, tree.y - point.y);
-      if (distance <= reach && (!best || distance < best.distance)) best = { tree, distance };
-    }
-    return best?.tree;
+    const nearest = (pickable: (id: string) => boolean) => {
+      let best: { tree: ClearingTree; distance: number } | undefined;
+      for (const id of this.#round.standing) {
+        const tree = this.#trees.get(id)?.tree;
+        if (!tree || !pickable(id)) continue;
+        const distance = Math.hypot(tree.x - point.x, tree.y - point.y);
+        if (distance <= reach && (!best || distance < best.distance)) best = { tree, distance };
+      }
+      return best?.tree;
+    };
+    const guide = this.#round.guide;
+    return (guide && nearest((id) => guide.canPick(id))) ?? nearest(() => true);
   }
 
   // Round events → effects
@@ -1844,6 +2053,7 @@ export class Woodcutting3DView implements ScreenView {
         const visual = this.#trees.get(step.tree);
         if (visual) {
           visual.fallen = {
+            angle: step.angle,
             trunks: step.trunks,
             tilts: step.paths.map((path) => path.cabin?.tilt ?? Math.PI / 2),
           };
@@ -1924,7 +2134,6 @@ export class Woodcutting3DView implements ScreenView {
       );
       this.#summaryNotBefore = this.#round.now + feel.crashSettleSeconds;
       this.#showLiveStars();
-      this.#deps.clearings.finished();
       this.#summaryPending = 'crashed';
     } else if (event.type === 'banked') {
       // The logs are in the warchest; the chest shows them arriving once the camera is back on
@@ -1943,10 +2152,39 @@ export class Woodcutting3DView implements ScreenView {
       this.#bestChain = Math.max(this.#bestChain, event.trees);
     } else if (event.type === 'felledRest') {
       this.#startRipple(event.steps, event.logs, event.forage);
+    } else if (event.type === 'missed') {
+      // A tutorial try that didn't do the lesson: say so, and soon its trees stand back up.
+      if (event.cabin) this.#flash('Cabin hit! Try again', 'danger', 28);
+      else this.#flash('Not quite, try again', 'retry', 28);
+    } else if (event.type === 'reset') {
+      this.#resetLesson();
+    } else if (event.type === 'tutorialDone') {
+      // Its reward lands on the level bar with the summary.
+      const xpBefore = this.#deps.game.xp(this.#skill);
+      this.#tutorialXp = this.#deps.clearings.completeTutorial(event.tutorial);
+      this.#rewardXp = this.#skillBar.hold(this.#deps.game.xp(this.#skill) - xpBefore);
+      const before = this.#deps.game.xpCurve.levelForXp(xpBefore);
+      const after = this.#deps.game.level(this.#skill);
+      if (after > before) {
+        this.#levelUpPending = { from: this.#levelUpPending?.from ?? before, to: after };
+      }
     } else {
-      this.#deps.clearings.finished();
       this.#summaryPending = 'cleared';
     }
+  }
+
+  /**
+   * A missed tutorial try is over: the trees it knocked over stand again (uncut), the boulders
+   * are back where the lesson started them, the cabin stands whole, and the camera comes back.
+   */
+  #resetLesson(): void {
+    this.#buildTrees({ keepFallen: true });
+    this.#buildHazards();
+    this.#chase = undefined;
+    this.#punch = undefined;
+    this.#slowUntil = 0;
+    this.#moveCamera(this.#overview);
+    this.#lastPhase = '';
   }
 
   /** The XP the last bank earned, ticked in as its logs land in the chest. */
@@ -2135,7 +2373,11 @@ export class Woodcutting3DView implements ScreenView {
     for (const step of steps) {
       const visual = this.#trees.get(step.tree);
       if (!visual) continue;
-      visual.fallen = { trunks: step.trunks, tilts: step.trunks.map(() => Math.PI / 2) };
+      visual.fallen = {
+        angle: step.angle,
+        trunks: step.trunks,
+        tilts: step.trunks.map(() => Math.PI / 2),
+      };
       const start = now + step.depth * gap;
       this.#ripple.set(step.tree, {
         step,
@@ -2152,7 +2394,6 @@ export class Woodcutting3DView implements ScreenView {
       forage,
     };
     this.#felledRestLogs = logs;
-    this.#deps.clearings.finished();
     this.#summaryPending = 'cleared';
     this.#play(`creak-${1 + Math.floor(Math.random() * 3)}`, 0.8);
     this.#deps.haptics.pulse(feel.buzzLandMs);
@@ -2228,9 +2469,12 @@ export class Woodcutting3DView implements ScreenView {
         ? `No logs yet · ${par}${lost}`
         : `${String(round.logs)} logs · ${par} · best chain ${String(this.#bestChain)}${lost}`) +
       (this.#felledRestLogs > 0 ? `\nFelled the rest: +${String(this.#felledRestLogs)} logs` : '') +
-      (foraged ? `\nForaged: ${foraged}` : '');
-    ui.summarySeed.textContent =
-      plan?.seed === undefined ? 'Tutorial clearing' : `Clearing #${String(plan.seed)}`;
+      (foraged ? `\nForaged: ${foraged}` : '') +
+      (this.#tutorialXp > 0 ? `\nTutorial done: +${this.#tutorialXp.toLocaleString()} XP` : '');
+    ui.summarySeed.textContent = plan?.tutorial?.name ?? `Clearing #${String(plan?.seed ?? '?')}`;
+    // The tutorial's reward ticks onto the level bar now.
+    this.#rewardXp?.arrive(1);
+    this.#rewardXp = undefined;
     ui.summary.dataset.stars = String(earned);
     // The level bar fills from empty each time the summary opens.
     ui.summaryXpFill.style.width = '0%';
@@ -2769,22 +3013,31 @@ export class Woodcutting3DView implements ScreenView {
         const tilt = started
           ? fallTilt((round.now - rippling.start) / feel.fellRestFallSeconds, feel.fallEase)
           : 0;
-        visual.trunks.forEach((trunk, index) => {
-          this.#tip(trunk, rippling.step.trunks[index] ?? rippling.step.angle, tilt);
-        });
+        this.#pose(
+          visual,
+          rippling.step.angle,
+          rippling.step.trunks,
+          visual.trunks.map(() => tilt),
+        );
       } else if (faller) {
         const started = round.now >= faller.start;
         visual.stump.visible = started && visual.brokenAt === undefined;
         const tilt = started
           ? fallTilt((round.now - faller.start) / feel.fallSeconds, feel.fallEase)
           : 0;
+        const tilts = visual.trunks.map((_, index) =>
+          Math.min(tilt, this.#restingTilt(visual, index, faller.step.paths[index]?.cabin?.tilt)),
+        );
+        this.#pose(
+          visual,
+          faller.step.angle,
+          faller.step.paths.map((path) => path.angle),
+          tilts,
+        );
+        // A tree broken at its notch tips over the stump, then its butt drops to the ground.
         visual.trunks.forEach((trunk, index) => {
-          const path = faller.step.paths[index];
-          const trunkTilt = Math.min(tilt, this.#restingTilt(visual, index, path?.cabin?.tilt));
-          this.#tip(trunk, path?.angle ?? faller.step.angle, trunkTilt);
-          // A tree broken at its notch tips over the stump, then its butt drops to the ground.
           if (visual.brokenAt !== undefined)
-            trunk.position.y = visual.brokenAt * (1 - Math.sin(trunkTilt));
+            trunk.position.y = visual.brokenAt * (1 - Math.sin(tilts[index] ?? 0));
         });
       } else if (visual.fallen) {
         visual.stump.visible = visual.brokenAt === undefined;
@@ -2792,21 +3045,58 @@ export class Woodcutting3DView implements ScreenView {
           visual.fallen.sinkAt === undefined
             ? 0
             : Math.max(0, (round.now - visual.fallen.sinkAt) / HAUL_SECONDS);
-        visual.trunks.forEach((trunk, index) => {
-          const resting = visual.fallen?.tilts[index];
-          this.#tip(
-            trunk,
-            visual.fallen?.trunks[index] ?? 0,
-            resting === undefined || resting >= Math.PI / 2
+        const { fallen } = visual;
+        this.#pose(
+          visual,
+          fallen.angle,
+          fallen.trunks,
+          visual.trunks.map((_, index) => {
+            const resting = fallen.tilts[index];
+            return resting === undefined || resting >= Math.PI / 2
               ? Math.PI / 2
-              : this.#restingTilt(visual, index, resting),
-          );
+              : this.#restingTilt(visual, index, resting);
+          }),
+        );
+        visual.trunks.forEach((trunk) => {
           trunk.position.y = -sinking * 0.6;
           trunk.scale.setScalar(Math.max(1 - sinking, 0.001));
           trunk.visible = sinking < 1;
         });
+      } else if (visual.fork) {
+        // Standing: the fork turns with the aim, so its trunks lean the ways they'll fall.
+        const phase = round.phase;
+        const aimed =
+          (phase.kind === 'aim' || phase.kind === 'chop') && phase.tree === visual.tree.id
+            ? phase.angle
+            : undefined;
+        if (aimed !== undefined) visual.fork.facing = aimed;
+        this.#turnFork(
+          visual,
+          visual.fork.facing,
+          visual.trunks.map(() => 0),
+        );
       }
     }
+  }
+
+  /**
+   * Tips a tree's trunks over by `tilts` (each its own): a plain tree's each toward its own
+   * direction (`trunks`); a forked tree's together toward `angle`, the fall, so their bends fan
+   * them out onto their own lines. A forked tree knocked over a way its fork didn't face turns to
+   * it in the first part of the fall.
+   */
+  #pose(visual: TreeVisual, angle: number, trunks: readonly number[], tilts: readonly number[]) {
+    const fork = visual.fork;
+    if (!fork) {
+      visual.trunks.forEach((trunk, index) => {
+        this.#tip(trunk, trunks[index] ?? angle, tilts[index] ?? 0);
+      });
+      return;
+    }
+    const most = Math.max(...tilts, 0);
+    const turn = Math.atan2(Math.sin(angle - fork.facing), Math.cos(angle - fork.facing));
+    const facing = fork.facing + turn * Math.min(most / FORK_TWIST, 1);
+    this.#turnFork(visual, angle, tilts, facing);
   }
 
   // Overlay
@@ -2939,9 +3229,24 @@ export class Woodcutting3DView implements ScreenView {
     liveStarBar.append(liveStarFill);
     const liveStarText = el('div', 'w3d-live-star-text');
     liveStars.append(liveStarRow, liveStarBar, liveStarText);
-    root.append(perf, hint, panel, fast, flashes, counter, levelUp, summary, liveStars, fellRest);
+    // Forked trees' ×2 tags, placed over their stumps each frame.
+    const badges = el('div', 'w3d-badges');
+    root.append(
+      badges,
+      perf,
+      hint,
+      panel,
+      fast,
+      flashes,
+      counter,
+      levelUp,
+      summary,
+      liveStars,
+      fellRest,
+    );
     this.#element.append(root);
     return {
+      badges,
       liveStars,
       liveStarIcons,
       liveStarFill,
@@ -2987,18 +3292,16 @@ export class Woodcutting3DView implements ScreenView {
       this.#lastPhase = phase.kind;
       // Lets the e2e test follow the round.
       document.body.dataset.woodcutting = phase.kind;
-      const hints: Record<string, string> = {
-        pick: 'Touch a tree and pull back to aim',
-        aim: 'Pull back from the tree to aim · ↺ ↻ to fine-tune · then Chop',
-        chop: 'Pull back and let go on yellow · harder pull = smaller yellow',
-      };
-      ui.hint.textContent =
-        this.#hazardHint && phase.kind === 'pick'
-          ? "Don't fell onto the cabin! Knock a boulder to roll it through trees"
-          : (hints[phase.kind] ?? '');
-      ui.hint.classList.toggle('w3d-hint-warn', this.#hazardHint && phase.kind === 'pick');
+    }
+    const hint = this.#hint();
+    if (hint.key !== this.#hintKey) {
+      this.#hintKey = hint.key;
+      ui.hint.textContent = hint.text;
+      ui.hint.classList.toggle('w3d-hint-warn', hint.warn);
+      ui.hint.classList.toggle('w3d-hint-lesson', hint.lesson);
     }
     const waiting = !ui.summary.hidden || this.#summaryPending !== undefined;
+    this.#placeBadges(waiting);
     const { game, fastFall } = this.#deps;
     ui.fast.hidden = waiting || !fastFallUnlocked(game.data.woodcutting, game.level(this.#skill));
     ui.fast.textContent = `⏩ Fast fall: ${fastFall.value === 'on' ? 'on' : 'off'}`;
@@ -3052,6 +3355,72 @@ export class Woodcutting3DView implements ScreenView {
     }
   }
 
+  /**
+   * The line under the clearing: what to do now. In a tutorial, the lesson's own line (and once the
+   * aim is lined up, to chop), or that a try missed.
+   */
+  #hint(): { key: string; text: string; warn: boolean; lesson: boolean } {
+    const round = this.#round;
+    const phase = round.phase;
+    const guide = round.guide;
+    const lesson = guide?.lesson;
+    if (phase.kind === 'retry') {
+      const text = phase.cabin ? 'Cabin hit! Try again' : 'Not quite, try again';
+      return { key: `retry:${text}`, text, warn: phase.cabin, lesson: true };
+    }
+    if (guide && lesson && (phase.kind === 'pick' || phase.kind === 'aim')) {
+      const lined = phase.kind === 'aim' && phase.angle !== undefined && guide.linedUp(phase.angle);
+      const step = `${String(guide.index + 1)}/${String(guide.tutorial.lessons.length)}`;
+      const text = lined
+        ? `Lined up! Tap Chop`
+        : phase.kind === 'pick'
+          ? `${step} · ${lesson.text}`
+          : `${lesson.text} · pull back to match the arrow`;
+      return {
+        key: `lesson:${lesson.id}:${phase.kind}:${String(lined)}`,
+        text,
+        warn: false,
+        lesson: true,
+      };
+    }
+    const hints: Record<string, string> = {
+      pick: 'Touch a tree and pull back to aim',
+      aim: 'Pull back from the tree to aim · ↺ ↻ to fine-tune · then Chop',
+      chop: 'Pull back and let go on yellow · harder pull = smaller yellow',
+    };
+    if (this.#hazardHint && phase.kind === 'pick') {
+      return {
+        key: 'hazards',
+        text: "Don't fell onto the cabin! Knock a boulder to roll it through trees",
+        warn: true,
+        lesson: false,
+      };
+    }
+    return { key: phase.kind, text: hints[phase.kind] ?? '', warn: false, lesson: false };
+  }
+
+  /**
+   * Forked trees' ×2 tags, over their stumps while picking or aiming (not over the summary or
+   * while the camera's away from the overview).
+   */
+  #placeBadges(waiting: boolean): void {
+    const kind = this.#round.phase.kind;
+    const show = !waiting && (kind === 'pick' || kind === 'aim') && !this.#chase;
+    const { clientWidth: width, clientHeight: height } = this.#element;
+    for (const visual of this.#trees.values()) {
+      const fork = visual.fork;
+      if (!fork) continue;
+      const up = show && this.#round.standing.has(visual.tree.id) && visual.root.visible;
+      fork.badge.hidden = !up;
+      if (!up) continue;
+      const at = this.#world(visual.tree, 0.05).project(this.#camera);
+      const x = Math.round(((at.x + 1) / 2) * width);
+      const y = Math.round(((1 - at.y) / 2) * height);
+      // Centred just under the stump, toward the camera.
+      fork.badge.style.transform = `translate(${String(x)}px, ${String(y)}px) translate(-50%, 2px)`;
+    }
+  }
+
   /** Screen positions of standing trees, for the e2e test (only while the overview is still). */
   #publishTreePositions(): void {
     if (this.#cameraTo || this.#cameraPose !== this.#overview) return;
@@ -3069,7 +3438,11 @@ export class Woodcutting3DView implements ScreenView {
     this.#element.dataset.trees = JSON.stringify(positions);
   }
 
-  #flash(message: string, tone: 'perfect' | 'good' | 'glancing' | 'danger', size = 22): void {
+  #flash(
+    message: string,
+    tone: 'perfect' | 'good' | 'glancing' | 'danger' | 'retry',
+    size = 22,
+  ): void {
     const flash = document.createElement('div');
     flash.style.fontSize = `${size}px`;
     flash.className = `w3d-flash w3d-${tone}`;

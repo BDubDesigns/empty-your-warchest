@@ -442,10 +442,57 @@ export const woodcuttingSchema = z.object({
   /** Words shouted as a chain grows: the last one whose `trees` is reached shows. */
   comboCallouts: z.array(z.object({ trees: z.number().int().min(2), text: z.string().min(1) })),
   clearings: z.array(clearingSchema).min(1),
-  /** The first round ever plays this hand-made clearing; every round after is generated. */
-  tutorialClearing: id,
   /**
-   * Random clearings. They share the tutorial clearing's size and tree shape (canopy, trunk), so
+   * The hand-made clearing whose ground every random clearing is laid out on: they share its size
+   * and tree shape (canopy, trunk), so the view and the rules see the same kind of forest every
+   * round. Every hand-made clearing has its size too (the scenery is laid out round it).
+   */
+  baseClearing: id,
+  /**
+   * Guided tutorials, each on its own hand-made clearing. The first round at or above a
+   * tutorial's `level` plays it (level 1: the very first round), until it's finished; then `done`
+   * is set and `xp` is given once, like a quest reward. Each lesson asks for one shot: touch
+   * `tree`, fell it at `aim` (degrees: 0 right, 90 down the screen, toward the camera) and every
+   * one of `trees` must go down. The guide shows that aim, and says when the aim is within
+   * `tolerance` degrees of it (every aim that close fells them all, so it never lies). A try that
+   * leaves any of them standing, or hits the cabin, stands its trees back up (boulders back where
+   * they were) and the lesson goes again, as often as it takes; a try that fells more is fine.
+   * Only lesson trees stand in a tutorial clearing, so the round ends with the last lesson.
+   */
+  tutorials: z
+    .array(
+      z.object({
+        id,
+        /** Shown on the round summary. */
+        name: z.string().min(1),
+        /** The one-time flag set when it's finished (in the save). */
+        done: z.string().min(1),
+        level: positiveInt,
+        clearing: id,
+        xp: nonNegative,
+        lessons: z
+          .array(
+            z.object({
+              id,
+              /** One short line, shown while the lesson is on. */
+              text: z.string().min(1),
+              tree: id,
+              aim: z.number().min(-180).max(360),
+              tolerance: z.number().positive().max(45),
+              trees: z.array(id).min(1),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1),
+  /**
+   * A missed tutorial try: seconds its trees stay down (the "Not quite" shows) before they stand
+   * back up, and after a cabin hit (long enough to watch the cabin come down).
+   */
+  tutorialRetry: z.object({ seconds: positive, cabinSeconds: positive }),
+  /**
+   * Random clearings. They share the base clearing's size and tree shape (canopy, trunk), so
    * the view and the rules see the same kind of forest every round.
    */
   generator: z.object({
@@ -466,9 +513,10 @@ export const woodcuttingSchema = z.object({
     /** Fall directions tried per tree when looking for chains (for the check and for par). */
     aimSamples: positiveInt,
     /**
-     * Every random clearing has a cabin among the trees: at least `fenceGap` from the fence, `gap`
-     * clear of every trunk, turned either way, and within falling reach of at least `reachTrees`
-     * trees (a layout without that is rerolled), so it's always in play.
+     * Once unlocked (see `unlocks`), every random clearing has a cabin among the trees: at least
+     * `fenceGap` from the fence, `gap` clear of every trunk, turned either way, and within falling
+     * reach of at least `reachTrees` trees (a layout without that is rerolled), so it's always in
+     * play.
      */
     cabin: z.object({
       width: positive,
@@ -509,6 +557,8 @@ export const woodcuttingSchema = z.object({
       forkedShare: fraction.optional(),
       /** Unlocks the fast-fall switch (see `fastFall`). */
       fastFall: z.literal(true).optional(),
+      /** From this level random clearings have the cabin and boulders (none before). */
+      hazards: z.literal(true).optional(),
     }),
   ),
   /** The fall and chain speeds the fast-fall switch uses (the faster feel from before Nov 23). */
@@ -2316,6 +2366,9 @@ export type Crop = Farming['crops'][number];
 export type CropShape = Crop['look']['shape'];
 export type WoodcuttingForage = GameData['woodcutting']['forage'];
 export type WoodcuttingFellRest = GameData['woodcutting']['fellRest'];
+export type WoodcuttingTutorial = GameData['woodcutting']['tutorials'][number];
+export type TutorialLesson = WoodcuttingTutorial['lessons'][number];
+export type WoodcuttingTutorialRetry = GameData['woodcutting']['tutorialRetry'];
 export type Gate = z.output<typeof gateSchema>;
 export type Roll = z.output<typeof rollSchema>;
 export type GateOp = Gate['op'];

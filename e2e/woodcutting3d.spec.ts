@@ -30,19 +30,22 @@ async function touch(
 }
 
 const phase = (page: Page) => page.evaluate(() => document.body.dataset.woodcutting);
+const screen = (page: Page) => page.locator('#screen-wood3d');
 
-test('3D woodcutting: aim, Chop, chop in the close-up, the tree falls, logs to the warchest', async ({
-  page,
-}) => {
-  // Headless browsers render 3D in software, so a full round takes a while.
-  test.setTimeout(120_000);
+/**
+ * A fresh game (so the first round is tutorial 1) opened at the tree line, with the simpler trees
+ * and no scenery (the detailed ones, and carving them, are slow in software rendering). Chops
+ * here are timed by guesswork, so their aim drift is tuned off: a lesson's shot goes where aimed.
+ */
+async function openTutorial(page: Page) {
   if (!tile) throw new Error('No 3D tree line in data');
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  // The simpler trees: the detailed ones (and carving them) are slow in software rendering.
   await page.addInitScript(() => {
     localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
     localStorage.setItem('warchest.woodcutting.scenery', 'off');
+    localStorage.setItem(
+      'warchest.tuning.woodcutting',
+      JSON.stringify({ goodScatter: 0, glancingScatter: 0 }),
+    );
   });
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
@@ -53,25 +56,39 @@ test('3D woodcutting: aim, Chop, chop in the close-up, the tree falls, logs to t
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 20_000,
   });
+}
 
-  // The view publishes where each standing tree is on screen.
+/** Where each standing tree is on screen, as the view publishes it. */
+async function treePositions(page: Page) {
   await page.waitForFunction(() => document.getElementById('screen-wood3d')?.dataset.trees);
-  const positions = JSON.parse(
+  return JSON.parse(
     (await page.evaluate(() => document.getElementById('screen-wood3d')?.dataset.trees)) ?? '{}',
   ) as Record<string, [number, number]>;
-  const a1 = positions.a1;
-  const a2 = positions.a2;
-  if (!a1 || !a2) throw new Error('Trees a1 and a2 not on screen');
-  const length = Math.hypot(a2[0] - a1[0], a2[1] - a1[1]);
+}
+
+/** Touches `from` and pulls back (away from `toward`, so it falls toward it, or `away` from it). */
+async function aim(page: Page, from: string, toward: string, away = false) {
+  const positions = await treePositions(page);
+  const a = positions[from];
+  const b = positions[toward];
+  if (!a || !b) throw new Error(`Trees ${from} and ${toward} not on screen`);
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const sign = away ? -1 : 1;
   await touch(
     page,
-    { x: a1[0], y: a1[1] },
-    { x: a1[0] - ((a2[0] - a1[0]) / length) * 60, y: a1[1] - ((a2[1] - a1[1]) / length) * 60 },
+    { x: a[0], y: a[1] },
+    {
+      x: a[0] - ((b[0] - a[0]) / length) * 60 * sign,
+      y: a[1] - ((b[1] - a[1]) / length) * 60 * sign,
+    },
   );
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'aim');
+}
+
+/** Chop, then chop in the close-up until the tree goes. */
+async function chopDown(page: Page) {
   await page.getByRole('button', { name: 'Chop' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'chop');
-
   const viewport = page.viewportSize();
   if (!viewport) throw new Error('No viewport');
   const grab = { x: viewport.width / 2, y: viewport.height * 0.45 };
@@ -79,30 +96,57 @@ test('3D woodcutting: aim, Chop, chop in the close-up, the tree falls, logs to t
     await touch(page, grab, { x: grab.x + 60, y: grab.y + 90 }, (chops * 173) % 900);
     await page.waitForTimeout(250);
   }
-  // Software rendering in CI is slow, and a long chain takes a while to fall.
-  await expect(page.locator('body')).toHaveAttribute('data-woodcutting', /pick|cleared/, {
+}
+
+test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to the warchest', async ({
+  page,
+}) => {
+  // Headless browsers render 3D in software, so a full round takes a while.
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openTutorial(page);
+
+  // The first lesson: its tree ringed and its line drawn, its words under the clearing, and the
+  // forked tree further down tagged ×2.
+  await expect(screen(page)).toHaveAttribute('data-lesson', 'row');
+  await expect(page.locator('.w3d-hint')).toContainText('each tree knocks over the next');
+  await expect(page.locator('.w3d-fork-badge')).toHaveText(['×2']);
+  await expect(page.locator('.w3d-fork-badge')).toBeVisible();
+  await aim(page, 'a1', 'a2');
+  await expect(screen(page)).toHaveAttribute('data-lined-up', 'true');
+  await expect(page.locator('.w3d-hint')).toHaveText(/Lined up/);
+  await chopDown(page);
+  // Software rendering in CI is slow, and a chain takes a while to fall.
+  await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 30_000,
   });
+  // Passed: on to the angled row.
+  await expect(screen(page)).toHaveAttribute('data-lesson', 'angled_row');
 
   // The logs pour into the HUD chest, which then shows the warchest's total.
   const chest = page.locator('.warchest-hud');
   await expect(chest).toHaveAttribute('data-settled', 'true', { timeout: 20_000 });
   const shown = await chest.getAttribute('data-count');
+  expect(shown).toBe('9');
 
   // End round shows the round so far; trees are still standing, so it offers to keep going.
   await page.getByRole('button', { name: 'End round' }).tap();
   const summary = page.locator('.w3d-summary');
   await expect(summary).toBeVisible();
   await expect(summary).toContainText('Round so far');
+  await expect(summary).toContainText('Tutorial: chains');
   await expect(summary).toHaveAttribute('data-stars', /[1-3]/);
   await summary.getByRole('button', { name: 'Keep chopping' }).tap();
   await expect(summary).toBeHidden();
   // Next clearing goes straight into a new one, with this screen's and the HUD chest's graphics
   // still alive (giving them back and asking again in the same moment left the screen white).
+  // The tutorial isn't finished, so it starts again.
   await page.getByRole('button', { name: 'End round' }).tap();
   await summary.getByRole('button', { name: 'Next clearing' }).tap();
   await expect(summary).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick');
+  await expect(screen(page)).toHaveAttribute('data-lesson', 'row');
   await page.waitForTimeout(500);
   const lost = await page.evaluate(
     () =>
@@ -126,15 +170,44 @@ test('3D woodcutting: aim, Chop, chop in the close-up, the tree falls, logs to t
   };
   const roundStart = exported.events.find((event) => event.type === 'woodcutting.roundStart');
   expect(roundStart?.data?.view).toBe('3d');
+  expect(roundStart?.data?.tutorial).toBe('chains');
   const types = exported.events.map((event) => event.type);
   for (const type of [
     'woodcutting.aim',
     'woodcutting.chop',
     'woodcutting.fell',
     'woodcutting.bank',
+    'woodcutting.lessonStart',
+    'woodcutting.lessonTry',
+    'woodcutting.lessonPass',
     'woodcutting3d.perf',
   ]) {
     expect(types).toContain(type);
   }
+  expect(errors).toEqual([]);
+});
+
+test('a missed tutorial try says so, stands its tree back up and lets you go again', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openTutorial(page);
+  // Felled away from the row: only a1 goes down.
+  await aim(page, 'a1', 'a2', true);
+  await expect(screen(page)).toHaveAttribute('data-lined-up', 'false');
+  await chopDown(page);
+  await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'retry', {
+    timeout: 30_000,
+  });
+  await expect(page.locator('.w3d-hint')).toHaveText('Not quite, try again');
+  await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
+    timeout: 20_000,
+  });
+  // The same lesson, with a1 standing again and nothing banked.
+  await expect(screen(page)).toHaveAttribute('data-lesson', 'row');
+  await expect.poll(async () => Object.keys(await treePositions(page))).toContain('a1');
+  await expect(page.locator('.warchest-hud')).toHaveAttribute('data-count', '0');
   expect(errors).toEqual([]);
 });

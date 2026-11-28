@@ -11,6 +11,7 @@ export * from './logic/layout';
 export * from './logic/round';
 export * from './logic/score';
 export * from './logic/swing';
+export * from './logic/tutorial';
 export * from './logic/unlocks';
 export * from './clearingPicker';
 export * from './fastFall';

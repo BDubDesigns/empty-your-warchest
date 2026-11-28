@@ -524,6 +524,41 @@ body:not([data-view='camp']) #build-label {
   animation: w3d-rise 0.9s ease-out forwards;
 }
 
+.w3d-retry {
+  color: #ffffff;
+}
+
+/* A forked tree's ×2 tag at its stump, in the sticker style: black outline, white halo. */
+.w3d-badges {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.w3d-fork-badge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0 5px;
+  border: 2px solid #1b1410;
+  border-radius: 8px;
+  background: #fbf6e8;
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 2px 4px rgb(0 0 0 / 0.45);
+  color: #1b1410;
+  font:
+    900 13px/16px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.w3d-hint.w3d-hint-lesson {
+  font-size: 15px;
+  font-weight: 700;
+}
+
 .w3d-perfect {
   color: #f0cd5c;
 }
