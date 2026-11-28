@@ -1697,13 +1697,54 @@ body:not([data-view='camp']) #build-label {
   pointer-events: none;
 }
 
-.sp-heads {
+.sp-picker {
+  --sp-track-height: 4px;
+  --sp-track-inset: 14px;
+  --sp-track-gap: 5px;
+}
+
+/* The rounded panel under the heads (like the stars panel and the sum pill), always shown. */
+.sp-panel {
+  position: relative;
   flex: 1;
   min-width: 0;
+  margin-right: 12px;
+  border-radius: 14px;
+  background: rgb(22 18 12 / 0.55);
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  pointer-events: auto;
+}
+
+/* Our own scroll bar, so it looks the same on every phone: the thumb is the share in view. */
+.sp-scroll-track {
+  position: absolute;
+  left: var(--sp-track-inset);
+  right: var(--sp-track-inset);
+  bottom: var(--sp-track-gap);
+  height: var(--sp-track-height);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sp-panel[data-overflow='false'] .sp-scroll-track {
+  display: none;
+}
+
+.sp-scroll-thumb {
+  height: 100%;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.6);
+}
+
+.sp-heads {
   display: flex;
   justify-content: safe center;
   gap: 6px;
-  padding: 10px 14px 6px;
+  padding: 10px 14px calc(var(--sp-track-height) + var(--sp-track-gap) + 4px);
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
