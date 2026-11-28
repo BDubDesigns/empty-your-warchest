@@ -6,6 +6,7 @@ import { loadModel } from '../../../app/models';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
+import { fitTray } from '../../../app/scrollTray';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -1002,7 +1003,7 @@ export class Archery3DView implements ScreenView {
     const status = el('div', 'ar-status');
     const flash = el('div', 'ar-flash');
     flash.hidden = true;
-    const hint = el('div', 'ar-hint', 'Drag back to draw the bow · let go to shoot');
+    const hint = el('div', 'ar-hint hud-text-panel', 'Drag back to draw the bow · let go to shoot');
     hint.hidden = true;
     // The quiver: one button per arrow kind, with how many there are.
     const quiver = el('div', 'ar-quiver');
@@ -1038,7 +1039,7 @@ export class Archery3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.append(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, flash, hint, quiver, card);
+    root.append(status, flash, hint, fitTray(quiver, 'ar-dock'), card);
     this.#element.append(root);
     return { root, status, flash, hint, quiver, kinds, card, cardStars, cardTitle, cardText, next };
   }

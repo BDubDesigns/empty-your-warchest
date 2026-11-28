@@ -4,6 +4,7 @@ import type { Haptics } from '../../../app/haptics';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
+import { fitTray } from '../../../app/scrollTray';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { stickerOutline } from '../../../app/sticker';
@@ -1038,7 +1039,7 @@ export class Brewing3DView implements ScreenView {
     mapBox.append(mapRow, mapRing, mapBest);
     swatches.append(targetBox, mapBox);
     recipe.append(cardName, swatches);
-    const hint = el('div', 'br-hint');
+    const hint = el('div', 'br-hint hud-text-panel');
     // Where a dragged ingredient goes in: the pot on screen, shown while dragging.
     const zone = el('div', 'br-zone');
     zone.hidden = true;
@@ -1075,7 +1076,7 @@ export class Brewing3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.append(cardStars, cardTitle, cardSwatches, cardText, cardButtons);
     card.hidden = true;
-    root.append(recipe, zone, hint, shelf, controls, card);
+    root.append(recipe, zone, hint, fitTray(shelf, 'br-dock'), controls, card);
     this.#element.append(root);
     return {
       button,

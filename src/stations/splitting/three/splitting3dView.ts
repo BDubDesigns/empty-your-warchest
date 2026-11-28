@@ -1579,7 +1579,7 @@ export class Splitting3DView implements ScreenView {
     starRow.append(...starIcons);
     const starText = el('div', 'sp-star-text');
     stars.append(starRow, starText);
-    const hint = el('div', 'sp-hint');
+    const hint = el('div', 'sp-hint hud-text-panel');
     // The plan as a sum: staves × each grain kept (cut ones struck through) = what the log makes.
     const sum = el('div', 'sp-sum');
     const picker = el('div', 'sp-picker');

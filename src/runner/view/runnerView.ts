@@ -805,7 +805,7 @@ export class RunnerView implements ScreenView {
     const label = make('runner-label');
     const preview = make('runner-preview');
     preview.hidden = true;
-    const hint = make('runner-hint');
+    const hint = make('runner-hint hud-text-panel');
 
     const results = make('runner-results');
     results.hidden = true;
