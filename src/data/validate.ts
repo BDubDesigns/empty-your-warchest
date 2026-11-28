@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { bellRouteFrom, castleProblems, layoutCastle, postSlots } from './castleLayout';
-import { gameDataShape, type GameData } from './schema';
+import { gameDataShape, lessonPlaceholders, type GameData } from './schema';
 
 type Path = (string | number)[];
 
@@ -382,6 +382,7 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   // teaches the cabin and boulders opens no earlier than they unlock.
   const hazardsLevel = woodcutting.unlocks.find((unlock) => unlock.hazards)?.level;
   const forageLevel = woodcutting.unlocks.find((unlock) => unlock.forage)?.level;
+  const forksLevel = woodcutting.unlocks.find((unlock) => unlock.forks)?.level;
   const tutorialIds = new Set<string>();
   const doneKeys = new Set<string>();
   woodcutting.tutorials.forEach((tutorial, index) => {
@@ -402,11 +403,20 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
     if (hazards && (hazardsLevel === undefined || tutorial.level < hazardsLevel)) {
       issue([...path, 'level'], 'Its cabin and boulders are not unlocked at this level');
     }
+    const forked = clearing.trees.some((tree) => tree.forks);
+    if (forked && (forksLevel === undefined || tutorial.level < forksLevel)) {
+      issue([...path, 'level'], 'Its forked trees are not unlocked at this level');
+    }
     if (clearing.forage && (forageLevel === undefined || tutorial.level < forageLevel)) {
       issue([...path, 'level'], 'Its moss and mushrooms are not unlocked at this level');
     }
     const patches = new Set(clearing.forage?.patches.map((patch) => patch.id));
     tutorial.lessons.forEach((lesson, lessonIndex) => {
+      for (const [, key] of lesson.text.matchAll(/\{(\w*)\}/g)) {
+        if (!(lessonPlaceholders as readonly string[]).includes(key ?? '')) {
+          issue([...path, 'lessons', lessonIndex, 'text'], `Unknown placeholder "{${key ?? ''}}"`);
+        }
+      }
       lesson.patches.forEach((patch, patchIndex) => {
         if (!patches.has(patch)) {
           issue(

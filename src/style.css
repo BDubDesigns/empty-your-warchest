@@ -535,23 +535,51 @@ body:not([data-view='camp']) #build-label {
   overflow: hidden;
 }
 
+/* Gold like the forked tree's outline (the view's COLORS.gold), with dark-brown lettering. */
 .w3d-fork-badge {
   position: absolute;
   left: 0;
   top: 0;
-  padding: 0 5px;
-  border: 2px solid #1b1410;
-  border-radius: 8px;
-  background: #fbf6e8;
-  box-shadow:
-    0 0 0 2px #ffffff,
-    0 2px 4px rgb(0 0 0 / 0.45);
-  color: #1b1410;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px 0 4px;
+  border: 1.5px solid #5a3a1c;
+  border-radius: 7px;
+  background: linear-gradient(#f2d36b, #e8c04f 55%, #d9aa3a);
+  box-shadow: 0 2px 5px rgb(40 20 0 / 0.4);
+  color: #3a2410;
   font:
-    900 13px/16px system-ui,
+    800 11px/14px system-ui,
     sans-serif;
   white-space: nowrap;
   will-change: transform;
+}
+
+.w3d-fork-glyph {
+  width: 8px;
+  height: 10px;
+  fill: none;
+  stroke: #3a2410;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A short pop the first time the clearing shows it (`scale`, so its placing transform stays). */
+.w3d-fork-badge-in {
+  animation: w3d-fork-badge-in 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+@keyframes w3d-fork-badge-in {
+  from {
+    scale: 0.2;
+    opacity: 0;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
 }
 
 .w3d-hint.w3d-hint-lesson {
@@ -3492,4 +3520,146 @@ body:not([data-view='camp']) #build-label {
 .fl-bucket {
   margin-left: auto;
   background: rgb(90 58 24 / 0.85);
+}
+
+/*
+ * A tutorial's scroll banner (src/app/scrollBanner.ts): aged paper between two rolled ends, under
+ * the HUD (the back button, the level bar and the stars panel). It unrolls from the middle: the
+ * paper is revealed outward while the rolls travel out with its edges; rolling up is the reverse.
+ */
+.scroll-banner {
+  --scroll-width: 264px;
+  --scroll-roll: 18px;
+  position: absolute;
+  top: calc(var(--safe-top) + 118px);
+  left: 50%;
+  width: var(--scroll-width);
+  height: 46px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 3px 4px rgb(20 10 0 / 0.5));
+}
+
+.scroll-banner[hidden] {
+  display: none;
+}
+
+.scroll-paper {
+  position: absolute;
+  inset: 4px calc(var(--scroll-roll) / 2);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 0 calc(var(--scroll-roll) / 2 + 4px);
+  background:
+    radial-gradient(ellipse at 30% 40%, rgb(255 250 230 / 0.55), transparent 60%),
+    radial-gradient(ellipse at 80% 70%, rgb(160 110 50 / 0.18), transparent 55%),
+    linear-gradient(#e9d3a4, #f4e6c4 30%, #efdcb2 70%, #d9bd86);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    inset 0 -2px 3px rgb(120 80 30 / 0.35);
+}
+
+.scroll-title {
+  color: #4a2a10;
+  font:
+    700 16px/18px Georgia,
+    'Times New Roman',
+    serif;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 rgb(255 248 225 / 0.7);
+  white-space: nowrap;
+}
+
+.scroll-line {
+  color: #6b4320;
+  font:
+    italic 11px/13px Georgia,
+    'Times New Roman',
+    serif;
+  white-space: nowrap;
+}
+
+.scroll-line[hidden] {
+  display: none;
+}
+
+/* The rolled ends: a curl of paper, shaded like a cylinder, a little taller than the band. */
+.scroll-roll {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--scroll-roll);
+  border-radius: 9px;
+  background: linear-gradient(90deg, #b8935c, #f1dfb8 35%, #fff4da 50%, #d7b67c 75%, #9c7740);
+  box-shadow: inset 0 0 0 1px rgb(90 55 20 / 0.45);
+}
+
+.scroll-roll::after {
+  content: '';
+  position: absolute;
+  inset: 6px 6px;
+  border-radius: 4px;
+  background: radial-gradient(ellipse, rgb(110 70 30 / 0.55), transparent 70%);
+}
+
+.scroll-roll-left {
+  left: 0;
+}
+
+.scroll-roll-right {
+  right: 0;
+}
+
+.scroll-banner-open .scroll-paper {
+  animation: scroll-unroll 0.65s ease-out both;
+}
+
+.scroll-banner-open .scroll-roll-left {
+  animation: scroll-roll-left 0.65s ease-out both;
+}
+
+.scroll-banner-open .scroll-roll-right {
+  animation: scroll-roll-right 0.65s ease-out both;
+}
+
+.scroll-banner-closing .scroll-paper {
+  animation: scroll-unroll 0.65s ease-in reverse both;
+}
+
+.scroll-banner-closing .scroll-roll-left {
+  animation: scroll-roll-left 0.65s ease-in reverse both;
+}
+
+.scroll-banner-closing .scroll-roll-right {
+  animation: scroll-roll-right 0.65s ease-in reverse both;
+}
+
+@keyframes scroll-unroll {
+  from {
+    clip-path: inset(0 50% 0 50%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes scroll-roll-left {
+  from {
+    transform: translateX(calc(var(--scroll-width) / 2 - var(--scroll-roll)));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes scroll-roll-right {
+  from {
+    transform: translateX(calc(var(--scroll-roll) - var(--scroll-width) / 2));
+  }
+  to {
+    transform: translateX(0);
+  }
 }

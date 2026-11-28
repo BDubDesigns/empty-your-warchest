@@ -8,6 +8,7 @@ import {
   generateClearing,
   hitsCabin,
   lessonAim,
+  lessonText,
   resolveFall,
   treeLandsOn,
   tutorialPlan,
@@ -156,13 +157,19 @@ describe('tutorial data', () => {
     ).toThrow(/"z9" is in no lesson/);
   });
 
-  it('rejects a tutorial with the cabin and boulders before they unlock', () => {
+  it('rejects a tutorial with the cabin and boulders, or forked trees, before they unlock', () => {
     expect(() =>
       dataWith((raw) => {
-        const hazards = raw.woodcutting.tutorials[1];
-        if (hazards) hazards.level = 2;
+        const hazards = raw.woodcutting.tutorials.find((entry) => entry.id === 'hazards');
+        if (hazards) hazards.level = 5;
       }),
-    ).toThrow(/not unlocked at this level/);
+    ).toThrow(/cabin and boulders are not unlocked/);
+    expect(() =>
+      dataWith((raw) => {
+        const forks = raw.woodcutting.tutorials.find((entry) => entry.id === 'forks');
+        if (forks) forks.level = 12;
+      }),
+    ).toThrow(/forked trees are not unlocked/);
   });
 });
 
@@ -399,5 +406,38 @@ describe('foraging by level', () => {
           ?.lessons[1]?.patches?.push('nope');
       }),
     ).toThrow(/Unknown patch "nope"/);
+  });
+});
+
+describe('lesson text', () => {
+  const forage = woodcutting.tutorials.find((entry) => entry.id === 'forage');
+  const [moss, mushrooms] = forage?.lessons ?? [];
+  if (!moss || !mushrooms) throw new Error('Two forage lessons');
+
+  it('says how much moss and how many red caps, from the forage rules', () => {
+    expect(lessonText(moss, woodcutting.forage, data.items)).toBe(
+      'Mossy trees drop 1–2 moss each for brewing: fell the row',
+    );
+    expect(lessonText(mushrooms, woodcutting.forage, data.items)).toBe(
+      'A mushroom tree drops 1 red cap, a patch gives 3: land one on it',
+    );
+  });
+
+  it('follows a retune', () => {
+    const rules = structuredClone(woodcutting.forage);
+    rules.mushroomTrees.count = { min: 2, max: 2 };
+    rules.patches.yield = 5;
+    expect(lessonText(mushrooms, rules, data.items)).toBe(
+      'A mushroom tree drops 2 red caps, a patch gives 5: land one on it',
+    );
+  });
+
+  it('rejects an unknown placeholder', () => {
+    expect(() =>
+      dataWith((raw) => {
+        const lesson = raw.woodcutting.tutorials[0]?.lessons[0];
+        if (lesson) lesson.text = 'Drop {nope}';
+      }),
+    ).toThrow(/Unknown placeholder "\{nope\}"/);
   });
 });

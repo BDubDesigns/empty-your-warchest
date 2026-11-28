@@ -9,6 +9,7 @@ const tile = stations.find((station) => station.id === 'tree_line');
 const curve = new XpCurve(tuning.xpCurve);
 const fastFallLevel = woodcutting.unlocks.find((unlock) => unlock.fastFall)?.level ?? 0;
 const hazardsLevel = woodcutting.unlocks.find((unlock) => unlock.hazards)?.level ?? 0;
+const forksLevel = woodcutting.unlocks.find((unlock) => unlock.forks)?.level ?? 0;
 const forageLevel = woodcutting.unlocks.find((unlock) => unlock.forage)?.level ?? 0;
 const doneFlag = (id: string) =>
   woodcutting.tutorials.find((tutorial) => tutorial.id === id)?.done ?? id;
@@ -90,6 +91,8 @@ test('below the cabin’s level random clearings have no cabin to warn about', a
   await openTreeLineAt(page, hazardsLevel - 1);
   await expect(page.locator('.w3d-hint')).toHaveText('Touch a tree and pull back to aim');
   await expect(page.locator('#screen-wood3d')).not.toHaveAttribute('data-lesson', /.+/);
+  // Not a tutorial: no scroll banner.
+  await expect(page.locator('.scroll-banner')).toBeHidden();
 });
 
 test('the first visit at the moss level opens the moss and mushrooms tutorial', async ({
@@ -98,7 +101,8 @@ test('the first visit at the moss level opens the moss and mushrooms tutorial', 
   test.setTimeout(60_000);
   await openTreeLineAt(page, forageLevel, [doneFlag('chains')]);
   await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'moss');
-  await expect(page.locator('.w3d-hint')).toContainText('moss for brewing');
+  await expect(page.locator('.w3d-hint')).toContainText('1–2 moss each for brewing');
+  await expect(page.locator('.scroll-banner')).toContainText('Tutorial · Moss and mushrooms');
 });
 
 test('the first visit at the cabin’s level opens the cabin tutorial, the boulder lesson first', async ({
@@ -116,4 +120,19 @@ test('after the cabin tutorial, the first random clearing has a cabin and warns 
   test.setTimeout(60_000);
   await openTreeLineAt(page, hazardsLevel);
   await expect(page.locator('.w3d-hint')).toHaveText(/cabin/);
+});
+
+test('the first visit at the forks level opens the forked trees tutorial, ×2 tags and all', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTreeLineAt(page, forksLevel, [
+    doneFlag('chains'),
+    doneFlag('forage'),
+    doneFlag('hazards'),
+  ]);
+  await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'fork');
+  await expect(page.locator('.scroll-banner')).toContainText('Tutorial · Forked trees');
+  await expect(page.locator('.w3d-fork-badge')).toHaveText(['×2', '×2']);
+  await expect(page.locator('.w3d-fork-badge').first()).toBeVisible();
 });

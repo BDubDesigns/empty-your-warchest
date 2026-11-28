@@ -1,5 +1,10 @@
 import type { EventLogger } from '../../../core';
-import type { TutorialLesson, WoodcuttingTutorial } from '../../../data';
+import {
+  lessonPlaceholders,
+  type TutorialLesson,
+  type WoodcuttingForage,
+  type WoodcuttingTutorial,
+} from '../../../data';
 
 const DEG = Math.PI / 180;
 
@@ -9,6 +14,33 @@ export type LessonVerdict = 'pass' | 'retry';
 /** A lesson's aim in radians (clearing angles: 0 right, π/2 down the screen). */
 export function lessonAim(lesson: TutorialLesson): number {
   return lesson.aim * DEG;
+}
+
+/**
+ * A lesson's line, with its forage amounts filled in from the rules, so a retune updates it:
+ * `{moss}` is what a mossy tree drops ("1–2 moss"), `{redCaps}` what a mushroom tree drops ("1 red
+ * cap"), and `{patch}` how many red caps a patch gives ("3"). `items` names the items.
+ */
+export function lessonText(
+  lesson: TutorialLesson,
+  forage: WoodcuttingForage,
+  items: readonly { id: string; name: string }[],
+): string {
+  const amount = (count: { min: number; max: number }, item: string) => {
+    const name = (items.find((entry) => entry.id === item)?.name ?? item).toLowerCase();
+    const plural = count.max === 1 ? name : name.endsWith('s') ? name : `${name}s`;
+    const range =
+      count.min === count.max ? String(count.min) : `${String(count.min)}–${String(count.max)}`;
+    return `${range} ${plural}`;
+  };
+  const values: Record<(typeof lessonPlaceholders)[number], string> = {
+    moss: amount(forage.mossyTrees.count, forage.mossyTrees.item),
+    redCaps: amount(forage.mushroomTrees.count, forage.mushroomTrees.item),
+    patch: String(forage.patches.yield),
+  };
+  return lesson.text.replace(/\{(\w+)\}/g, (whole, key: string) =>
+    key in values ? values[key as keyof typeof values] : whole,
+  );
 }
 
 /** How far an aim (radians) is from the lesson's, in degrees, 0–180. */

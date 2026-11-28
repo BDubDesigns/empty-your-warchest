@@ -373,12 +373,30 @@ export const woodcuttingFeelSchema = z.object({
    * units; a clearing unit is 1/30). Only looks.
    */
   forkOutlineWidth: nonNegative,
+  /**
+   * A forked tree is one straight trunk up to the fork, this share of its height up, then a limb
+   * to each canopy (only looks; a change shows from the next clearing).
+   */
+  forkHeight: z.number().min(0.3).max(0.6),
+  /**
+   * A forked pine is a twin-leader pine instead: one trunk to `pineForkHeight` of its height, then
+   * two leaders leaning `pineLean` degrees out while it stands, each with its own crown. They
+   * swing out to their own fall lines as it falls, so each crown lands where the rules say.
+   */
+  pineForkHeight: z.number().min(0.4).max(0.8),
+  pineLean: z.number().min(0).max(45),
 });
 
 /** A min–max range. */
 const rangeSchema = z.object({ min: nonNegative, max: nonNegative });
 /** A whole-number min–max range, at least 1. */
 const countRange = z.object({ min: positiveInt, max: positiveInt });
+
+/**
+ * What a tutorial lesson's text can say about foraging, as `{moss}`, `{redCaps}` and `{patch}`,
+ * filled in from the forage rules when shown (so a retune updates the text).
+ */
+export const lessonPlaceholders = ['moss', 'redCaps', 'patch'] as const;
 
 /** The low plants and stones scattered outside the woodcutting fence (models picked by name). */
 export const sceneryPlantKinds = [
@@ -492,6 +510,8 @@ export const woodcuttingSchema = z.object({
         id,
         /** Shown on the round summary. */
         name: z.string().min(1),
+        /** On the scroll banner across the top while it plays. */
+        banner: z.string().min(1),
         /** The one-time flag set when it's finished (in the save). */
         done: z.string().min(1),
         level: positiveInt,
@@ -589,6 +609,8 @@ export const woodcuttingSchema = z.object({
       hazards: z.literal(true).optional(),
       /** From this level random clearings have moss and mushrooms to forage (none before). */
       forage: z.literal(true).optional(),
+      /** From this level random clearings have forked trees (none before). */
+      forks: z.literal(true).optional(),
     }),
   ),
   /** The fall and chain speeds the fast-fall switch uses (the faster feel from before Nov 23). */

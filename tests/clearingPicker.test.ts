@@ -11,6 +11,7 @@ const tutorial = (id: string) => {
 const chains = tutorial('chains');
 const forage = tutorial('forage');
 const hazards = tutorial('hazards');
+const forks = tutorial('forks');
 const skill = woodcuttingSkill(data);
 
 function setup() {
@@ -49,7 +50,7 @@ describe('ClearingPicker', () => {
     ]);
   });
 
-  it('opens each later tutorial on the first round at its level: moss at 5, the cabin at 10', async () => {
+  it('opens each later tutorial on the first round at its level: moss at 5, the cabin at 10, forks at 15', async () => {
     const { game, picker, sink, logger } = setup();
     game.markDone(chains.done);
     game.setLevel(skill, forage.level - 1);
@@ -63,9 +64,13 @@ describe('ClearingPicker', () => {
     expect(picker.next()).toMatchObject({ tutorial: hazards, clearing: { id: hazards.clearing } });
     picker.completeTutorial(hazards);
     expect(picker.next().tutorial).toBeUndefined();
+    game.setLevel(skill, forks.level);
+    expect(picker.next()).toMatchObject({ tutorial: forks, clearing: { id: forks.clearing } });
+    picker.completeTutorial(forks);
+    expect(picker.next().tutorial).toBeUndefined();
     await logger.flush();
     const rewards = sink.events.filter((event) => event.type === 'woodcutting.tutorialReward');
-    expect(rewards.map((event) => event.data?.tutorial)).toEqual([forage.id, hazards.id]);
+    expect(rewards.map((event) => event.data?.tutorial)).toEqual([forage.id, hazards.id, forks.id]);
   });
 
   it('a player who jumps past several levels gets the earliest tutorial due first', () => {

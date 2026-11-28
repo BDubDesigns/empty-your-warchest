@@ -107,12 +107,14 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   page.on('pageerror', (error) => errors.push(error.message));
   await openTutorial(page);
 
-  // The first lesson: its tree ringed and its line drawn, its words under the clearing, and the
-  // forked tree further down tagged ×2.
+  // The first lesson: its tree ringed and its line drawn, and its words under the clearing.
   await expect(screen(page)).toHaveAttribute('data-lesson', 'row');
   await expect(page.locator('.w3d-hint')).toContainText('each tree knocks over the next');
-  await expect(page.locator('.w3d-fork-badge')).toHaveText(['×2']);
-  await expect(page.locator('.w3d-fork-badge')).toBeVisible();
+  // The tutorial's scroll across the top.
+  const banner = page.locator('.scroll-banner');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('Tutorial · Chains');
+  await expect(banner).toContainText('Lesson 1 of 3');
   await aim(page, 'a1', 'a2');
   await expect(screen(page)).toHaveAttribute('data-lined-up', 'true');
   await expect(page.locator('.w3d-hint')).toHaveText(/Lined up/);
@@ -123,6 +125,7 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   });
   // Passed: on to the angled row.
   await expect(screen(page)).toHaveAttribute('data-lesson', 'angled_row');
+  await expect(banner).toContainText('Lesson 2 of 3');
 
   // The logs pour into the HUD chest, which then shows the warchest's total.
   const chest = page.locator('.warchest-hud');

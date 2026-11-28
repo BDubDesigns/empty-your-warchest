@@ -15,4 +15,5 @@ export * from './logic/tutorial';
 export * from './logic/unlocks';
 export * from './clearingPicker';
 export * from './fastFall';
+export * from './forkOutline';
 export * from './treeStyle';

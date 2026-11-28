@@ -33,13 +33,36 @@ export const woodcutting = {
         { id: 'b2', x: 132, y: 240, height: 90 },
         { id: 'b3', x: 224, y: 264, height: 90 },
         { id: 'b4', x: 315, y: 289, height: 90 },
-        // A forked tree: its two trunks fall 25° either side of the aim, each onto a row of 2.
-        { id: 'c1', x: 180, y: 440, height: 100, forks: [-25, 25] },
-        { id: 'c2', x: 210, y: 503, height: 90 },
-        { id: 'c3', x: 237, y: 562, height: 90 },
-        { id: 'c4', x: 150, y: 503, height: 90 },
-        { id: 'c5', x: 123, y: 562, height: 90 },
+        // A long row of 5, to show what a long chain is worth (5 × 5 logs).
+        { id: 'c1', x: 40, y: 470, height: 90 },
+        { id: 'c2', x: 110, y: 470, height: 90 },
+        { id: 'c3', x: 180, y: 470, height: 90 },
+        { id: 'c4', x: 250, y: 470, height: 90 },
+        { id: 'c5', x: 320, y: 470, height: 90 },
       ],
+    },
+    {
+      id: 'tutorial_forks',
+      width: 360,
+      height: 640,
+      canopyRadius: 28,
+      trunkRadius: 7,
+      canopyStart: 0.3,
+      trees: [
+        // A forked tree: its two trunks fall 25° either side of the aim, each onto a row of 2.
+        { id: 'g1', x: 180, y: 110, height: 100, forks: [-25, 25] },
+        { id: 'g2', x: 210, y: 173, height: 90 },
+        { id: 'g3', x: 237, y: 232, height: 90 },
+        { id: 'g4', x: 150, y: 173, height: 90 },
+        { id: 'g5', x: 123, y: 232, height: 90 },
+        // Another, its rows fanning out to the right, with the cabin close on its clockwise side.
+        { id: 'h1', x: 70, y: 450, height: 100, forks: [-25, 25] },
+        { id: 'h2', x: 133, y: 420, height: 90 },
+        { id: 'h3', x: 192, y: 393, height: 90 },
+        { id: 'h4', x: 133, y: 480, height: 90 },
+        { id: 'h5', x: 192, y: 507, height: 90 },
+      ],
+      cabin: { x: 100, y: 590, width: 96, depth: 64, height: 60 },
     },
     {
       id: 'tutorial_hazards',
@@ -91,7 +114,8 @@ export const woodcutting = {
   ],
   baseClearing: 'tutorial_chains',
   // Tutorial 1 opens the very first round, the moss and mushrooms one the first round at level 5,
-  // and the cabin and boulders one at level 10, each when what it teaches unlocks. Aims are
+  // the cabin and boulders one at 10, and the forked trees one at 15, each when what it teaches
+  // unlocks. Aims are
   // degrees (0 right, 90 down the screen); `tolerance` is how close the aim must be for the guide
   // to say it's lined up (every aim that close works, see the tests). XP (Brandon, Nov 28: each
   // step a round or two after the last; a guess, to tune): a typical round banks about 45 logs
@@ -102,6 +126,7 @@ export const woodcutting = {
     {
       id: 'chains',
       name: 'Tutorial: chains',
+      banner: 'Tutorial · Chains',
       done: 'tutorial.woodcutting',
       level: 1,
       clearing: 'tutorial_chains',
@@ -124,10 +149,10 @@ export const woodcutting = {
           trees: ['b1', 'b2', 'b3', 'b4'],
         },
         {
-          id: 'fork',
-          text: 'A ×2 tree falls as two trunks: each one knocks over its own row',
+          id: 'long_row',
+          text: 'The longer the chain, the more it’s worth: fell all five',
           tree: 'c1',
-          aim: 90,
+          aim: 0,
           tolerance: 8,
           trees: ['c1', 'c2', 'c3', 'c4', 'c5'],
         },
@@ -136,6 +161,7 @@ export const woodcutting = {
     {
       id: 'forage',
       name: 'Tutorial: moss and mushrooms',
+      banner: 'Tutorial · Moss and mushrooms',
       done: 'tutorial.woodcutting.forage',
       level: 5,
       clearing: 'tutorial_forage',
@@ -143,7 +169,8 @@ export const woodcutting = {
       lessons: [
         {
           id: 'moss',
-          text: 'Mossy trees drop moss for brewing: fell the row to gather it',
+          // {moss}, {redCaps} and {patch} are filled in from the forage rules (see lessonText).
+          text: 'Mossy trees drop {moss} each for brewing: fell the row',
           tree: 'f1',
           aim: 0,
           tolerance: 8,
@@ -151,7 +178,7 @@ export const woodcutting = {
         },
         {
           id: 'mushrooms',
-          text: 'Red caps grow at a tree’s foot and in patches: land a tree on the patch',
+          text: 'A mushroom tree drops {redCaps}, a patch gives {patch}: land one on it',
           tree: 'm1',
           aim: 0,
           tolerance: 8,
@@ -163,6 +190,7 @@ export const woodcutting = {
     {
       id: 'hazards',
       name: 'Tutorial: cabin and boulders',
+      banner: 'Tutorial · Cabin and boulders',
       done: 'tutorial.woodcutting.hazards',
       level: 10,
       clearing: 'tutorial_hazards',
@@ -183,6 +211,33 @@ export const woodcutting = {
           aim: 0,
           tolerance: 8,
           trees: ['e1', 'e2', 'e3'],
+        },
+      ],
+    },
+    {
+      id: 'forks',
+      name: 'Tutorial: forked trees',
+      banner: 'Tutorial · Forked trees',
+      done: 'tutorial.woodcutting.forks',
+      level: 15,
+      clearing: 'tutorial_forks',
+      xp: 0,
+      lessons: [
+        {
+          id: 'fork',
+          text: 'A ×2 tree falls as two trunks: each one knocks over its own row',
+          tree: 'g1',
+          aim: 90,
+          tolerance: 8,
+          trees: ['g1', 'g2', 'g3', 'g4', 'g5'],
+        },
+        {
+          id: 'fork_cabin',
+          text: 'Its trunks fan out either side of the aim: keep both clear of the cabin',
+          tree: 'h1',
+          aim: 0,
+          tolerance: 6,
+          trees: ['h1', 'h2', 'h3', 'h4', 'h5'],
         },
       ],
     },
@@ -216,6 +271,9 @@ export const woodcutting = {
     // Below 10, no cabin or boulders either (Brandon, Nov 28): the cabin tutorial teaches them.
     { level: 10, text: 'Cabins and boulders', hazards: true },
     { level: 10, text: 'Bigger clearings: up to 20 trees', trees: { min: 16, max: 20 } },
+    // Forked trees are their own later mechanic (Brandon, Nov 28: with cabins they're frustrating
+    // before you can aim well). When tree tiers come, this moves to the second wood.
+    { level: 15, text: 'Forked trees', forks: true },
     { level: 20, text: 'Fast fall: a switch for faster falling trees', fastFall: true },
     { level: 30, text: 'More forked trees', forkedShare: 0.2 },
     { level: 40, text: 'Denser clearings: up to 22 trees', trees: { min: 18, max: 22 } },
@@ -352,5 +410,11 @@ export const woodcutting = {
     // Forked trees outlined in gold (Brandon, Nov 28: "a little rough to tell which one is a
     // double"): about 2 clearing units, a couple of pixels on a phone at the overview.
     forkOutlineWidth: 0.07,
+    // A Y-shaped oak (Brandon, Nov 28): one trunk to 42% of the height, then two limbs.
+    forkHeight: 0.42,
+    // A forked pine is a twin-leader pine: one trunk to 60% of the height, then two leaders leaning
+    // 20° apart while it stands (they swing out to their fall lines as it falls).
+    pineForkHeight: 0.6,
+    pineLean: 20,
   },
 } satisfies GameDataInput['woodcutting'];

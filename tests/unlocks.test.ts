@@ -19,7 +19,8 @@ describe('woodcutting unlocks', () => {
   it('grows the forest as levels unlock it, later unlocks winning', () => {
     expect(forestAt(woodcutting, 1)).toEqual({
       trees: woodcutting.generator.trees,
-      forkedShare: woodcutting.generator.forkedShare,
+      // No forked trees before they unlock.
+      forkedShare: 0,
       hazards: false,
       forage: false,
     });
@@ -31,6 +32,15 @@ describe('woodcutting unlocks', () => {
       forage: true,
     });
     expect(forestAt(woodcutting, 99).trees).toEqual({ min: 18, max: 22 });
+  });
+
+  it('has no forked trees in random clearings before level 15, and the generator’s share from it', () => {
+    expect(forestAt(woodcutting, 14).forkedShare).toBe(0);
+    expect(forestAt(woodcutting, 15).forkedShare).toBe(woodcutting.generator.forkedShare);
+    for (let seed = 1; seed <= 12; seed++) {
+      const trees = generateClearing(woodcutting, seed, 14).clearing.trees;
+      expect(trees.some((tree) => tree.forks)).toBe(false);
+    }
   });
 
   it('brings the cabin and boulders into random clearings from level 10, none before', () => {
@@ -62,7 +72,9 @@ describe('woodcutting unlocks', () => {
   });
 
   it('lists what a level-up unlocks', () => {
-    expect(unlocksBetween(woodcutting, 9, 21).map((unlock) => unlock.level)).toEqual([10, 10, 20]);
+    expect(unlocksBetween(woodcutting, 9, 21).map((unlock) => unlock.level)).toEqual([
+      10, 10, 15, 20,
+    ]);
     expect(unlocksBetween(woodcutting, 10, 10)).toEqual([]);
   });
 
