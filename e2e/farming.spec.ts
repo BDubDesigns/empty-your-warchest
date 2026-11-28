@@ -165,6 +165,7 @@ test('plants a row, waters it, grows it (Debug skips time) and harvests it with 
 
   // The logs have the planting, each pour, the stars, growth's end, and the harvests.
   await page.getByRole('button', { name: 'Back to camp' }).tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const [file] = await Promise.all([

@@ -89,6 +89,7 @@ test('draws the bow and shoots an arrow, logged with its draw and aim', async ({
     .getByRole('radio', { name: /Fletched arrow/ })
     .getAttribute('aria-label');
   await page.getByRole('button', { name: 'Back to camp' }).tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const [file] = await Promise.all([

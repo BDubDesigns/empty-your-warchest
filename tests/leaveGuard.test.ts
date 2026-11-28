@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { LeaveGuard, countOf, type LeavePrompt } from '../src/app/leaveGuard';
+import { BackButton, type BackButtonActions } from '../src/app/backButton';
+import {
+  LEAVE_WORDING,
+  LeaveGuard,
+  countOf,
+  type LeaveAsk,
+  type LeavePrompt,
+} from '../src/app/leaveGuard';
 import { PhoneBack, type HistoryLike } from '../src/app/phoneBack';
 
-function setupGuard(cost: string | undefined) {
-  const state = { cost, left: 0, shown: [] as string[], hidden: 0 };
+function setupGuard(cost: string | undefined, inStation = true) {
+  const state = { cost, left: 0, exited: 0, shown: [] as LeaveAsk[], hidden: 0 };
   const logged: { type: string; data: Record<string, unknown> }[] = [];
-  let answer: ((leave: boolean) => void) | undefined;
+  let answer: ((go: boolean) => void) | undefined;
   const prompt: LeavePrompt = {
-    show(text, onAnswer) {
-      state.shown.push(text);
+    show(ask, onAnswer) {
+      state.shown.push(ask);
       answer = onAnswer;
     },
     hide() {
@@ -17,10 +24,14 @@ function setupGuard(cost: string | undefined) {
   };
   const guard = new LeaveGuard({
     cost: () => state.cost,
+    inStation: () => inStation,
     where: () => 'archery',
     prompt,
     leave: () => {
       state.left += 1;
+    },
+    exit: () => {
+      state.exited += 1;
     },
     log: (type, data) => logged.push({ type, data }),
   });
@@ -28,44 +39,51 @@ function setupGuard(cost: string | undefined) {
     guard,
     state,
     logged,
-    answer: (leave: boolean) => {
-      answer?.(leave);
+    answer: (go: boolean) => {
+      answer?.(go);
     },
   };
 }
 
 describe('LeaveGuard', () => {
-  it('leaves at once, with no card, when nothing would be lost', () => {
-    const { guard, state, logged } = setupGuard(undefined);
+  it('asks even when nothing is in flight, with the plain line', () => {
+    const { guard, state } = setupGuard(undefined);
+    guard.request();
+    expect(state.left).toBe(0);
+    expect(state.shown).toEqual([{ ...LEAVE_WORDING.station, text: LEAVE_WORDING.plain }]);
+    expect(guard.asking).toBe(true);
+  });
+
+  it('leaves at once outside a station (the warchest), with no card', () => {
+    const { guard, state, logged } = setupGuard('x', false);
     guard.request();
     expect(state.left).toBe(1);
     expect(state.shown).toEqual([]);
     expect(logged).toEqual([]);
   });
 
-  it('asks first when something would be lost, and Keep playing stays', () => {
+  it('names what would be lost when the view says, and Keep playing stays', () => {
     const { guard, state, logged, answer } = setupGuard('Your brew is lost.');
     guard.request();
-    expect(state.shown).toEqual(['Your brew is lost.']);
+    expect(state.shown.map((ask) => ask.text)).toEqual(['Your brew is lost.']);
     expect(state.left).toBe(0);
-    expect(guard.asking).toBe(true);
     answer(false);
     expect(state.left).toBe(0);
     expect(guard.asking).toBe(false);
     expect(logged).toEqual([
       {
         type: 'app.leaveAsk',
-        data: { station: 'archery', lost: 'Your brew is lost.', confirmed: false },
+        data: { station: 'archery', ask: 'leave', lost: 'Your brew is lost.', confirmed: false },
       },
     ]);
   });
 
   it('leaves once Leave is chosen, and logs it', () => {
-    const { guard, state, logged, answer } = setupGuard('Your brew is lost.');
+    const { guard, state, logged, answer } = setupGuard(undefined);
     guard.request();
     answer(true);
     expect(state.left).toBe(1);
-    expect(logged[0]?.data.confirmed).toBe(true);
+    expect(logged[0]?.data).toEqual({ station: 'archery', ask: 'leave', confirmed: true });
   });
 
   it('asks once however often Back to camp is tapped, and answers only once', () => {
@@ -79,19 +97,14 @@ describe('LeaveGuard', () => {
   });
 
   it("the phone's back is logged, and asks like the button", () => {
-    const { guard, state, logged } = setupGuard('x');
+    const { guard, state, logged } = setupGuard(undefined);
     guard.phoneBack();
-    expect(state.shown).toEqual(['x']);
+    expect(state.shown).toHaveLength(1);
+    expect(state.left).toBe(0);
     expect(logged[0]).toEqual({
       type: 'app.backButton',
       data: { station: 'archery', asking: false },
     });
-  });
-
-  it("the phone's back with nothing to lose leaves", () => {
-    const { guard, state } = setupGuard(undefined);
-    guard.phoneBack();
-    expect(state.left).toBe(1);
   });
 
   it("the phone's back with the card up counts as Keep playing", () => {
@@ -104,6 +117,58 @@ describe('LeaveGuard', () => {
     expect(logged[1]?.data.confirmed).toBe(false);
   });
 
+  it("an End round action asks first, and runs only on End round; the phone's back too", () => {
+    const { guard, state, logged, answer } = setupGuard(undefined);
+    let ended = 0;
+    const go = () => {
+      ended += 1;
+    };
+    guard.requestAction('End round', go);
+    expect(state.shown).toEqual([{ ...LEAVE_WORDING.action, go: 'End round' }]);
+    answer(false);
+    expect(ended).toBe(0);
+    guard.phoneBack({ label: 'End round', go });
+    expect(state.shown).toHaveLength(2);
+    expect(ended).toBe(0);
+    answer(true);
+    expect(ended).toBe(1);
+    expect(state.left).toBe(0);
+    expect(logged.map((entry) => entry.data)).toEqual([
+      { station: 'archery', ask: 'action', action: 'End round', confirmed: false },
+      { station: 'archery', asking: false, action: 'End round' },
+      { station: 'archery', ask: 'action', action: 'End round', confirmed: true },
+    ]);
+  });
+
+  it("the phone's back with an End round card up counts as Keep playing", () => {
+    const { guard } = setupGuard(undefined);
+    let ended = 0;
+    const action = {
+      label: 'End round',
+      go: () => {
+        ended += 1;
+      },
+    };
+    guard.phoneBack(action);
+    guard.phoneBack(action);
+    expect(guard.asking).toBe(false);
+    expect(ended).toBe(0);
+  });
+
+  it("the phone's back at the camp asks about leaving the game, and Stay stays", () => {
+    const { guard, state, logged, answer } = setupGuard(undefined, false);
+    guard.campBack();
+    expect(state.shown).toEqual([LEAVE_WORDING.game]);
+    guard.campBack();
+    expect(guard.asking).toBe(false);
+    expect(state.exited).toBe(0);
+    guard.campBack();
+    answer(true);
+    expect(state.exited).toBe(1);
+    expect(state.left).toBe(0);
+    expect(logged.at(-1)?.data).toMatchObject({ ask: 'game', confirmed: true });
+  });
+
   it('dismiss hides the card without logging an answer', () => {
     const { guard, state, logged } = setupGuard('x');
     guard.request();
@@ -111,6 +176,72 @@ describe('LeaveGuard', () => {
     expect(guard.asking).toBe(false);
     expect(state.hidden).toBe(1);
     expect(logged).toEqual([]);
+  });
+
+  it('dismissAction drops an action card only', () => {
+    const { guard } = setupGuard('x');
+    guard.request();
+    guard.dismissAction();
+    expect(guard.asking).toBe(true);
+    guard.dismiss();
+    guard.requestAction('End round', () => undefined);
+    guard.dismissAction();
+    expect(guard.asking).toBe(false);
+  });
+});
+
+describe('BackButton', () => {
+  function setupButton() {
+    const calls: string[] = [];
+    const actions: BackButtonActions = {
+      back: () => calls.push('back'),
+      action: (label, go) => {
+        calls.push(`ask ${label}`);
+        go();
+      },
+      changed: () => calls.push('changed'),
+    };
+    // No DOM in these tests: a stand-in with the little the button touches.
+    const listeners: (() => void)[] = [];
+    const element = {
+      hidden: false,
+      textContent: '',
+      addEventListener: (_type: string, listener: () => void) => {
+        listeners.push(listener);
+      },
+      click: () => {
+        listeners.forEach((listener) => {
+          listener();
+        });
+      },
+    };
+    const button = new BackButton(element as unknown as HTMLElement, actions);
+    return { button, element, calls };
+  }
+
+  it('asks for Back to camp, and for a station action instead of running it', () => {
+    const { button, element, calls } = setupButton();
+    element.click();
+    let ended = 0;
+    button.set({
+      label: 'End round',
+      onTap: () => {
+        ended += 1;
+      },
+    });
+    expect(element.textContent).toBe('End round');
+    element.click();
+    button.tap();
+    expect(calls).toEqual(['back', 'changed', 'ask End round', 'ask End round']);
+    expect(ended).toBe(2);
+  });
+
+  it('does nothing when hidden', () => {
+    const { button, calls } = setupButton();
+    button.set('hidden');
+    button.tap();
+    expect(button.action).toBeUndefined();
+    expect(calls).toEqual(['changed']);
   });
 });
 
@@ -126,42 +257,32 @@ describe('PhoneBack', () => {
     const calls: string[] = [];
     const history: HistoryLike = {
       pushState: () => calls.push('push'),
-      back: () => calls.push('back'),
+      go: (delta) => calls.push(`go ${String(delta)}`),
     };
-    let presses = 0;
-    const phone = new PhoneBack(history, () => {
-      presses += 1;
-    });
-    return { phone, calls, presses: () => presses };
+    const presses: boolean[] = [];
+    const phone = new PhoneBack(history, (away) => presses.push(away));
+    return { phone, calls, presses };
   }
 
-  it('pushes one entry on leaving the camp and pops it on return', () => {
+  it('pushes its entry once, at startup', () => {
     const { phone, calls } = setupBack();
-    phone.follow(true);
-    phone.follow(true);
+    phone.start();
     expect(calls).toEqual(['push']);
-    phone.follow(false);
-    expect(calls).toEqual(['push', 'back']);
-    // The pop it asked for isn't the player's back.
-    phone.popped(false);
-    phone.follow(true);
-    expect(calls).toEqual(['push', 'back', 'push']);
   });
 
-  it('at the camp it does nothing, so back is the browser’s own', () => {
+  it('puts its entry back when back pops it, and reports the press, away or at the camp', () => {
     const { phone, calls, presses } = setupBack();
-    phone.follow(false);
-    phone.popped(false);
-    expect(calls).toEqual([]);
-    expect(presses()).toBe(0);
-  });
-
-  it('puts its entry back when back pops it, and reports the press', () => {
-    const { phone, calls, presses } = setupBack();
-    phone.follow(true);
+    phone.start();
     phone.popped(true);
-    expect(calls).toEqual(['push', 'push']);
-    expect(presses()).toBe(1);
-    expect(phone.entry).toBe(true);
+    phone.popped(false);
+    expect(calls).toEqual(['push', 'push', 'push']);
+    expect(presses).toEqual([true, false]);
+  });
+
+  it('leaves the game past its entry and the page', () => {
+    const { phone, calls } = setupBack();
+    phone.start();
+    phone.exit();
+    expect(calls).toEqual(['push', 'go -2']);
   });
 });

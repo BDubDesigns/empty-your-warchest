@@ -1,11 +1,14 @@
-import type { LeavePrompt } from './leaveGuard';
+import type { LeaveAsk, LeavePrompt } from './leaveGuard';
 
-/** The "Leave this round?" card, over whatever screen is up. Built once, shown by the guard. */
+/** The leave card ("Leave this round?" and its kin), over whatever screen is up. Built once. */
 export class LeaveCard implements LeavePrompt {
   readonly #root: HTMLElement;
+  readonly #card: HTMLElement;
+  readonly #title: HTMLElement;
   readonly #text: HTMLElement;
   readonly #keep: HTMLButtonElement;
-  #answer: ((leave: boolean) => void) | undefined;
+  readonly #go: HTMLButtonElement;
+  #answer: ((go: boolean) => void) | undefined;
 
   constructor(parent: HTMLElement) {
     const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => {
@@ -16,30 +19,33 @@ export class LeaveCard implements LeavePrompt {
     };
     this.#root = make('div', 'leave-layer');
     this.#root.hidden = true;
-    const card = make('div', 'leave-card');
-    card.setAttribute('role', 'alertdialog');
-    card.setAttribute('aria-label', 'Leave this round?');
-    const title = make('div', 'leave-title', 'Leave this round?');
+    this.#card = make('div', 'leave-card');
+    this.#card.setAttribute('role', 'alertdialog');
+    this.#title = make('div', 'leave-title');
     this.#text = make('div', 'leave-text');
     const buttons = make('div', 'leave-buttons');
-    this.#keep = make('button', 'leave-button', 'Keep playing');
+    this.#keep = make('button', 'leave-button');
     this.#keep.type = 'button';
-    const leave = make('button', 'leave-button leave-secondary', 'Leave');
-    leave.type = 'button';
+    this.#go = make('button', 'leave-button leave-secondary');
+    this.#go.type = 'button';
     this.#keep.addEventListener('click', () => this.#answer?.(false));
-    leave.addEventListener('click', () => this.#answer?.(true));
-    buttons.append(this.#keep, leave);
-    card.append(title, this.#text, buttons);
-    this.#root.append(card);
+    this.#go.addEventListener('click', () => this.#answer?.(true));
+    buttons.append(this.#keep, this.#go);
+    this.#card.append(this.#title, this.#text, buttons);
+    this.#root.append(this.#card);
     this.#root.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') this.#answer?.(false);
     });
     parent.append(this.#root);
   }
 
-  show(cost: string, answer: (leave: boolean) => void): void {
+  show(ask: LeaveAsk, answer: (go: boolean) => void): void {
     this.#answer = answer;
-    this.#text.textContent = cost;
+    this.#card.setAttribute('aria-label', ask.title);
+    this.#title.textContent = ask.title;
+    this.#text.textContent = ask.text;
+    this.#keep.textContent = ask.keep;
+    this.#go.textContent = ask.go;
     this.#root.hidden = false;
     this.#keep.focus();
   }
