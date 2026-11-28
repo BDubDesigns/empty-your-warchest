@@ -91,6 +91,8 @@ export class Fletching3DView implements ScreenView {
   readonly #scene = new THREE.Scene();
   readonly #camera = new THREE.PerspectiveCamera(50, 1, 0.02, 80);
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #sfx = new Sfx();
   readonly #hud: WarchestHud;
   readonly #skillBar: SkillBar;
@@ -233,6 +235,7 @@ export class Fletching3DView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     restoreContext(this.#renderer);
     this.#hud.wake();
     this.#resize();
@@ -254,6 +257,14 @@ export class Fletching3DView implements ScreenView {
     const streak =
       round.batch.streak > 1 ? `, and your ×${String(round.batch.streak)} streak ends` : '';
     return `This batch of ${String(round.batch.arrows)} isn't made yet: nothing is used${streak}.`;
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -427,6 +438,7 @@ export class Fletching3DView implements ScreenView {
   // The loop
 
   #loop(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const dt = Math.min(this.#timer.getDelta(), 0.1);
     this.#clock += dt;
