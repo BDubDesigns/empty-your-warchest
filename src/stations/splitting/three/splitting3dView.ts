@@ -9,7 +9,16 @@ import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
 import { Rng, type EventLogger, type Game, type LiveTuning } from '../../../core';
 import type { SplittingFeel, SplittingLog } from '../../../data';
 import { generateLog } from '../logic/generate';
-import { DEG, inArc, markArc, openHeads, starsFor, type Plan } from '../logic/pattern';
+import {
+  DEG,
+  cutLines,
+  inArc,
+  markArc,
+  normalize,
+  openHeads,
+  starsFor,
+  type Plan,
+} from '../logic/pattern';
 import { SplittingRound, type SplittingEvent } from '../logic/round';
 import {
   BARK_TILE,
@@ -20,6 +29,7 @@ import {
   drawSplitGrain,
 } from '../../../app/woodGrain';
 import { capturePointer } from '../../../app/pointer';
+import { REVEAL_WORDING, RevealCard, revealBestRow, revealButton } from '../../../app/reveal';
 
 export interface Splitting3DDeps {
   game: Game;
@@ -74,6 +84,11 @@ const GRIP_DROP = 0.11;
 const HANDLE_CLEARANCE = 0.15;
 /** How wide the cut lines are drawn (world units): thin, so you can see where they cross. */
 const GUIDE_WIDTH = 0.025;
+/** The ghost of the best cuts: how see-through the log and the lines are (0–1). */
+const GHOST_LOG_OPACITY = 0.35;
+const GHOST_LINE_OPACITY = 0.95;
+/** What "Show me" shows the best of, in the ask card ("Show the best split?"). */
+const REVEAL_NOUN = 'split';
 /** Staves drawn in the burst (past this many, the count says the rest). */
 const MAX_STAVES_SHOWN = 64;
 /**
@@ -233,6 +248,11 @@ export class Splitting3DView implements ScreenView {
   /** The handle was down last frame (for the ratchet click as it comes back up). */
   #handleDown = false;
   #guideLines: THREE.Mesh[] = [];
+  readonly #revealCard: RevealCard;
+  /** The cuts turning to the best plan: where from, how far (radians), and when it set off. */
+  #turning: { from: number; delta: number; at: number } | undefined;
+  /** The ghost of the best cuts, drawn on the log after a split, until it's skipped or fades. */
+  #ghost: { group: THREE.Group; lines: THREE.Mesh[]; plan: Plan; at: number } | undefined;
   #cracks: THREE.Mesh[] = [];
   #staves!: THREE.InstancedMesh;
   /** The staves' split faces and ends: the log's own split grain, set as it bursts. */
@@ -287,6 +307,7 @@ export class Splitting3DView implements ScreenView {
     element.append(this.#renderer.domElement);
     this.#buildWorld();
     this.#ui = this.buildUi();
+    this.#revealCard = new RevealCard(element);
     this.#sfx.load(SOUNDS);
     this.#listen();
     new ResizeObserver(() => {
@@ -337,6 +358,8 @@ export class Splitting3DView implements ScreenView {
   stop(): void {
     this.#renderer.setAnimationLoop(null);
     this.#round?.exit();
+    this.#revealCard.hide();
+    this.#endGhost();
     this.#round = undefined;
     this.#hud.sleep();
     this.#skillBar.settle();
@@ -357,6 +380,9 @@ export class Splitting3DView implements ScreenView {
     const recipe = game.data.recipes.find((entry) => entry.id === rules.recipe);
     const input = recipe?.inputs[0];
     this.#ui.card.hidden = true;
+    this.#revealCard.hide();
+    this.#endGhost();
+    this.#turning = undefined;
     this.#clearBurst();
     if (input && !game.inventory.has(input.item, input.count)) {
       this.#round = undefined;
@@ -377,10 +403,11 @@ export class Splitting3DView implements ScreenView {
         feel: () => this.#deps.feel.values,
         rules,
         heads,
-        bank: (worth, staves) => {
+        bank: (worth, xp) => {
           const before = game.xp(this.#skill);
-          // XP on the staves split; the grains and stars multiply what goes into the warchest.
-          const result = game.craft(rules.recipe, { yield: worth, xpYield: staves });
+          // XP on the staves split (none for a log shown the best); the grains and stars multiply
+          // what goes into the warchest.
+          const result = game.craft(rules.recipe, { yield: worth, xpYield: xp });
           this.#bankedXp = this.#skillBar.hold(game.xp(this.#skill) - before);
           if (tutorial) game.markDone(TUTORIAL);
           return result.produced.reduce((sum, stack) => sum + stack.count, 0);
@@ -645,8 +672,11 @@ export class Splitting3DView implements ScreenView {
     return this.#head;
   }
 
-  /** A cut line on the end face, drawn over everything (one per line, made as needed). */
-  #guideLine(index: number): THREE.Mesh {
+  /**
+   * A cut line on the end face, drawn over everything (one per line, made as needed; or, with a
+   * `ghostAngle`, a fresh one for the ghost of the best cuts).
+   */
+  #guideLine(index: number, ghostAngle?: number): THREE.Mesh {
     const existing = this.#guideLines[index];
     if (existing) return existing;
     const geometry = new THREE.PlaneGeometry(1, 1);
@@ -655,14 +685,16 @@ export class Splitting3DView implements ScreenView {
     const mesh = new THREE.Mesh(
       geometry,
       new THREE.MeshBasicMaterial({
-        color: COLORS.guide,
+        color: ghostAngle === undefined ? COLORS.guide : this.#lineColor(ghostAngle),
         transparent: true,
-        opacity: 0.9,
+        opacity: ghostAngle === undefined ? 0.9 : GHOST_LINE_OPACITY,
         depthTest: false,
         depthWrite: false,
       }),
     );
     mesh.renderOrder = 10;
+    // A ghost's line is the caller's: it adds and disposes it with the ghost.
+    if (ghostAngle !== undefined) return mesh;
     this.#guideLines[index] = mesh;
     this.#logRoot.add(mesh);
     return mesh;
@@ -919,6 +951,17 @@ export class Splitting3DView implements ScreenView {
       // The struck plan's cut grains are gone for good.
       this.#drawFace(log, [], round.plan.cut);
       this.#play('creak-1', 0.35, 500);
+    } else if (event.type === 'reveal') {
+      // The cuts turn the short way round to the best (a head's lines repeat every 1/count of
+      // a turn); another head just swaps in.
+      const period = TAU / event.plan.count;
+      const sameHead = event.from.count === event.plan.count;
+      const gap = normalize(event.plan.rotation - event.from.rotation) % period;
+      this.#turning = sameHead
+        ? { from: event.from.rotation, delta: gap > period / 2 ? gap - period : gap, at: round.now }
+        : undefined;
+      this.#play('chop-1', 0.3, 900);
+      this.#deps.haptics.pulse(feel.buzzCutMs);
     } else if (event.type === 'landed') {
       // The arm slams onto its stop and the head bites in.
       this.#play('press-slam', 0.9, -200);
@@ -1161,7 +1204,7 @@ export class Splitting3DView implements ScreenView {
     const plan = round.plan;
     if (phase.kind === 'plan') {
       this.#placePress(log.height - 0.03, 0);
-      plan.lines.forEach((angle, index) => {
+      cutLines(plan.count, this.#drawnTurn(round)).forEach((angle, index) => {
         const mesh = this.#guideLine(index);
         mesh.visible = true;
         mesh.position.set(0, log.height + 0.01, 0);
@@ -1171,6 +1214,7 @@ export class Splitting3DView implements ScreenView {
       });
       return;
     }
+    this.#updateGhost(round);
     const pump = phase.kind === 'pump' ? phase.pump : undefined;
     const progress = this.#headDepth();
     this.#placePress(log.height - 0.03 - progress * HEAD_SINK, pump?.handle ?? 0);
@@ -1191,6 +1235,119 @@ export class Splitting3DView implements ScreenView {
       crack.position.y = log.height - depth / 2;
       crack.rotation.set(0, angle + Math.PI / 2, 0);
     });
+  }
+
+  /** The turn the cut lines are drawn at: easing to the best plan after the 💡. */
+  #drawnTurn(round: SplittingRound): number {
+    const turning = this.#turning;
+    if (!turning) return round.rotation;
+    const seconds = this.#deps.feel.values.revealSeconds;
+    const t = seconds <= 0 ? 1 : Math.min(Math.max((round.now - turning.at) / seconds, 0), 1);
+    if (t >= 1) {
+      this.#turning = undefined;
+      return round.rotation;
+    }
+    return turning.from + turning.delta * (1 - (1 - t) ** 3);
+  }
+
+  // Show the best
+
+  /** The 💡: asks first, then the round snaps to its best plan (no XP or bonus for the log). */
+  #askReveal(): void {
+    const round = this.#round;
+    if (!round?.canReveal) return;
+    const note = (answer: string) => {
+      this.#deps.logger.log('splitting.revealAsk', { log: round.log.id, answer });
+    };
+    note('asked');
+    this.#revealCard.ask(REVEAL_NOUN, 'log', (show) => {
+      note(show ? 'show' : 'keep');
+      if (show && this.#round === round) round.reveal();
+    });
+  }
+
+  /** "Show me" on the result: the best cuts as a ghost on the log, until skipped or faded. */
+  #showGhost(): void {
+    const round = this.#round;
+    const log = this.#log;
+    if (!round || !log) return;
+    const best = round.showBest();
+    if (!best) return;
+    this.#endGhost(false);
+    // The face with the best cuts' grains glowing; the pieces are gone by now.
+    const texture = this.#drawFace(log, best.cut, []);
+    const group = new THREE.Group();
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, log.radius, 0, TAU, false);
+    const topGeometry = new THREE.ShapeGeometry(shape, 48);
+    topGeometry.rotateX(-Math.PI / 2);
+    const top = new THREE.Mesh(
+      topGeometry,
+      new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: GHOST_LOG_OPACITY,
+        depthWrite: false,
+      }),
+    );
+    top.position.y = log.height + 0.005;
+    const side = new THREE.Mesh(
+      new THREE.CylinderGeometry(log.radius, log.radius, log.height, 48, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: COLORS.bark,
+        transparent: true,
+        opacity: GHOST_LOG_OPACITY,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    side.position.y = log.height / 2;
+    group.add(top, side);
+    const lines = best.lines.map((angle) => {
+      const line = this.#guideLine(-1, angle);
+      line.position.set(0, log.height + 0.01, 0);
+      line.rotation.set(0, angle, 0);
+      line.scale.set(0.0001, 1, GUIDE_WIDTH);
+      group.add(line);
+      return line;
+    });
+    this.#logRoot.add(group);
+    this.#ghost = { group, lines, plan: best, at: round.now };
+    const ui = this.#ui;
+    ui.card.hidden = true;
+    ui.ghostText.textContent = `Best: ${bestText(best)} at ${String(Math.round(best.rotation / DEG))}°`;
+    ui.ghost.hidden = false;
+  }
+
+  /** The ghost's lines sweep out from the pith, and it ends itself after `ghostSeconds`. */
+  #updateGhost(round: SplittingRound): void {
+    const ghost = this.#ghost;
+    const log = this.#log;
+    if (!ghost || !log) return;
+    const feel = this.#deps.feel.values;
+    const age = round.now - ghost.at;
+    if (age >= feel.ghostSeconds) {
+      this.#endGhost(true);
+      return;
+    }
+    const t = feel.revealSeconds <= 0 ? 1 : Math.min(age / feel.revealSeconds, 1);
+    for (const line of ghost.lines) line.scale.x = Math.max(log.radius * t, 0.0001);
+  }
+
+  /** Takes the ghost down; the result card comes back unless a new log is starting. */
+  #endGhost(restoreCard = false): void {
+    const ghost = this.#ghost;
+    this.#ghost = undefined;
+    if (ghost) {
+      this.#logRoot.remove(ghost.group);
+      ghost.group.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        (child.geometry as THREE.BufferGeometry).dispose();
+        (child.material as THREE.Material).dispose();
+      });
+    }
+    this.#ui.ghost.hidden = true;
+    if (ghost && restoreCard) this.#ui.card.hidden = false;
   }
 
   /** Red through a good grain, green through rot; else plain. */
@@ -1407,9 +1564,16 @@ export class Splitting3DView implements ScreenView {
     const hint = el('div', 'sp-hint');
     // The plan as a sum: staves × each grain kept (cut ones struck through) = what the log makes.
     const sum = el('div', 'sp-sum');
+    const picker = el('div', 'sp-picker');
     const heads = el('div', 'sp-heads');
     heads.setAttribute('role', 'radiogroup');
     heads.setAttribute('aria-label', 'Splitting head');
+    const reveal = revealButton(() => {
+      this.#sfx.unlock();
+      this.#askReveal();
+    });
+    reveal.classList.add('sp-reveal');
+    picker.append(reveal, heads);
     const flashes = el('div', 'sp-flashes');
     const controls = el('div', 'sp-controls');
     const left = button('↺', 'sp-button sp-nudge', () => {
@@ -1441,9 +1605,22 @@ export class Splitting3DView implements ScreenView {
       this.#startLog();
     });
     cardButtons.append(leave, next);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    // After a split under 3 stars: the best, and a Show me that draws it on the log.
+    const best = revealBestRow('', () => {
+      this.#showGhost();
+    });
+    best.row.hidden = true;
+    card.append(cardStars, cardTitle, cardText, best.row, cardButtons);
+    // While the ghost is up: what it shows, and a way to skip it.
+    const ghost = el('div', 'sp-ghost');
+    const ghostText = el('span', 'sp-ghost-text');
+    const ghostDone = button('Done', 'sp-button sp-secondary', () => {
+      this.#endGhost(true);
+    });
+    ghost.append(ghostText, ghostDone);
+    ghost.hidden = true;
     card.hidden = true;
-    root.append(logName, stars, turn, hint, sum, heads, flashes, controls, card);
+    root.append(logName, stars, turn, hint, sum, picker, flashes, controls, card, ghost);
     this.#element.append(root);
     return {
       root,
@@ -1453,7 +1630,12 @@ export class Splitting3DView implements ScreenView {
       starText,
       hint,
       sum,
+      picker,
       heads,
+      reveal,
+      bestRow: best,
+      ghost,
+      ghostText,
       flashes,
       controls,
       strike,
@@ -1526,14 +1708,15 @@ export class Splitting3DView implements ScreenView {
       document.body.dataset.splitting = phase;
     }
     if (!round) {
-      ui.controls.hidden = ui.heads.hidden = ui.sum.hidden = ui.stars.hidden = true;
+      ui.controls.hidden = ui.picker.hidden = ui.sum.hidden = ui.stars.hidden = true;
       ui.turn.hidden = true;
       ui.hint.textContent = '';
       return;
     }
     const kind = round.phase.kind;
     const planning = kind === 'plan';
-    ui.controls.hidden = ui.heads.hidden = ui.turn.hidden = !planning;
+    ui.controls.hidden = ui.picker.hidden = ui.turn.hidden = !planning;
+    ui.reveal.disabled = !round.canReveal;
     ui.sum.hidden = kind === 'done';
     ui.stars.hidden = kind === 'done';
     const plan = round.plan;
@@ -1591,7 +1774,7 @@ export class Splitting3DView implements ScreenView {
     if (!round || !log) return;
     const key = `${String(plan.count)}|${plan.cut.join(',')}|${String(plan.staves)}|${String(
       plan.worth,
-    )}|${round.phase.kind === 'plan' ? 'plan' : 'go'}`;
+    )}|${round.phase.kind === 'plan' ? 'plan' : 'go'}|${String(round.revealed)}`;
     if (key === this.#planKey) return;
     const worthBefore = Number(this.#planKey.split('|')[3] ?? -1);
     this.#planKey = key;
@@ -1638,7 +1821,9 @@ export class Splitting3DView implements ScreenView {
     if (product > plan.multiplier) parts.push(span('sp-sum-cap', `cap ×${times(plan.multiplier)}`));
     ui.sum.replaceChildren(...parts);
     // Stars for this plan.
-    const stars = starsFor(this.#deps.game.data.splitting, plan.worth, round.best.worth);
+    const stars = round.revealed
+      ? 0
+      : starsFor(this.#deps.game.data.splitting, plan.worth, round.best.worth);
     ui.starIcons.forEach((icon, index) => {
       const on = index < stars;
       icon.classList.toggle('sp-star-on', on);
@@ -1655,8 +1840,9 @@ export class Splitting3DView implements ScreenView {
     this.#starsShown = stars;
     const targets = round.starTargets;
     const next = targets.find((target) => target > plan.worth);
-    ui.starText.textContent =
-      next === undefined
+    ui.starText.textContent = round.revealed
+      ? `${String(plan.worth)} · ${REVEAL_WORDING.shown}`
+      : next === undefined
         ? `${String(plan.worth)} · the best split!`
         : `${String(plan.worth)} · next ★ at ${String(next)}`;
   }
@@ -1669,19 +1855,21 @@ export class Splitting3DView implements ScreenView {
     const log = this.#log;
     if (!log) return;
     const ui = this.#ui;
-    const { plan, best, stars, bonus, banked } = event;
+    const { plan, best, stars, bonus, banked, revealed } = event;
     const kinds = this.#deps.game.data.splitting.grainKinds;
     ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
+      ...[0, 1, 2]
+        .filter(() => !revealed)
+        .map((index) => {
+          const star = document.createElement('span');
+          star.className = `w3d-star ${index < stars ? 'w3d-star-on' : 'w3d-star-off'}`;
+          star.textContent = '★';
+          star.style.animationDelay = `${String(index * 0.18)}s`;
+          return star;
+        }),
     );
     window.setTimeout(() => {
-      for (let index = 0; index < stars; index++) {
+      for (let index = 0; index < (revealed ? 0 : stars); index++) {
         window.setTimeout(() => {
           this.#sfx.play('star', 0.6, index * 250);
         }, index * 180);
@@ -1695,12 +1883,16 @@ export class Splitting3DView implements ScreenView {
       ' ',
     );
     const lines = [`${sum} = ${String(plan.worth)}`];
-    if (bonus > 0) lines.push(`${'★'.repeat(stars)} bonus +${String(bonus)}`);
-    lines.push(
-      plan.worth >= best.worth
-        ? 'The best split there was!'
-        : `Best: ${String(best.worth)} with the ${String(best.count)}-way`,
-    );
+    if (revealed) lines.push(REVEAL_WORDING.shown);
+    else if (bonus > 0) lines.push(`${'★'.repeat(stars)} bonus +${String(bonus)}`);
+    if (plan.worth >= best.worth && !revealed) lines.push('The best split there was!');
+    // Under 3 stars: the best, and a Show me that draws it on the log.
+    const showBest = stars < 3 && plan.worth < best.worth;
+    ui.bestRow.row.hidden = !showBest;
+    if (showBest) {
+      const text = ui.bestRow.row.querySelector('.reveal-best-text');
+      if (text) text.textContent = `Best: ${bestText(best)}`;
+    }
     ui.cardTitle.textContent = `${String(banked)} stave${banked === 1 ? '' : 's'}`;
     ui.cardText.textContent = lines.join('\n');
     ui.next.hidden = false;
@@ -1726,6 +1918,11 @@ export class Splitting3DView implements ScreenView {
       flash.remove();
     }, 1100);
   }
+}
+
+/** The best plan in words: "12 staves with the 5-way". */
+function bestText(best: Plan): string {
+  return `${String(best.worth)} stave${best.worth === 1 ? '' : 's'} with the ${String(best.count)}-way`;
 }
 
 /** A head's icon: a log end split `count` ways, as an inline SVG. */

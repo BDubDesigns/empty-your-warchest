@@ -1,4 +1,4 @@
-import { Rng, type EventLogger } from '../../../core';
+import { afterReveal, Rng, type EventLogger } from '../../../core';
 import type { Splitting, SplittingFeel, SplittingLog } from '../../../data';
 import { Pump } from './pump';
 import {
@@ -26,6 +26,8 @@ export type SplittingPhase =
 /** Things a view plays effects for. */
 export type SplittingEvent =
   | { type: 'strike' }
+  /** The best plan was shown: the head and turn snapped to it (from where they were). */
+  | { type: 'reveal'; plan: Plan; from: { count: number; rotation: number } }
   /** The head has landed: the pump starts. */
   | { type: 'landed' }
   /** A stroke of the pump drove the head one notch in (`stroke` of `strokes`). */
@@ -40,6 +42,8 @@ export type SplittingEvent =
       /** Bonus staves for the stars, and what went into the warchest in all. */
       bonus: number;
       banked: number;
+      /** The best was shown first: the staves stand, with no XP and no star bonus. */
+      revealed: boolean;
     };
 
 export interface SplittingHooks {
@@ -51,8 +55,8 @@ export interface SplittingHooks {
   heads: readonly number[];
   /**
    * Banks a finished log: runs the splitting recipe for `worth` staves (its staves × its grains,
-   * plus any star bonus; uses up the log), paying XP on the `staves` split. Returns the staves
-   * banked.
+   * plus any star bonus; uses up the log), paying XP on the `staves` split (0 when the best was
+   * shown). Returns the staves banked.
    */
   bank: (worth: number, staves: number) => number;
   onEvent?: (event: SplittingEvent) => void;
@@ -79,6 +83,9 @@ export class SplittingRound {
   #strokeAt = 0;
   #strokeGaps: number[] = [];
   #headChanges = 0;
+  #revealed = false;
+  /** The plan as struck, for the log after. */
+  #struck: Plan | undefined;
 
   constructor(log: SplittingLog, hooks: SplittingHooks, seed: number, count?: number) {
     const first = hooks.heads[0];
@@ -119,6 +126,16 @@ export class SplittingRound {
     return this.#hooks.rules;
   }
 
+  /** The best plan was shown while planning: this log pays its staves but no XP or star bonus. */
+  get revealed(): boolean {
+    return this.#revealed;
+  }
+
+  /** Whether the 💡 has anything to show: planning, not shown yet, and not already on the best. */
+  get canReveal(): boolean {
+    return this.phase.kind === 'plan' && !this.#revealed && this.plan.worth < this.best.worth;
+  }
+
   /** What the head as chosen and turned makes. */
   get plan(): Plan {
     return planFor(this.rules, this.log, this.count, this.rotation);
@@ -155,12 +172,48 @@ export class SplittingRound {
     this.turnTo(this.rotation + direction * this.rules.turnStep * DEG);
   }
 
+  /**
+   * The 💡: snaps the head and turn to the best plan. The log is marked shown, so it pays its
+   * staves but no XP and no star bonus. Returns the plan, or nothing if there's nothing to show.
+   */
+  reveal(): Plan | undefined {
+    if (!this.canReveal) return undefined;
+    const had = this.plan;
+    const from = { count: this.count, rotation: this.rotation };
+    this.count = this.best.count;
+    this.rotation = snapTurn(this.rules, this.best.rotation);
+    this.#revealed = true;
+    this.#logReveal('plan', had);
+    this.#hooks.onEvent?.({ type: 'reveal', plan: this.best, from });
+    return this.best;
+  }
+
+  /** "Show me" on the result: the best plan, to draw as a ghost. Free, the log's already split. */
+  showBest(): Plan | undefined {
+    if (this.phase.kind !== 'done') return undefined;
+    this.#logReveal('after', this.#struck ?? this.plan);
+    return this.best;
+  }
+
+  #logReveal(when: 'plan' | 'after', had: Plan): void {
+    this.#log('splitting.reveal', {
+      log: this.log.id,
+      when,
+      head: this.best.count,
+      turn: degrees(this.best.rotation),
+      shown: this.best.worth,
+      had: { head: had.count, turn: degrees(had.rotation), worth: had.worth },
+      seconds: Math.round(this.now * 10) / 10,
+    });
+  }
+
   // Striking and pumping
 
   /** Drops the head onto the log: commits the plan. */
   strike(): void {
     if (this.phase.kind !== 'plan') return;
     const plan = this.plan;
+    this.#struck = plan;
     this.#log('splitting.strike', {
       log: this.log.id,
       head: plan.count,
@@ -169,6 +222,7 @@ export class SplittingRound {
       multiplier: plan.multiplier,
       worth: plan.worth,
       best: this.best.worth,
+      revealed: this.#revealed,
       headChanges: this.#headChanges,
       planSeconds: Math.round(this.now * 10) / 10,
     });
@@ -230,9 +284,13 @@ export class SplittingRound {
     const stars = starsFor(this.rules, plan.worth, this.best.worth);
     const share =
       stars >= 3 ? this.rules.starBonus.three : stars >= 2 ? this.rules.starBonus.two : 0;
-    const bonus = worthOf(plan.worth, share);
+    // A log shown the best pays its staves, with no XP and no bonus.
+    const { xp, bonus } = afterReveal(this.#revealed, {
+      xp: plan.staves,
+      bonus: worthOf(plan.worth, share),
+    });
     this.phase = { kind: 'done' };
-    const banked = this.#hooks.bank(plan.worth + bonus, plan.staves);
+    const banked = this.#hooks.bank(plan.worth + bonus, xp);
     this.#log('splitting.logEnd', {
       log: this.log.id,
       head: plan.count,
@@ -245,6 +303,7 @@ export class SplittingRound {
       bestHead: this.best.count,
       stars,
       bonus,
+      revealed: this.#revealed,
       grainsKept: plan.kept.map((entry) => this.log.grains[entry.grain]?.kind),
       grainsCut: plan.cut.map((index) => this.log.grains[index]?.kind),
       seconds: Math.round(this.now * 10) / 10,
@@ -259,6 +318,7 @@ export class SplittingRound {
       stars,
       bonus,
       banked,
+      revealed: this.#revealed,
     });
   }
 

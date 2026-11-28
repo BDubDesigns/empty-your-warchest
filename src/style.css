@@ -1686,11 +1686,20 @@ body:not([data-view='camp']) #build-label {
  * The head picker: each head drawn as the cut it makes. The chosen one lifts, glows gold and
  * shows its blades in steel; the next one to open waits, dimmed, with its level.
  */
-.sp-heads {
+.sp-picker {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(var(--safe-bottom) + 100px);
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+  pointer-events: none;
+}
+
+.sp-heads {
+  flex: 1;
+  min-width: 0;
   display: flex;
   justify-content: safe center;
   gap: 6px;
@@ -3457,4 +3466,70 @@ body:not([data-view='camp']) #build-label {
 .fl-bucket {
   margin-left: auto;
   background: rgb(90 58 24 / 0.85);
+}
+
+/* The shared "show the best" help (src/app/reveal.ts): the 💡 button, and the "Best: N" row with
+ * Show me on a result card. */
+.reveal-button {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: rgb(22 18 12 / 0.62);
+  font-size: 24px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.reveal-button:disabled {
+  opacity: 0.35;
+}
+
+.reveal-best {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.reveal-best[hidden] {
+  display: none;
+}
+
+.reveal-show {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent);
+  font:
+    700 18px system-ui,
+    sans-serif;
+  touch-action: manipulation;
+}
+
+/* The ghost of the best cuts, while it's on the log after a split. */
+.sp-ghost {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--safe-bottom) + 28px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgb(20 24 18 / 0.88);
+  pointer-events: auto;
+}
+
+.sp-ghost-text {
+  font-weight: 700;
+  line-height: 1.3;
 }
