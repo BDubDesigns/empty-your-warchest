@@ -236,7 +236,7 @@ export const woodcutting = {
           text: 'Its trunks fan out either side of the aim: keep both clear of the cabin',
           tree: 'h1',
           aim: 0,
-          tolerance: 6,
+          tolerance: 8,
           trees: ['h1', 'h2', 'h3', 'h4', 'h5'],
         },
       ],
