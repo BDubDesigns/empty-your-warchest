@@ -28,6 +28,15 @@ describe('XP curve', () => {
     expect(cost(80) / cost(79)).toBeCloseTo(1.104, 2);
   });
 
+  it('says how far XP is toward the next level', () => {
+    expect(curve.progress(0)).toBe(0);
+    expect(curve.progress(83)).toBe(0);
+    expect(curve.progress(1_154 + (1_358 - 1_154) / 2)).toBeCloseTo(0.5);
+    // A bar held at a lower level than the XP has reached (it's still filling) can pass 1.
+    expect(curve.progress(83, 1)).toBe(1);
+    expect(curve.progress(13_034_431)).toBe(1);
+  });
+
   it('rejects levels outside 1–99', () => {
     expect(() => curve.xpForLevel(0)).toThrow(RangeError);
     expect(() => curve.xpForLevel(100)).toThrow(RangeError);

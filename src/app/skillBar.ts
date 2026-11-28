@@ -131,9 +131,7 @@ export class SkillBar {
     }
     this.#shownLevel = level;
     this.#level.textContent = String(level);
-    const floor = curve.xpForLevel(level);
-    const share =
-      level >= curve.maxLevel ? 1 : (xp - floor) / (curve.xpForLevel(level + 1) - floor);
+    const share = curve.progress(xp, level);
     this.#fill.style.width = `${String(Math.round(share * 1000) / 10)}%`;
   }
 

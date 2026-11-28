@@ -31,4 +31,11 @@ export class XpCurve {
     while (level < this.maxLevel && xp >= (this.#thresholds[level + 1] as number)) level++;
     return level;
   }
+
+  /** How far `xp` is from `level` to the next one, 0 to 1 (1 at the max level). */
+  progress(xp: number, level = this.levelForXp(xp)): number {
+    if (level >= this.maxLevel) return 1;
+    const floor = this.xpForLevel(level);
+    return (xp - floor) / (this.xpForLevel(level + 1) - floor);
+  }
 }
