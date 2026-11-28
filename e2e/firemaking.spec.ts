@@ -53,6 +53,9 @@ test('hardens a rack of staves into spears that land in the chest', async ({ pag
   const body = page.locator('body');
   await expect(body).toHaveAttribute('data-firemaking', 'plan', { timeout: 20_000 });
   // A log into the first spot, then lay the rack.
+  // The hint and the rack-size picker sit on the shared HUD panels, not bare on the scene.
+  await expect(page.locator('.fm-hint')).toHaveClass(/hud-text-panel/);
+  await expect(page.locator('.hud-tray.fm-dock .fm-sizes')).toBeVisible();
   const spot = page.getByRole('button', { name: 'Fuel spot 1' });
   await spot.tap();
   await expect(spot).toHaveAttribute('data-logs', '1');

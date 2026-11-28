@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
+import { fitTray } from '../../../app/scrollTray';
 import { itemText } from '../../../app/itemText';
 import type { ScreenView } from '../../../app/screen';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
@@ -1442,7 +1443,7 @@ export class Firemaking3DView implements ScreenView {
     const sizes = el('div', 'fm-sizes');
     sizes.setAttribute('role', 'radiogroup');
     sizes.setAttribute('aria-label', 'Rack size');
-    const hint = el('div', 'fm-hint');
+    const hint = el('div', 'fm-hint hud-text-panel');
     // The heat under each stave as bars, coloured by how each would come out at the best pull.
     const heat = el('div', 'fm-heat');
     heat.setAttribute('aria-label', 'Heat under each stave');
@@ -1479,7 +1480,7 @@ export class Firemaking3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.append(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(streak, sizes, grab, hint, heat, spots, controls, card);
+    root.append(streak, fitTray(sizes, 'fm-dock'), grab, hint, heat, spots, controls, card);
     this.#element.append(root);
     return {
       button,

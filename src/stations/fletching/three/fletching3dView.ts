@@ -5,6 +5,7 @@ import type { Haptics } from '../../../app/haptics';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
+import { fitTray } from '../../../app/scrollTray';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -847,7 +848,7 @@ export class Fletching3DView implements ScreenView {
     // The made batch's count, big, as it goes to the chest.
     const count = el('div', 'fl-count');
     count.hidden = true;
-    const hint = el('div', 'fl-hint');
+    const hint = el('div', 'fl-hint hud-text-panel');
     hint.hidden = true;
     const tools = el('div', 'fl-tools');
     const bare = button('Bare', 'fl-tool fl-bare', () => {
@@ -876,7 +877,17 @@ export class Fletching3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.append(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, streak, supplies, sizes, flash, count, hint, tools, card);
+    root.append(
+      status,
+      streak,
+      supplies,
+      fitTray(sizes, 'fl-dock'),
+      flash,
+      count,
+      hint,
+      tools,
+      card,
+    );
     this.#element.append(root);
     return {
       button,
