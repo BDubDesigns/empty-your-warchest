@@ -789,6 +789,12 @@ export const splittingFeelSchema = z.object({
   buzzPumpMs: nonNegative,
   buzzPumpBuildMs: nonNegative,
   buzzBurstMs: nonNegative,
+  /**
+   * Show the best: seconds the cuts take to turn to the best plan, and how long the ghost of the
+   * best cuts stays on the log after a split before fading.
+   */
+  revealSeconds: nonNegative,
+  ghostSeconds: positive,
 });
 
 /** A log to split: its size, end grain, and the grains on its end face. */

@@ -135,6 +135,7 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
 
   // End round shows the round so far; trees are still standing, so it offers to keep going.
   await page.getByRole('button', { name: 'End round' }).tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
   const summary = page.locator('.w3d-summary');
   await expect(summary).toBeVisible();
   await expect(summary).toContainText('Round so far');
@@ -146,6 +147,7 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   // still alive (giving them back and asking again in the same moment left the screen white).
   // The tutorial isn't finished, so it starts again.
   await page.getByRole('button', { name: 'End round' }).tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
   await summary.getByRole('button', { name: 'Next clearing' }).tap();
   await expect(summary).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick');
@@ -160,6 +162,7 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   );
   expect(lost).toBe(0);
   await page.getByRole('button', { name: 'End round' }).tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
   await summary.getByRole('button', { name: 'Back to camp' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await page.getByRole('button', { name: 'Open debug menu' }).tap();

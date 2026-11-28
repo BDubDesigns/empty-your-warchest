@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
@@ -52,6 +53,32 @@ const RAIL_OUT = 0.12;
 const RAIL = 0.045;
 /** The handle sticks out this far in front of the rack. */
 const HANDLE_REACH = 0.36;
+/** The handle's iron rod: its radius at the rack and at the grip, and sides round it. */
+const HANDLE_ROD_ROOT = 0.032;
+const HANDLE_ROD_TIP = 0.022;
+const HANDLE_SIDES = 8;
+/** The forged collar where the rod meets the frame: radius and length, and its rivets' radius. */
+const HANDLE_COLLAR_RADIUS = 0.05;
+const HANDLE_COLLAR_LENGTH = 0.05;
+const HANDLE_RIVET = 0.014;
+/**
+ * The turned wooden T-grip, lying across the rod's end: its half length, and its turned profile as
+ * [along the grip from its middle (0 to 1 of the half length), radius] pairs, fat in the middle
+ * with a neck and a bead near each end and domed ends. Iron ferrules cap it at `GRIP_FERRULE`.
+ */
+const GRIP_HALF = 0.17;
+const GRIP_PROFILE: readonly (readonly [number, number])[] = [
+  [0, 0.056],
+  [0.3, 0.052],
+  [0.6, 0.042],
+  [0.72, 0.034],
+  [0.8, 0.044],
+  [0.9, 0.046],
+  [0.97, 0.034],
+  [1, 0],
+];
+const GRIP_SIDES = 10;
+const GRIP_FERRULE = 0.8;
 /** A log in a fuel spot: its radius. */
 const LOG_RADIUS = 0.065;
 /** Coal lumps scattered over the smallest rack's trench floor (more under a longer one). */
@@ -99,7 +126,8 @@ const COLORS = {
   pit: 0x1c130d,
   stone: 0x8a8680,
   iron: 0x3b3f42,
-  grip: 0x2a1a10,
+  /** The T-grip: blue paint, so it reads against fire, smoke and embers (no reds or yellows). */
+  grip: 0x2f7fe0,
   trough: 0x7a5434,
   strap: 0x2f3336,
   water: 0x3f5f6e,
@@ -185,6 +213,8 @@ export class Firemaking3DView implements ScreenView {
   readonly #scene = new THREE.Scene();
   readonly #camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #raycaster = new THREE.Raycaster();
   readonly #sfx = new Sfx();
   readonly #fireSound: SoundLoop;
@@ -296,6 +326,7 @@ export class Firemaking3DView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     restoreContext(this.#renderer);
     this.#hud.wake();
     this.#resize();
@@ -317,6 +348,15 @@ export class Firemaking3DView implements ScreenView {
         ? `, and the ${itemText(game.data, game.data.firemaking.fuel, fuel)} you laid are burned`
         : '';
     return `The rack on the fire is lost${burned}.`;
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    if (paused) this.#fireSound.setVolume(0);
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -647,17 +687,66 @@ export class Firemaking3DView implements ScreenView {
       bar.position.set((side * width) / 2, RACK_Y - 0.05, 0);
       this.#rackFrame.add(bar);
     }
-    // The handle: an iron bar out the front with a wrapped grip across its end.
+    // The handle: a tapered iron rod from a riveted collar on the frame, ending in a blue turned
+    // wooden T-grip across it. Two draw calls: the iron parts merged, and the grip.
     const front = STAVE_LENGTH / 2 - 0.12;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, HANDLE_REACH), iron);
-    shaft.position.set(0, RACK_Y - 0.05, front + HANDLE_REACH / 2);
-    this.#rackFrame.add(shaft);
+    const y = RACK_Y - 0.05;
+    const reach = front + HANDLE_REACH;
+    const irons: THREE.BufferGeometry[] = [];
+    const rod = new THREE.CylinderGeometry(
+      HANDLE_ROD_TIP,
+      HANDLE_ROD_ROOT,
+      HANDLE_REACH,
+      HANDLE_SIDES,
+    );
+    rod.rotateX(Math.PI / 2);
+    rod.translate(0, y, front + HANDLE_REACH / 2);
+    irons.push(rod);
+    const collarZ = front + HANDLE_COLLAR_LENGTH / 2;
+    const collar = new THREE.CylinderGeometry(
+      HANDLE_COLLAR_RADIUS,
+      HANDLE_COLLAR_RADIUS,
+      HANDLE_COLLAR_LENGTH,
+      HANDLE_SIDES,
+    );
+    collar.rotateX(Math.PI / 2);
+    collar.translate(0, y, collarZ);
+    irons.push(collar);
+    for (const [rx, ry] of [
+      [-1, 0],
+      [1, 0],
+      [0, 1],
+    ] as const) {
+      const rivet = new THREE.SphereGeometry(HANDLE_RIVET, 6, 4);
+      rivet.translate(rx * HANDLE_COLLAR_RADIUS, y + ry * HANDLE_COLLAR_RADIUS, collarZ);
+      irons.push(rivet);
+    }
+    for (const side of [-1, 1]) {
+      const ferrule = new THREE.CylinderGeometry(0.05, 0.05, 0.022, HANDLE_SIDES);
+      ferrule.rotateZ(Math.PI / 2);
+      ferrule.translate(side * GRIP_HALF * GRIP_FERRULE, y, reach);
+      irons.push(ferrule);
+    }
+    const ironMesh = new THREE.Mesh(
+      mergeGeometries(irons),
+      new THREE.MeshLambertMaterial({ color: COLORS.iron }),
+    );
+    ironMesh.castShadow = true;
+    this.#rackFrame.add(ironMesh);
+    for (const part of irons) part.dispose();
+    // The grip is turned on a lathe (the profile mirrored about its middle), then laid across.
+    const half = GRIP_PROFILE.map(
+      ([along, radius]) => new THREE.Vector2(radius, along * GRIP_HALF),
+    );
+    const mirrored = [...half].reverse().map((point) => new THREE.Vector2(point.x, -point.y));
+    const profile = [...mirrored, ...half.slice(1)];
+    const gripGeometry = new THREE.LatheGeometry(profile, GRIP_SIDES);
+    gripGeometry.rotateZ(Math.PI / 2);
     const grip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.34, 10),
+      gripGeometry,
       new THREE.MeshLambertMaterial({ color: COLORS.grip }),
     );
-    grip.rotation.z = Math.PI / 2;
-    grip.position.set(0, RACK_Y - 0.05, front + HANDLE_REACH);
+    grip.position.set(0, y, reach);
     grip.castShadow = true;
     this.#rackFrame.add(grip);
     this.#handle = grip;
@@ -917,6 +1006,7 @@ export class Firemaking3DView implements ScreenView {
   // Loop
 
   #loop(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const realDt = Math.min(this.#timer.getDelta(), 0.05);
     const frozen = performance.now() < this.#frozenUntil;

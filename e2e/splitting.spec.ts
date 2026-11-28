@@ -10,11 +10,13 @@ test.use({ deviceScaleFactor: 1 });
 const bench = stations.find((station) => station.mechanic === 'splitting');
 const feel = splitting.feel;
 
-/** Opens the workbench with `logs` logs in the warchest. */
-async function openWorkbench(page: Page, logs: number) {
+/** Opens the workbench with `logs` logs in the warchest (and `splittingXp` XP in Splitting). */
+async function openWorkbench(page: Page, logs: number, splittingXp = 0) {
   if (!bench) throw new Error('No splitting station in data');
   // Every skill in data at 0, so the save fits the data and isn't discarded.
-  const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
+  const xp = Object.fromEntries(
+    skills.map((skill) => [skill.id, skill.id === 'splitting' ? splittingXp : 0]),
+  );
   await page.addInitScript(
     ({ count, xp }) => {
       localStorage.setItem(
@@ -101,7 +103,134 @@ test('splits a log into staves that land in the chest', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+/** Strikes and pumps the head through. */
+async function splitThrough(page: Page) {
+  const body = page.locator('body');
+  await page.getByRole('button', { name: 'Strike', exact: true }).tap();
+  await expect(body).toHaveAttribute('data-splitting', 'pump');
+  for (let stroke = 0; stroke < feel.pumpsMany + 2; stroke++) {
+    if ((await body.getAttribute('data-splitting')) !== 'pump') break;
+    await pump(page);
+  }
+  await expect(body).toHaveAttribute('data-splitting', 'done', { timeout: 15_000 });
+}
+
+test('the lightbulb shows the best split, and that log pays no XP', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openWorkbench(page, 3);
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-splitting', 'plan', { timeout: 20_000 });
+  const bulb = page.getByRole('button', { name: 'Show the best' });
+  await bulb.tap();
+  const card = page.getByRole('alertdialog', { name: 'Show the best split?' });
+  await expect(card).toContainText("This log won't earn XP or a star bonus.");
+  // Keeping on trying leaves the plan alone.
+  const worth = await page.locator('#screen-splitting3d').getAttribute('data-worth');
+  await card.getByRole('button', { name: 'Keep trying first' }).tap();
+  await expect(card).toBeHidden();
+  await expect(bulb).toBeEnabled();
+  await bulb.tap();
+  await card.getByRole('button', { name: 'Show me', exact: true }).tap();
+  await expect(card).toBeHidden();
+  await expect(page.locator('.sp-star-text')).toContainText('Shown: no XP');
+  // On the best, the bulb rests; turn away and it lights again, and snaps back with no ask.
+  await expect(bulb).toBeDisabled();
+  const bestTurn = await page.locator('.sp-turn').textContent();
+  await page.getByRole('button', { name: 'Turn the cuts clockwise' }).tap();
+  await expect(bulb).toBeEnabled();
+  await bulb.tap();
+  await expect(card).toBeHidden();
+  await expect(page.locator('.sp-turn')).toHaveText(bestTurn ?? '');
+  await expect(bulb).toBeDisabled();
+  expect(
+    Number(await page.locator('#screen-splitting3d').getAttribute('data-worth')),
+  ).toBeGreaterThan(Number(worth));
+  await splitThrough(page);
+  await expect(page.locator('.sp-card')).toContainText('Shown: no XP', { timeout: 10_000 });
+  await expect(page.locator('.sp-card .reveal-best')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('after a split under 3 stars the result shows the best and a ghost of it', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openWorkbench(page, 3);
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-splitting', 'plan', { timeout: 20_000 });
+  // A log starts well short of its best, so striking at once is under 3 stars.
+  await splitThrough(page);
+  const best = page.locator('.sp-card .reveal-best');
+  await expect(best).toContainText(/Best: \d+ staves? with the \d+-way/, { timeout: 10_000 });
+  await best.getByRole('button', { name: 'Show me' }).tap();
+  await expect(page.locator('.sp-ghost')).toBeVisible();
+  await expect(page.locator('.sp-card')).toBeHidden();
+  await page.locator('.sp-ghost').getByRole('button', { name: 'Done' }).tap();
+  await expect(page.locator('.sp-ghost')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Next log' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('with no logs the workbench says so', async ({ page }) => {
   await openWorkbench(page, 0);
   await expect(page.locator('.sp-card')).toContainText('No logs', { timeout: 20_000 });
+});
+
+test('the head picker sits on a panel whose scroll bar shows once the row overflows', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // A few heads fit: the panel is there, the scroll bar is not.
+  await openWorkbench(page, 3);
+  await expect(page.locator('body')).toHaveAttribute('data-splitting', 'plan', {
+    timeout: 20_000,
+  });
+  await expect(page.locator('.hud-tray')).toBeVisible();
+  await expect(page.locator('.hud-tray-track')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('with many heads open the scroll bar shows and its thumb follows the swipe', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openWorkbench(page, 3, 1_000_000_000);
+  await expect(page.locator('body')).toHaveAttribute('data-splitting', 'plan', {
+    timeout: 20_000,
+  });
+  const track = page.locator('.hud-tray-track');
+  const thumb = page.locator('.hud-tray-thumb');
+  await expect(page.locator('.hud-tray')).toBeVisible();
+  await expect(track).toBeVisible();
+  await expect(thumb).toBeVisible();
+  // Back to the start (the row opens centred on the chosen head), then to the far end.
+  await page.locator('.sp-heads').evaluate((heads) => {
+    heads.scrollLeft = 0;
+  });
+  const trackBox = await track.boundingBox();
+  if (!trackBox) throw new Error('No scroll bar');
+  // The thumb is the visible share, so narrower than the track, and rests at its left end.
+  await expect
+    .poll(async () => (await thumb.boundingBox())?.x ?? 99999)
+    .toBeLessThan(trackBox.x + 2);
+  const start = await thumb.boundingBox();
+  if (!start) throw new Error('No thumb');
+  expect(start.width).toBeLessThan(trackBox.width - 10);
+  await page.locator('.sp-heads').evaluate((heads) => {
+    heads.scrollLeft = heads.scrollWidth;
+  });
+  await expect.poll(async () => (await thumb.boundingBox())?.x ?? 0).toBeGreaterThan(start.x + 10);
+  const end = await thumb.boundingBox();
+  if (!end) throw new Error('No thumb');
+  // At the far end the thumb reaches the track's right end.
+  expect(end.x + end.width).toBeGreaterThan(trackBox.x + trackBox.width - 2);
+  expect(errors).toEqual([]);
 });

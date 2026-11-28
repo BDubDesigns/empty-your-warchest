@@ -12,6 +12,7 @@ export * from './liveTuning';
 export * from './logger';
 export * from './logUpload';
 export * from './recipes';
+export * from './reveal';
 export * from './rng';
 export * from './save';
 export * from './stars';

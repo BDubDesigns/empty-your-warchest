@@ -177,35 +177,49 @@ export async function startApp(): Promise<void> {
     });
   };
 
-  // Back to camp asks first when leaving would lose something (each station view says what);
-  // the card is shared, and the phone's back goes through the same guard.
+  // Anything that leaves or ends a round asks first, with a shared card: Back to camp (each
+  // station view says what would be lost), a station's own top-left action (woodcutting's End
+  // round), and the phone's back, which at the camp asks about leaving the game.
+  const phoneBack = new PhoneBack(window.history, (away) => {
+    if (away) leaveGuard.phoneBack(backButton.action);
+    else leaveGuard.campBack();
+  });
+  let pausedScreen: ScreenId | undefined;
   const leaveGuard = new LeaveGuard({
     cost: () => {
       const id = switcher.current;
       return id === undefined ? undefined : screens[id].leaveCost?.();
     },
+    inStation: () => navigation.view.kind === 'station',
     where: () => {
       const { view } = navigation;
       return view.kind === 'station' ? view.stationId : view.kind;
     },
     prompt: new LeaveCard(byId('app')),
     leave: run(() => navigation.back()),
+    exit: () => {
+      phoneBack.exit();
+    },
+    pause: (paused) => {
+      // Resumes the screen that was frozen, even if the view has since changed under the card.
+      if (paused) pausedScreen = switcher.current;
+      if (pausedScreen !== undefined) screens[pausedScreen].pause?.(paused);
+      if (!paused) pausedScreen = undefined;
+    },
     log: (type, data) => {
       logger.log(type, data);
     },
   });
-  const backButton = new BackButton(byId('back-button'), () => {
-    leaveGuard.request();
-  });
-  // The phone's back acts like the button: its own action (woodcutting's End round) when a
-  // station has one, else Back to camp through the guard.
-  const phoneBack = new PhoneBack(window.history, () => {
-    if (backButton.hasAction) {
-      logger.log('app.backButton', { action: true });
-      backButton.press();
-    } else {
-      leaveGuard.phoneBack();
-    }
+  const backButton = new BackButton(byId('back-button'), {
+    back: () => {
+      leaveGuard.request();
+    },
+    action: (label, go) => {
+      leaveGuard.requestAction(label, go);
+    },
+    changed: () => {
+      leaveGuard.dismissAction();
+    },
   });
   window.addEventListener('popstate', () => {
     phoneBack.popped(navigation.view.kind !== 'camp');
@@ -552,7 +566,6 @@ export async function startApp(): Promise<void> {
       document.body.dataset.view = viewName(view);
       backButton.setShown(view.kind !== 'camp');
       leaveGuard.dismiss();
-      phoneBack.follow(view.kind !== 'camp');
       if (view.kind === 'camp') {
         bankWork();
         preloader.resume();
@@ -561,5 +574,6 @@ export async function startApp(): Promise<void> {
   );
 
   if (quick) await openStressTest(quick);
+  phoneBack.start();
   await navigation.start().catch(showFatal);
 }

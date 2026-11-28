@@ -13,13 +13,25 @@ rules the code follows. Design, decisions, history and progress live in **Notion
     Open Questions)
   - [Build Plan — Prototype](https://app.notion.com/p/4202a9ef9db2814497c4fa9ee811904f): milestones
     and their "done when" checks, plus a page per milestone with every change and its reason
+  - [Brandon's checklist](https://app.notion.com/p/4262a9ef9db281f69b22d4ea338288a8): everything
+    waiting on Brandon (playtests, PRs to try, design calls). He ticks items and notes answers
+    under them; read it at the start of a session, add new asks there, and move answered ones to
+    Done
 - If Notion doesn't answer a design question, ask Brandon (or flag it in the PR). Don't invent
   design. Pure tuning numbers may be guessed if they live in data and are noted in the PR.
 
 ## How we work
 
 - **One slice at a time.** Summarize the plan and ask questions before coding. Small PRs.
-- **Branch + PR for every change.** Never push to `main`. Merge only when Brandon says so.
+- **Branch + PR for every change.** Never push to `main`. Merge only when Brandon says so, except
+  for simple changes (below).
+- **Simple changes merge without waiting for Brandon** once CI passes and you've checked the
+  preview yourself, with a screenshot of the change on a phone-sized viewport. Simple means
+  something you can judge from a screenshot or a clear rule, with nothing to feel-test. Examples: a
+  level bar, a confirm card, a label, a bug fix with an obvious right answer, docs. Anything that
+  changes how a mini game plays or feels, adds a mechanic or a design decision, or changes balance
+  waits for Brandon. When unsure, wait. Every merged simple change still goes on Brandon's
+  checklist in Notion (Brandon's checklist → Merged, to confirm) so he can look at it later.
 - **Brandon tests on his phone through deployed URLs only** (no local network). Cloudflare Pages
   builds every branch: `https://<branch>.empty-your-warchest.pages.dev`; `main` is production at
   https://empty-your-warchest.pages.dev. Check the preview yourself before handing it over.
@@ -69,8 +81,9 @@ npm run build          # production build into dist/
 npm run test:e2e       # playwright on a phone viewport (builds and serves dist/)
 ```
 
-CI runs all of these on every push. The e2e tests pin the simpler Kenney trees and turn off the
-woodcutting scenery outside the fence because CI renders 3D in software, where both are slow.
+CI runs all of these on every pull request and on main, with the e2e tests split across four
+machines. The e2e tests pin the simpler Kenney trees and turn off the woodcutting scenery outside
+the fence because CI renders 3D in software, where both are slow.
 Locally, run e2e with `--workers=4`: with many more workers the software-rendered 3D tests time
 out. Run every tool from the repo root; never point Vitest or anything else at `/` (scanning the
 whole disk ran the machine out of memory).

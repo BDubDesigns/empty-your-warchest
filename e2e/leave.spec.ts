@@ -7,12 +7,21 @@ import { stations } from '../src/data/stations';
 test.use({ deviceScaleFactor: 1 });
 
 /** Opens a station from the camp, with this inventory in the warchest. */
-async function open(page: Page, mechanic: string, inventory: Record<string, number>) {
+async function open(
+  page: Page,
+  mechanic: string,
+  inventory: Record<string, number>,
+  /** The siege's feel with these changed, as Debug's live-tuning sliders leave it. */
+  tuning: Record<string, number> = {},
+) {
   const station = stations.find((entry) => entry.mechanic === mechanic);
   if (!station) throw new Error(`No ${mechanic} station in data`);
   const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
   await page.addInitScript(
-    ({ inventory, xp }) => {
+    ({ inventory, xp, tuning }) => {
+      if (Object.keys(tuning).length > 0) {
+        localStorage.setItem('warchest.tuning.siege', JSON.stringify(tuning));
+      }
       localStorage.setItem(
         'warchest.save',
         JSON.stringify({
@@ -27,7 +36,7 @@ async function open(page: Page, mechanic: string, inventory: Record<string, numb
         }),
       );
     },
-    { inventory, xp },
+    { inventory, xp, tuning },
   );
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
@@ -121,12 +130,17 @@ test('archery: Back to camp asks while an arrow is in the air, and Keep playing 
   await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
 });
 
-test('brewing: an empty pot loses nothing, so Back to camp leaves at once', async ({ page }) => {
+test('brewing: an empty pot still asks, with the plain line', async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, 'brewing', { red_cap: 20, moss: 20, woad: 20, ash: 20 });
   await expect(page.locator('body')).toHaveAttribute('data-brewing', 'brew', { timeout: 20_000 });
-  // An empty pot loses nothing: no card.
   await back(page).tap();
+  await expect(card(page)).toBeVisible();
+  await expect(card(page)).toContainText('back to the camp');
+  await card(page).getByRole('button', { name: 'Keep playing' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
+  await back(page).tap();
+  await card(page).getByRole('button', { name: 'Leave' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(card(page)).toBeHidden();
 });
@@ -168,18 +182,116 @@ test("the phone's back acts like Back to camp", async ({ page }) => {
   await card(page).getByRole('button', { name: 'Leave' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(page.locator('#screen-phaser canvas')).toBeVisible();
-  // At the camp, back is the browser's own again: it leaves the page.
+  // At the camp, back asks about leaving the game: Stay stays.
+  const gameCard = page.getByRole('alertdialog', { name: 'Leave the game?' });
   await page.goBack();
-  expect(page.url()).toBe('about:blank');
+  await expect(gameCard).toBeVisible();
+  await gameCard.getByRole('button', { name: 'Stay' }).tap();
+  await expect(gameCard).toBeHidden();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  // Back again, then back with the card up counts as Stay.
+  await page.goBack();
+  await expect(gameCard).toBeVisible();
+  await page.goBack();
+  await expect(gameCard).toBeHidden();
+  // Leave goes for real.
+  await page.goBack();
+  await gameCard.getByRole('button', { name: 'Leave' }).tap();
+  await expect.poll(() => page.url()).toBe('about:blank');
 });
 
-test("the phone's back with nothing to lose goes straight to camp", async ({ page }) => {
+test("the phone's back with nothing to lose still asks", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, 'brewing', { red_cap: 20, moss: 20, woad: 20, ash: 20 });
   await expect(page.locator('body')).toHaveAttribute('data-brewing', 'brew', { timeout: 20_000 });
   await page.goBack();
+  await expect(card(page)).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
+  await card(page).getByRole('button', { name: 'Leave' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expect(page.locator('#screen-phaser canvas')).toBeVisible();
+});
+
+test("woodcutting: the phone's back and End round both ask; the summary's buttons don't", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // CI draws 3D in software: the simpler trees and no outside scenery keep it fast enough.
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
+    localStorage.setItem('warchest.woodcutting.scenery', 'off');
+  });
+  await open(page, 'woodcutting3d', {});
+  await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
+    timeout: 20_000,
+  });
+  const endCard = page.getByRole('alertdialog', { name: 'End this round?' });
+  const summary = page.locator('.w3d-summary');
+  // The phone's back asks instead of ending the round.
+  await page.goBack();
+  await expect(endCard).toBeVisible();
+  await expect(summary).toBeHidden();
+  // Back again, with the card up, counts as Keep playing.
+  await page.goBack();
+  await expect(endCard).toBeHidden();
+  await expect(summary).toBeHidden();
+  // The on-screen End round asks too.
+  await page.getByRole('button', { name: 'End round' }).tap();
+  await expect(endCard).toBeVisible();
+  await endCard.getByRole('button', { name: 'Keep playing' }).tap();
+  await expect(summary).toBeHidden();
+  await page.getByRole('button', { name: 'End round' }).tap();
+  await endCard.getByRole('button', { name: 'End round' }).tap();
+  await expect(summary).toBeVisible();
+  // The summary's own button is already a deliberate choice: no second question.
+  await summary.getByRole('button', { name: 'Back to camp' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(card(page)).toBeHidden();
-  // The camp's own back is the browser's: the game isn't kept in a loop.
-  await expect(page.locator('#screen-phaser canvas')).toBeVisible();
+});
+
+test('siege: the bell timer stands still while the leave card is up, and runs on after Keep playing', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  // A guard rings the bell on the first spear; the reinforcements are far off, so the round
+  // doesn't end while it's watched.
+  await open(
+    page,
+    'siege',
+    { spear: 60 },
+    {
+      alertSpearRadius: 500,
+      reactSeconds: 0,
+      runnerDelaySeconds: 0,
+      runnerSpeed: 40,
+      reinforcementSeconds: 600,
+    },
+  );
+  await expect(page.locator('body')).toHaveAttribute('data-siege', 'aim', { timeout: 90_000 });
+  const view = page.locator('#screen-siege3d');
+  await page.getByRole('button', { name: 'Fire' }).tap();
+  await expect(view).toHaveAttribute('data-alarm', 'rang', { timeout: 60_000 });
+  const left = async () => Number(await view.getAttribute('data-reinforcements'));
+  /** Waits for the timer to tick down; says how long that took (software 3D runs slow). */
+  const tick = async () => {
+    const was = await left();
+    const started = Date.now();
+    await expect.poll(left, { timeout: 60_000 }).toBeLessThan(was);
+    return Date.now() - started;
+  };
+  await tick();
+  const gap = await tick();
+  await back(page).tap();
+  await expect(card(page)).toBeVisible();
+  await expect(view).toHaveAttribute('data-paused', '');
+  // The frame already in flight when the card opened may still tick it once, so read it now.
+  await page.waitForTimeout(300);
+  const frozenAt = await left();
+  // Long enough for the timer to have dropped twice if it were running.
+  await page.waitForTimeout(Math.min(gap * 2.5, 20_000));
+  expect(await left()).toBe(frozenAt);
+  await card(page).getByRole('button', { name: 'Keep playing' }).tap();
+  await expect(card(page)).toBeHidden();
+  await expect(view).not.toHaveAttribute('data-paused', '');
+  await expect.poll(left, { timeout: 60_000 }).toBeLessThan(frozenAt);
 });

@@ -15,8 +15,9 @@ async function tapCampSpot(page: Page, spot: { x: number; y: number }): Promise<
 }
 
 test('every station and the chest can be entered and exited by touch', async ({ page }) => {
-  // Seven 3D stations to open, rendered in software on CI.
-  test.setTimeout(180_000);
+  // Eight 3D stations to open and leave (through the leave card), rendered in software on CI,
+  // where it runs about 2.5 times slower than locally.
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   // The simpler trees in the tree line: the detailed ones are slow in software rendering, and this
@@ -50,10 +51,12 @@ test('every station and the chest can be entered and exited by touch', async ({ 
       // Woodcutting's top button ends the round; its summary has the way back.
       await expect(back).toHaveText('End round');
       await back.tap();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
       await page.locator('.w3d-summary').getByRole('button', { name: 'Back to camp' }).tap();
     } else {
       await expect(back).toHaveText('Back to camp');
       await back.tap();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
     }
     await viewIs(page, 'camp');
     await expect(page.locator('#screen-phaser canvas')).toBeVisible();
@@ -131,6 +134,7 @@ test('the camp comes back at the right size after the window resizes in a statio
   // e.g. a phone's address bar hiding, or the window being resized, while the camp is hidden.
   await page.setViewportSize({ width: 400, height: 820 });
   await page.locator('#back-button').tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
   await page.locator('.w3d-summary').getByRole('button', { name: 'Back to camp' }).tap();
   await viewIs(page, 'camp');
   const canvas = page.locator('#screen-phaser canvas');

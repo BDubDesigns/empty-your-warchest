@@ -80,6 +80,7 @@ test('Attack Run: steer through gates, clash, break the wall, see results, run a
 
   // The run is logged for playtest data.
   await page.locator('#back-button').tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const download = page.getByRole('button', { name: 'Download logs' });

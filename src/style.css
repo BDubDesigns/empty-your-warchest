@@ -385,8 +385,12 @@ body:not([data-view='camp']) #build-label {
 
 .w3d-hint {
   position: absolute;
-  left: 8px;
-  right: 8px;
+  /* As wide as its words (on its HUD text panel), centred. */
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 16px);
   bottom: calc(var(--safe-bottom) + 212px);
   text-align: center;
   font-size: 14px;
@@ -1749,15 +1753,22 @@ body:not([data-view='camp']) #build-label {
  * The head picker: each head drawn as the cut it makes. The chosen one lifts, glows gold and
  * shows its blades in steel; the next one to open waits, dimmed, with its level.
  */
-.sp-heads {
+.sp-picker {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(var(--safe-bottom) + 100px);
   display: flex;
+  align-items: center;
+  padding-left: 12px;
+  pointer-events: none;
+}
+
+.sp-heads {
+  display: flex;
   justify-content: safe center;
   gap: 6px;
-  padding: 10px 14px 6px;
+  padding: 10px 14px calc(var(--hud-track-height) + var(--hud-track-gap) + 4px);
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
@@ -3662,4 +3673,129 @@ body:not([data-view='camp']) #build-label {
   to {
     transform: translateX(0);
   }
+}
+
+/*
+ * Shared HUD panels (any station): a rounded, see-through dark panel, like the stars and sum pills.
+ * .hud-tray holds a sideways-scrolling row (src/app/scrollTray.ts) and draws its scroll bar;
+ * .hud-text-panel is the same look with no bar, for hints, tips and other on-screen text.
+ */
+.hud-tray,
+.hud-text-panel {
+  border-radius: 14px;
+  background: rgb(22 18 12 / 0.55);
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
+.hud-text-panel {
+  padding: 6px 12px;
+  text-align: center;
+}
+
+.hud-tray {
+  --hud-track-height: 4px;
+  --hud-track-inset: 14px;
+  --hud-track-gap: 5px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-right: 12px;
+  pointer-events: auto;
+}
+
+/* Our own scroll bar: the thumb is the share in view. Only drawn when the row overflows. */
+.hud-tray-track {
+  position: absolute;
+  left: var(--hud-track-inset);
+  right: var(--hud-track-inset);
+  bottom: var(--hud-track-gap);
+  height: var(--hud-track-height);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hud-tray[data-overflow='false'] .hud-tray-track {
+  display: none;
+}
+
+.hud-tray-thumb {
+  height: 100%;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.6);
+}
+
+/* The shared "show the best" help (src/app/reveal.ts): the 💡 button, and the "Best: N" row with
+ * Show me on a result card. */
+.reveal-button {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: rgb(22 18 12 / 0.62);
+  font-size: 24px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.reveal-button:disabled {
+  opacity: 0.35;
+}
+
+.reveal-best {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.reveal-best[hidden] {
+  display: none;
+}
+
+.reveal-show {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent);
+  font:
+    700 18px system-ui,
+    sans-serif;
+  touch-action: manipulation;
+}
+
+/* The ghost of the best cuts, while it's on the log after a split. */
+.sp-ghost {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--safe-bottom) + 28px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgb(20 24 18 / 0.88);
+  pointer-events: auto;
+}
+
+.sp-ghost-text {
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* A screen frozen behind the leave card takes no touches (the card has them). */
+.screen[data-paused] {
+  pointer-events: none;
 }
