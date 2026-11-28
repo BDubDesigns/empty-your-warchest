@@ -306,6 +306,29 @@ export function hitBoxChoice(store: KeyValueStore): LiveChoice<HitBoxes> {
   );
 }
 
+/** Debug: where the siege's bell stands, `random` for the round's seed to pick, or a spot's id. */
+export type BellSpotSetting = 'random' | (string & {});
+
+/**
+ * Debug: which bell spot the siege's rounds use, kept on this phone: Random (the seed's pick, as
+ * the game plays) or one of the castle's spots, to try each.
+ */
+export function bellSpotChoice(
+  spots: readonly { id: string; name: string }[],
+  store: KeyValueStore,
+): LiveChoice<BellSpotSetting> {
+  return new LiveChoice<BellSpotSetting>(
+    'warchest.siege.bellSpot',
+    'Siege: bell spot',
+    [
+      { value: 'random', label: 'Random' },
+      ...spots.map((spot) => ({ value: spot.id, label: spot.name })),
+    ],
+    'random',
+    store,
+  );
+}
+
 export type WarTent = 'siege' | 'runner';
 
 /**

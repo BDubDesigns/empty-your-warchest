@@ -512,10 +512,13 @@ function checkSiege(data: GameData, issue: (path: Path, message: string) => void
       if (!posts.has(post)) issue([...path, 'posts', postIndex], `Unknown post "${post}"`);
     });
     if (!layout || objective.posts.some((post) => !posts.has(post))) return;
-    // Any of its guards may run for the bell.
+    // Any of its guards may run for the bell, wherever it stands.
     objective.posts.forEach((post, postIndex) => {
-      if (siege.alarm.runners > 0 && !bellRouteFrom(layout, post)) {
-        issue([...path, 'posts', postIndex], `No way to the bell from "${post}"`);
+      if (siege.alarm.runners === 0) return;
+      for (const spot of layout.anchors.bellSpots) {
+        if (!bellRouteFrom(spot, post)) {
+          issue([...path, 'posts', postIndex], `No way to the bell at "${spot.id}" from "${post}"`);
+        }
       }
     });
     const room = objective.posts.flatMap((post) => postSlots(layout, post, objective.slot)).length;

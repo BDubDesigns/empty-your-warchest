@@ -8,8 +8,9 @@ import {
 } from '../../../data';
 
 // A round's objectives: which of the data's pool it asks for, and where each one is (the
-// captain's window, the spear rack's spot, which stretch of the battlement each guard keeps), all
-// drawn from the round's own seeded random numbers, so a seed replays the same castle. Then how far
+// captain's window, the spear rack's spot, which stretch of the battlement each guard keeps), and
+// where the alarm bell stands, all drawn from the round's own seeded random numbers, so a seed
+// replays the same castle. Then how far
 // along each is, one small check per kind.
 
 /** A guard of a `guards` objective: his stretch (or lookout), where on it he starts, which way. */
@@ -30,6 +31,8 @@ export interface RoundPlan {
   /** The spear rack's prop, if the round has it. */
   rack: string | undefined;
   guards: PlannedGuard[];
+  /** The bell spot (by id) the alarm bell stands at. */
+  bell: string;
 }
 
 /** `count` of `list`, picked at random, in their order in it. */
@@ -72,7 +75,10 @@ export function planRound(siege: Siege, layout: CastleLayout, rng: Rng): RoundPl
       });
     }
   });
-  return { objectives, captainWindow, rack, guards };
+  // The bell's spot last, so it moves nothing drawn before it.
+  const spots = layout.anchors.bellSpots;
+  const bell = spots[Math.floor(rng.next() * spots.length)]?.id ?? '';
+  return { objectives, captainWindow, rack, guards, bell };
 }
 
 /** What an objective's check sees of the round. */

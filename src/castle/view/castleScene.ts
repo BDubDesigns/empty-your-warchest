@@ -652,60 +652,64 @@ export async function buildCastleScene(
     stone('wall', slab(shape, stair.width, matrix, skinOf('wall'), 1));
   }
 
-  // The alarm bell, on its timber frame: a part that can come apart.
-  apart(`${castle.bell.id}.bell.0`, () => {
-    const { at, turn, size, bell: across } = castle.bell;
-    const frame = (dx: number, y: number) => {
-      const v = new THREE.Vector3(dx, 0, 0).applyAxisAngle(UP, turn * DEG);
-      return [at[0] + v.x, y, at[1] + v.z] as [number, number, number];
-    };
-    const [width, height] = size;
-    for (const side of [-1, 1]) {
+  // The alarm bell, on its timber frame, at each spot it may stand at: a part that can come apart
+  // (the siege shows the one its round keeps).
+  for (const spot of layout.anchors.bellSpots) {
+    apart(`${spot.id}.bell.0`, () => {
+      const { size, bell: across } = castle.bell;
+      const [x, , z] = spot.at;
+      const turn = spot.turn;
+      const frame = (dx: number, y: number) => {
+        const v = new THREE.Vector3(dx, 0, 0).applyAxisAngle(UP, turn);
+        return [x + v.x, y, z + v.z] as [number, number, number];
+      };
+      const [width, height] = size;
+      for (const side of [-1, 1]) {
+        stone(
+          'timber',
+          block([0.26, height, 0.26], placed(frame((side * width) / 2, 0), turn), skinOf('timber')),
+        );
+        stone(
+          'trim',
+          block([0.6, 0.3, 0.6], placed(frame((side * width) / 2, 0), turn), skinOf('trim')),
+        );
+      }
+      stone(
+        'timber',
+        block([width + 0.7, 0.3, 0.34], placed(frame(0, height), turn), skinOf('timber')),
+      );
+      // A little roof of two boards over the beam.
+      for (const side of [-1, 1]) {
+        const board = new THREE.Matrix4()
+          .compose(
+            new THREE.Vector3(...frame(0, height + 0.36)),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(side * 0.5, turn, 0, 'YXZ')),
+            new THREE.Vector3(1, 1, 1),
+          )
+          .multiply(new THREE.Matrix4().makeTranslation(0, 0, side * 0.3));
+        stone('timber', block([width + 0.8, 0.08, 0.66], board, skinOf('timber')));
+      }
+      const hanging = bell(across);
+      hanging.translate(...frame(0, height - 0.02));
+      target.add(own.bell, hanging);
+      // Its rope, from under the bell down to its ringer's hands.
+      const [ropeX, , ropeZ] = spot.rope;
+      const top = new THREE.Vector3(...frame(0, height - 0.02 - across));
+      const hand = new THREE.Vector3(ropeX, ROPE_HAND, ropeZ);
+      const turned = new THREE.Quaternion().setFromUnitVectors(
+        UP,
+        top.clone().sub(hand).normalize(),
+      );
       stone(
         'timber',
         block(
-          [0.26, height, 0.26],
-          placed(frame((side * width) / 2, 0), turn * DEG),
+          [ROPE_THICKNESS, top.distanceTo(hand), ROPE_THICKNESS],
+          new THREE.Matrix4().compose(hand, turned, new THREE.Vector3(1, 1, 1)),
           skinOf('timber'),
         ),
       );
-      stone(
-        'trim',
-        block([0.6, 0.3, 0.6], placed(frame((side * width) / 2, 0), turn * DEG), skinOf('trim')),
-      );
-    }
-    stone(
-      'timber',
-      block([width + 0.7, 0.3, 0.34], placed(frame(0, height), turn * DEG), skinOf('timber')),
-    );
-    // A little roof of two boards over the beam.
-    for (const side of [-1, 1]) {
-      const board = new THREE.Matrix4()
-        .compose(
-          new THREE.Vector3(...frame(0, height + 0.36)),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(side * 0.5, turn * DEG, 0, 'YXZ')),
-          new THREE.Vector3(1, 1, 1),
-        )
-        .multiply(new THREE.Matrix4().makeTranslation(0, 0, side * 0.3));
-      stone('timber', block([width + 0.8, 0.08, 0.66], board, skinOf('timber')));
-    }
-    const hanging = bell(across);
-    hanging.translate(...frame(0, height - 0.02));
-    target.add(own.bell, hanging);
-    // Its rope, from under the bell down to its ringer's hands.
-    const [ropeX, , ropeZ] = layout.anchors.bell.rope;
-    const top = new THREE.Vector3(...frame(0, height - 0.02 - across));
-    const hand = new THREE.Vector3(ropeX, ROPE_HAND, ropeZ);
-    const turned = new THREE.Quaternion().setFromUnitVectors(UP, top.clone().sub(hand).normalize());
-    stone(
-      'timber',
-      block(
-        [ROPE_THICKNESS, top.distanceTo(hand), ROPE_THICKNESS],
-        new THREE.Matrix4().compose(hand, turned, new THREE.Vector3(1, 1, 1)),
-        skinOf('timber'),
-      ),
-    );
-  });
+    });
+  }
 
   // Props and dressing, and the ivy. The spear racks are each their own group: a siege keeps one
   // and breaks it.
