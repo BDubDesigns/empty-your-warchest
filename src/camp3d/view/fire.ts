@@ -57,11 +57,16 @@ function glowTexture(color: string): THREE.Texture {
   });
 }
 
-/** The fires the layout lays, for a tier: `light` and `embers` from the tier. */
+/**
+ * The fires the layout lays, for a tier: `light` and `embers` from the tier. `after` is the render
+ * order of the last see-through ground laid over the floor (the trodden earth): the fire draws
+ * after it. Its glow and flames write no depth, so a ground drawn later would paint over them
+ * wherever nothing solid stood nearer (the flames showed only on the bench behind the brazier).
+ */
 export function buildFires(
   camp: Camp,
   fires: readonly CampFire[],
-  options: { light: boolean; embers: boolean },
+  options: { light: boolean; embers: boolean; after: number },
 ): CampFires {
   const look = camp.fire;
   const group = new THREE.Group();
@@ -109,11 +114,11 @@ export function buildFires(
     const at = new THREE.Vector3(...fire.at);
     const flames = new THREE.Mesh(flameGeometry, flameMaterial);
     flames.position.copy(at);
-    flames.renderOrder = 2;
+    flames.renderOrder = options.after + 2;
     const glow = new THREE.Mesh(glowGeometry, glowMaterial);
     // On the ground under it.
     glow.position.set(at.x, 0.03, at.z);
-    glow.renderOrder = 1;
+    glow.renderOrder = options.after + 1;
     group.add(flames, glow);
     let embers: THREE.Points | undefined;
     if (emberCount > 0) {
@@ -125,7 +130,7 @@ export function buildFires(
       embers = new THREE.Points(geometry, emberMaterial);
       embers.position.copy(at);
       embers.frustumCulled = false;
-      embers.renderOrder = 3;
+      embers.renderOrder = options.after + 3;
       group.add(embers);
     }
     let light: THREE.PointLight | undefined;

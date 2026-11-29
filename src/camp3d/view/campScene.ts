@@ -609,7 +609,11 @@ export async function buildCampScene(
   });
   scene.add(treeGroup);
 
-  const fires = buildFires(camp, layout.fires, { light: look.fireLight, embers: look.embers });
+  const fires = buildFires(camp, layout.fires, {
+    light: look.fireLight,
+    embers: look.embers,
+    after: Math.max(...grounds.map((one) => one.renderOrder)),
+  });
   scene.add(fires.group);
 
   const ownedMaterials = new Set<THREE.Material>([
