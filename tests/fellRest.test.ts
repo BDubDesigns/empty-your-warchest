@@ -8,9 +8,10 @@ import {
   WoodcuttingRound,
   type RoundEvent,
 } from '../src/stations/woodcutting';
+import { firstClearing } from './firstClearing';
 import { data, dataWith, testLogger } from './helpers';
 
-const tutorial = data.woodcutting.clearings[0] as Clearing;
+const tutorial = firstClearing;
 const feel = data.woodcutting.feel;
 const towardA2 = Math.atan2(170 - 110, 140 - 70);
 /** The tutorial clearing with a cabin and a boulder, both clear of the a1–a4 chain. */

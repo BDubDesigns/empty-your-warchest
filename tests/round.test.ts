@@ -5,10 +5,10 @@ import {
   WoodcuttingRound,
   type RoundEvent,
 } from '../src/stations/woodcutting';
+import { firstClearing } from './firstClearing';
 import { data, testLogger } from './helpers';
 
-const clearing = data.woodcutting.clearings[0];
-if (!clearing) throw new Error('No clearing in data');
+const clearing = firstClearing;
 const feel = data.woodcutting.feel;
 const towardA2 = Math.atan2(170 - 110, 140 - 70);
 
@@ -17,7 +17,7 @@ function setup(seed = 7, par?: number) {
   const events: RoundEvent[] = [];
   let banked = 0;
   const round = new WoodcuttingRound(
-    clearing as NonNullable<typeof clearing>,
+    clearing,
     {
       logger,
       feel: () => feel,

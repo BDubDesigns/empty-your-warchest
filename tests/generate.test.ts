@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bestChain,
+  chainLogs,
   boulderRules,
   clearingPar,
   generateClearing,
@@ -8,6 +9,7 @@ import {
   starsFor,
   tutorialPlan,
 } from '../src/stations/woodcutting';
+import { firstClearing } from './firstClearing';
 import { data } from './helpers';
 
 const woodcutting = data.woodcutting;
@@ -49,7 +51,7 @@ describe('generateClearing', () => {
 });
 
 describe('bestChain and par', () => {
-  const { clearing } = tutorialPlan(woodcutting);
+  const clearing = firstClearing;
   const all = new Set(clearing.trees.map((tree) => tree.id));
 
   it('finds a real chain that holds with the aim a little off', () => {
@@ -73,7 +75,20 @@ describe('bestChain and par', () => {
       boulderRules(woodcutting),
     );
     expect(par).toBeGreaterThanOrEqual(16 + clearing.trees.length - 4);
-    expect(tutorialPlan(woodcutting).par).toBe(par);
+  });
+
+  it('a tutorial’s par is what its lessons bank', () => {
+    for (const tutorial of woodcutting.tutorials) {
+      const plan = tutorialPlan(woodcutting, tutorial.id);
+      expect(plan.tutorial).toBe(tutorial);
+      expect(plan.seed).toBeUndefined();
+      expect(plan.par).toBe(
+        tutorial.lessons.reduce(
+          (sum, lesson) => sum + chainLogs(lesson.trees.length, woodcutting.chainExponent),
+          0,
+        ),
+      );
+    }
   });
 });
 
