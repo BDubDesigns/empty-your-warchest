@@ -42,7 +42,11 @@ async function openFirePit(page: Page, staves: number, logs: number, firemakingX
   const camp = await page.locator('#screen-phaser canvas').boundingBox();
   if (!camp) throw new Error('No camp canvas');
   await page.touchscreen.tap(camp.x + camp.width * pit.camp.x, camp.y + camp.height * pit.camp.y);
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${pit.id}`);
+  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
+  // can take well over the default 5 s while the loading card shows.
+  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${pit.id}`, {
+    timeout: 30_000,
+  });
 }
 
 test('hardens a rack of staves into spears that land in the chest', async ({ page }) => {

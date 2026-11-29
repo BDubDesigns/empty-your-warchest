@@ -54,9 +54,7 @@ describe('woodcutting unlocks', () => {
       expect(at.cabin).toBeDefined();
       expect(at.boulders.length).toBeGreaterThanOrEqual(woodcutting.generator.boulders.count.min);
     }
-    expect(
-      unlocksBetween(woodcutting, 9, 10).some((unlock) => unlock.text === 'Cabins and boulders'),
-    ).toBe(true);
+    expect(unlocksBetween(woodcutting, 9, 10).some((unlock) => unlock.hazards === true)).toBe(true);
   });
 
   it('logs each unlock reached', async () => {

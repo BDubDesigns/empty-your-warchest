@@ -46,7 +46,11 @@ async function openCauldron(page: Page) {
     camp.x + camp.width * cauldron.camp.x,
     camp.y + camp.height * cauldron.camp.y,
   );
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${cauldron.id}`);
+  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
+  // can take well over the default 5 s while the loading card shows.
+  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${cauldron.id}`, {
+    timeout: 30_000,
+  });
   await expect(page.locator('body')).toHaveAttribute('data-brewing', 'brew', { timeout: 20_000 });
   // The hint and the ingredient shelf sit on the shared HUD panels, not bare on the scene.
   await expect(page.locator('.br-hint')).toHaveClass(/hud-text-panel/);

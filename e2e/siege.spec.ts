@@ -58,8 +58,14 @@ async function openTent(
   const camp = await page.locator('#screen-phaser canvas').boundingBox();
   if (!camp) throw new Error('No camp canvas');
   await page.touchscreen.tap(camp.x + camp.width * tent.camp.x, camp.y + camp.height * tent.camp.y);
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${tent.id}`);
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'siege3d');
+  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
+  // can take well over the default 5 s while the loading card shows.
+  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${tent.id}`, {
+    timeout: 30_000,
+  });
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'siege3d', {
+    timeout: 30_000,
+  });
 }
 
 test('Siege: the castle from its vantage points, drag to look, Fire and follow, and Sense', async ({
@@ -129,11 +135,14 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
   expect(x1).toBeCloseTo(x0 + 40 * perPx, 0);
   expect(y1).toBeCloseTo(y0 + 20 * perPx, 0);
   await expect(view).toHaveAttribute('data-camera', 'vantage');
-  // It turns no further than the vantage point lets it.
-  for (let stroke = 0; stroke < 8; stroke++) {
+  // It turns no further than the vantage point lets it: strokes of 300 px leftwards, one more
+  // than it takes to reach the limit. (Each touch event waits on a frame, and software 3D in CI
+  // draws only a few a second, so the strokes are as few and as coarse as will do.)
+  const strokes = Math.ceil((second.yaw + x1) / (300 * perPx)) + 1;
+  for (let stroke = 0; stroke < strokes; stroke++) {
     await touch('touchStart', [{ x: x + 150, y }]);
-    for (let step = 1; step <= 6; step++) {
-      await touch('touchMove', [{ x: x + 150 - step * 50, y }]);
+    for (let step = 1; step <= 2; step++) {
+      await touch('touchMove', [{ x: x + 150 - step * 150, y }]);
     }
     await touch('touchEnd', []);
   }

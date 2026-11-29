@@ -10,6 +10,7 @@ import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { stickerOutline } from '../../../app/sticker';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { WarchestHud, pieceModel, type Deposit, type ScreenPoint } from '../../../app/warchestHud';
+import type { LevelReveal } from '../../../app/levelReveal';
 import type { EventLogger, Game, LiveTuning } from '../../../core';
 import type { BrewingFeel, ItemLook } from '../../../data';
 import { adviceText, offBy } from '../logic/advice';
@@ -23,6 +24,8 @@ export interface Brewing3DDeps {
   logger: EventLogger;
   feel: LiveTuning<BrewingFeel>;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
   onLeave: () => void;
 }
@@ -1530,6 +1533,8 @@ export class Brewing3DView implements ScreenView {
     ui.cardText.textContent = lines.join('\n');
     ui.card.hidden = false;
     this.#element.dataset.stars = String(result.stars);
+    // Levels gained this round that unlock something: their reveal, over the card.
+    this.#deps.levelReveal.afterRound(this.#skill);
   }
 }
 

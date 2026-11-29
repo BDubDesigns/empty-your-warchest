@@ -7,6 +7,7 @@ export * from './game';
 export * from './graphics';
 export * from './indexedDbSink';
 export * from './inventory';
+export * from './levelUps';
 export * from './liveChoice';
 export * from './liveTuning';
 export * from './logger';

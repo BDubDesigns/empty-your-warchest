@@ -13,6 +13,7 @@ import { fletching } from './fletching';
 import { graphics } from './graphics';
 import { items } from './items';
 import { levels } from './levels';
+import { levelUps } from './levelUps';
 import { newGame } from './newGame';
 import { recipes } from './recipes';
 import { runner } from './runner';
@@ -33,6 +34,8 @@ export { GameDataError, parseGameData } from './validate';
 export * from './castleLayout';
 export * from './characterSchema';
 export * from './farmingSchema';
+export * from './levelUpsSchema';
+export * from './unlockLevels';
 
 export const rawGameData: GameDataInput = {
   skills,
@@ -60,6 +63,7 @@ export const rawGameData: GameDataInput = {
   graphics,
   castle,
   characters,
+  levelUps,
 };
 
 /** The validated game data. Throws a GameDataError if anything in src/data is wrong. */

@@ -10,6 +10,7 @@ import { Sfx } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
+import type { LevelReveal } from '../../../app/levelReveal';
 import { textureBytes } from '../../../bench/logic/stats';
 import type { EventLogger, Game, GraphicsSettings, GraphicsTier, LiveTuning } from '../../../core';
 import type { Fletching, FletchingFeel } from '../../../data';
@@ -32,6 +33,8 @@ export interface Fletching3DDeps {
   /** The graphics tier: how sharp, shadows, feathers and trees. Calm frames feed it. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
   onLeave: () => void;
 }
@@ -1120,14 +1123,10 @@ export class Fletching3DView implements ScreenView {
       lines.push(after > 1 ? `The streak drops to ×${String(after)}` : 'The streak is over');
     }
     this.#streak = after;
-    // A level up that opens a bigger bench: the next batch is its size.
+    // A level up that opens a bigger bench: the next batch is its size (the level-up reveal says
+    // so).
     const level = this.#deps.game.level(this.#skill);
-    const opened = rules.batch.sizes.filter(
-      (size) => size.level > this.#levelAtStart && size.level <= level,
-    );
-    const bigger = opened[opened.length - 1];
-    if (bigger) {
-      lines.push(`🔓 Bigger bench: ${String(bigger.arrows)} arrows a batch from now on`);
+    if (rules.batch.sizes.some((size) => size.level > this.#levelAtStart && size.level <= level)) {
       this.#pickedSize = undefined;
     }
     const game = this.#deps.game;
@@ -1151,6 +1150,8 @@ export class Fletching3DView implements ScreenView {
       const root = this.#element.getBoundingClientRect();
       bonus.deposit.pour([{ x: box.left - root.left + box.width / 2, y: box.top - root.top + 40 }]);
     }
+    // Levels gained this round that unlock something: their reveal, over the card.
+    this.#deps.levelReveal.afterRound(this.#skill);
   }
 
   #showEmpty(): void {

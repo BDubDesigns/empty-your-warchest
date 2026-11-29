@@ -87,7 +87,7 @@ describe('ClearingPicker', () => {
     picker.completeTutorial(chains);
     await logger.flush();
     const unlocks = sink.events.filter((event) => event.type === 'woodcutting.unlock');
-    expect(unlocks.map((event) => event.data?.text)).toContain('Cabins and boulders');
+    expect(unlocks.map((event) => event.data?.unlocks)).toContain('hazards');
   });
 
   it('replays a requested seed or tutorial, once', () => {

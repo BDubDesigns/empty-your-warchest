@@ -16,6 +16,11 @@ export interface GameState {
   farm: FarmState;
   /** One-time things the player has done, e.g. 'tutorial.woodcutting'. */
   done: string[];
+  /**
+   * The highest level of each skill whose level-up reveal has been shown (or passed with nothing
+   * to show), by skill id. A skill missing here counts as revealed up to its level when loaded.
+   */
+  revealed: Record<string, number>;
 }
 
 export function newGameState(data: GameData, now: number): GameState {
@@ -26,5 +31,6 @@ export function newGameState(data: GameData, now: number): GameState {
     work: { crew: startingCrew(data), carry: {}, minimums: {}, piles: {}, xp: {} },
     farm: newFarm(),
     done: [],
+    revealed: {},
   };
 }

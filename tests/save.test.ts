@@ -41,6 +41,16 @@ const state: GameState = {
     ],
   },
   done: ['tutorial.woodcutting'],
+  revealed: {
+    woodcutting: 10,
+    splitting: 2,
+    firemaking: 1,
+    command: 1,
+    alchemy: 1,
+    archery: 1,
+    fletching: 1,
+    farming: 1,
+  },
 };
 
 function discardReason(result: LoadResult): string {
@@ -89,7 +99,16 @@ describe('save/load', () => {
       },
       farm: { minutes: 0, plots: [] },
       done: [],
+      revealed: {},
     });
+  });
+
+  it('loads a save from before the level-up reveal as revealed up to its levels', () => {
+    const { store, saves } = setup();
+    const older: Partial<GameState> = { ...state };
+    delete older.revealed;
+    store.set('warchest.save', JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: older }));
+    expect(saves.load()).toEqual({ status: 'loaded', state: { ...state, revealed: {} } });
   });
 
   it('loads a save from before one-time flags existed', () => {
