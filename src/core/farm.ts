@@ -1,31 +1,29 @@
 import { byId, type Crop, type Farming, type GameData } from '../data';
-import type { Stack } from './inventory';
 
-/** How a planting was watered (once per planting): by the mini game or by a worker. */
-export interface Watering {
-  /** The watering's stars (a worker's are the data's). */
-  stars: number;
-  /** This plot ended in its band: only then does it get the stars' multiplier. */
-  inBand: boolean;
-  /** Where its gauge ended (0 dry to 1 soaked). */
-  moisture: number;
-  by: 'player' | 'worker';
-}
+/** Who put a crop in: the player's round, the Skip button, or a worker. */
+export type Planter = 'player' | 'skip' | 'worker';
 
-/** A crop in the ground. */
+/** A crop in the ground: `seeds` plants of it, growing at its stars' pace. */
 export interface Planting {
   crop: string;
   /** When it went in, on the farm's clock (minutes). */
   plantedAt: number;
-  water?: Watering;
+  seeds: number;
+  /** The round's stars (1 to 3): they set how fast it grows. */
+  stars: number;
+  by: Planter;
+  /** Watered again after half its growing: one more crop at harvest. */
+  rewatered?: boolean;
   /** Its growing has been seen to end (logged once). */
   ripe?: boolean;
 }
 
 export interface Plot {
   planting?: Planting;
-  /** The crop last harvested here: what a worker replants. */
-  last?: string;
+  /** The crop on the plot's signpost: what a worker here plants. */
+  pin?: string;
+  /** A worker tends this plot. */
+  worker?: boolean;
 }
 
 /**
@@ -45,13 +43,15 @@ export interface Harvest {
   item: string;
   count: number;
   xp: number;
-  multiplier: number;
+  seeds: number;
+  stars: number;
+  rewatered: boolean;
 }
 
 /** What the farm's workers did over a stretch. */
 export interface FarmWork {
   harvested: Harvest[];
-  replanted: { plot: number; crop: string }[];
+  planted: { plot: number; crop: string; seeds: number }[];
   /** A seed they ran short of (or hit the minimum of). */
   short?: string;
 }
@@ -71,11 +71,15 @@ export interface SavedFarm {
       | {
           crop: string;
           plantedAt: number;
-          water?: Watering | undefined;
+          seeds: number;
+          stars: number;
+          by: Planter;
+          rewatered?: boolean | undefined;
           ripe?: boolean | undefined;
         }
       | undefined;
-    last?: string | undefined;
+    pin?: string | undefined;
+    worker?: boolean | undefined;
   }[];
 }
 
@@ -85,11 +89,18 @@ export function copyFarm(farm: SavedFarm): FarmState {
     minutes: farm.minutes,
     plots: farm.plots.map((plot): Plot => {
       const copy: Plot = {};
-      if (plot.last !== undefined) copy.last = plot.last;
+      if (plot.pin !== undefined) copy.pin = plot.pin;
+      if (plot.worker) copy.worker = true;
       const planting = plot.planting;
       if (planting) {
-        copy.planting = { crop: planting.crop, plantedAt: planting.plantedAt };
-        if (planting.water) copy.planting.water = { ...planting.water };
+        copy.planting = {
+          crop: planting.crop,
+          plantedAt: planting.plantedAt,
+          seeds: planting.seeds,
+          stars: planting.stars,
+          by: planting.by,
+        };
+        if (planting.rewatered) copy.planting.rewatered = true;
         if (planting.ripe) copy.planting.ripe = true;
       }
       return copy;
@@ -104,11 +115,30 @@ export function farmStation(data: Pick<GameData, 'stations'>) {
   return station;
 }
 
+/** The count of the last step whose level is reached (plots open, seeds a hole). */
+function stepAt(steps: readonly { level: number; count: number }[], level: number): number {
+  let count = 0;
+  for (const entry of steps) if (entry.level <= level) count = entry.count;
+  return count;
+}
+
 /** Plots open at a Farming level: the most whose level is reached. */
 export function plotCount(farming: Pick<Farming, 'plots'>, level: number): number {
-  let count = 0;
-  for (const entry of farming.plots) if (entry.level <= level) count = entry.count;
-  return count;
+  return stepAt(farming.plots, level);
+}
+
+/** Seeds a hole takes at a Farming level (before the seeds you have cap it). */
+export function seedsPerHole(farming: Pick<Farming, 'seedsPerHole'>, level: number): number {
+  return stepAt(farming.seedsPerHole, level);
+}
+
+/** Seeds that go in a hole at a Farming level with `have` seeds: the most allowed, or all there are. */
+export function seedsToPlant(
+  farming: Pick<Farming, 'seedsPerHole'>,
+  level: number,
+  have: number,
+): number {
+  return Math.max(Math.min(seedsPerHole(farming, level), Math.floor(have)), 0);
 }
 
 /** Crops open at a Farming level, in data order. */
@@ -120,19 +150,75 @@ export function cropById(farming: Pick<Farming, 'crops'>, id: string): Crop {
   return byId(farming.crops, id);
 }
 
+/** A round's stars: 1 for planting at all, one more for a hole in its band, one for a good watering. */
+export function roundStars(holeInBand: boolean, waterGood: boolean): number {
+  return 1 + (holeInBand ? 1 : 0) + (waterGood ? 1 : 0);
+}
+
+/** How fast a planting grows for its stars: times its crop's pace (1 star: the normal pace). */
+export function growSpeed(farming: Pick<Farming, 'growSpeed'>, stars: number): number {
+  const { one, two, three } = farming.growSpeed;
+  return stars >= 3 ? three : stars === 2 ? two : one;
+}
+
+/** How long a planting takes to ripen (farm minutes), for its crop and stars. */
+export function growMinutes(
+  farming: Pick<Farming, 'crops' | 'growSpeed'>,
+  planting: Pick<Planting, 'crop' | 'stars'>,
+): number {
+  return cropById(farming, planting.crop).growMinutes / growSpeed(farming, planting.stars);
+}
+
 /** When a planting is ripe, on the farm's clock. */
-export function ripeAt(farming: Pick<Farming, 'crops'>, planting: Planting): number {
-  return planting.plantedAt + cropById(farming, planting.crop).growMinutes;
+export function ripeAt(farming: Pick<Farming, 'crops' | 'growSpeed'>, planting: Planting): number {
+  return planting.plantedAt + growMinutes(farming, planting);
+}
+
+/**
+ * Farm minutes until the first of the `open` plots is ripe at `now`: 0 if one already is, and
+ * undefined if nothing is planted.
+ */
+export function nextRipe(
+  farming: Pick<Farming, 'crops' | 'growSpeed'>,
+  farm: Readonly<FarmState>,
+  open: number,
+  now: number,
+): number | undefined {
+  let soonest: number | undefined;
+  for (const plot of farm.plots.slice(0, open)) {
+    const planting = plot.planting;
+    if (!planting) continue;
+    const left = isRipe(farming, planting, now) ? 0 : ripeAt(farming, planting) - now;
+    soonest = soonest === undefined ? left : Math.min(soonest, left);
+  }
+  return soonest;
 }
 
 /** How far a planting has grown at `now` (farm minutes): 0 just sown, 1 ripe. It never dies. */
-export function growth(farming: Pick<Farming, 'crops'>, planting: Planting, now: number): number {
-  const grow = cropById(farming, planting.crop).growMinutes;
-  return Math.min(Math.max((now - planting.plantedAt) / grow, 0), 1);
+export function growth(
+  farming: Pick<Farming, 'crops' | 'growSpeed'>,
+  planting: Planting,
+  now: number,
+): number {
+  return Math.min(Math.max((now - planting.plantedAt) / growMinutes(farming, planting), 0), 1);
 }
 
-export function isRipe(farming: Pick<Farming, 'crops'>, planting: Planting, now: number): boolean {
+export function isRipe(
+  farming: Pick<Farming, 'crops' | 'growSpeed'>,
+  planting: Planting,
+  now: number,
+): boolean {
   return now >= ripeAt(farming, planting) - 1e-9;
+}
+
+/** Whether a planting can be watered again now: past `rewater.after` of its growing, once. */
+export function canRewater(
+  farming: Pick<Farming, 'crops' | 'growSpeed' | 'rewater'>,
+  planting: Planting,
+  now: number,
+): boolean {
+  if (planting.rewatered || isRipe(farming, planting, now)) return false;
+  return growth(farming, planting, now) >= farming.rewater.after - 1e-9;
 }
 
 /** The stage a share of growing (0 to 1) shows, from the looks' thresholds. */
@@ -143,69 +229,33 @@ export function stageOf(stages: Farming['looks']['stages'], grown: number): Grow
   return grown >= stages.sprout ? 'sprout' : 'seed';
 }
 
-/** What a plot's watering multiplies its yield by: its stars' if it ended in its band, else 1. */
-export function multiplierFor(watering: Pick<Farming, 'watering'>['watering'], water?: Watering) {
-  if (!water?.inBand || water.stars < 1) return 1;
-  const { one, two, three } = watering.multiplier;
-  return water.stars >= 3 ? three : water.stars === 2 ? two : one;
-}
-
-/** What a ripe planting gives: its crop's yield times its watering's multiplier, rounded. */
+/**
+ * What a ripe planting gives: its crop's yield a seed, plus the re-watering's bonus, each item
+ * worth the crop's own grow minutes (never the stars' quicker ones) of XP.
+ */
 export function harvestOf(
-  farming: Pick<Farming, 'crops' | 'watering'>,
+  farming: Pick<Farming, 'crops' | 'rewater' | 'xpPerGrowMinute'>,
   plot: number,
   planting: Planting,
 ): Harvest {
   const crop = cropById(farming, planting.crop);
-  const multiplier = multiplierFor(farming.watering, planting.water);
-  const count = Math.max(Math.round(crop.yield * multiplier), 1);
-  return { plot, crop: crop.id, item: crop.item, count, xp: count * crop.xp, multiplier };
+  const rewatered = planting.rewatered === true;
+  const count = planting.seeds * crop.yield + (rewatered ? farming.rewater.bonus : 0);
+  return {
+    plot,
+    crop: crop.id,
+    item: crop.item,
+    count,
+    xp: count * crop.growMinutes * farming.xpPerGrowMinute,
+    seeds: planting.seeds,
+    stars: planting.stars,
+    rewatered,
+  };
 }
 
-/** Stars from the share of plots that ended in their band (the data's thresholds). */
-export function wateringStars(stars: Farming['watering']['stars'], inBand: number, plots: number) {
-  if (plots <= 0) return 0;
-  const share = inBand / plots;
-  if (share >= stars.three - 1e-9) return 3;
-  if (share >= stars.two - 1e-9) return 2;
-  return share >= stars.one - 1e-9 ? 1 : 0;
-}
-
-/**
- * The extra seeds a watering gives: at 3 stars, `seedBonus.three` of each crop's plots, rounded
- * down (so watering one plot at a time never makes seeds from nothing).
- */
-export function seedBonus(
-  farming: Pick<Farming, 'crops' | 'watering'>,
-  stars: number,
-  crops: string[],
-) {
-  if (stars < 3) return [];
-  const counts = new Map<string, number>();
-  for (const crop of crops) counts.set(crop, (counts.get(crop) ?? 0) + 1);
-  const bonus: Stack[] = [];
-  for (const [crop, plots] of counts) {
-    const count = Math.floor(plots * farming.watering.seedBonus.three + 1e-9);
-    if (count > 0) bonus.push({ item: cropById(farming, crop).seed, count });
-  }
-  return bonus;
-}
-
-/** The plot a worker tends next: the ripe one that's waited longest, else an empty one to replant. */
-function nextToTend(farming: Farming, farm: FarmState, plots: number): number | undefined {
-  let best: { plot: number; at: number } | undefined;
-  for (let plot = 0; plot < plots; plot++) {
-    const planting = farm.plots[plot]?.planting;
-    if (!planting || !isRipe(farming, planting, farm.minutes)) continue;
-    const at = ripeAt(farming, planting);
-    if (!best || at < best.at) best = { plot, at };
-  }
-  if (best) return best.plot;
-  for (let plot = 0; plot < plots; plot++) {
-    const entry = farm.plots[plot];
-    if (entry && !entry.planting && entry.last !== undefined) return plot;
-  }
-  return undefined;
+/** Plots of the first `open` with a worker on them. */
+export function tendedPlots(farm: Readonly<FarmState>, open: number): number {
+  return farm.plots.slice(0, open).filter((plot) => plot.worker).length;
 }
 
 /** Where a worker gets seeds: how many it can take, and taking them. */
@@ -215,52 +265,53 @@ export interface SeedSource {
 }
 
 /**
- * `due` worker tends at the farm, now (its clock already moved on): each harvests the ripe plot
- * that's waited longest (its own watering's multiplier) and replants what was there, watered at
- * the worker's stars, or replants an empty plot that had a crop. A tend with nothing to do, or no
- * seed for it, is dropped.
+ * The farm's workers at work, now (its clock already moved on): each tended plot among the first
+ * `open` is harvested if it's ripe (onto the farm's pile, by the caller), then, if it's empty and
+ * has a crop pinned that's open at `level`, replanted with as many seeds as a hole takes there and
+ * the workers can spare, at the data's worker stars. A plot it has no seed for waits.
  */
 export function tendPlots(
   data: Pick<GameData, 'farming'>,
   farm: FarmState,
-  plots: number,
-  due: number,
+  open: number,
+  level: number,
   seeds: SeedSource,
   work: FarmWork,
 ): void {
   const farming = data.farming;
-  for (let tend = 0; tend < due; tend++) {
-    const plot = nextToTend(farming, farm, plots);
-    if (plot === undefined) return;
-    const entry = (farm.plots[plot] ??= {});
+  for (let plot = 0; plot < open; plot++) {
+    const entry = farm.plots[plot];
+    if (!entry?.worker) continue;
     const planting = entry.planting;
     if (planting) {
+      if (!isRipe(farming, planting, farm.minutes)) continue;
       work.harvested.push(harvestOf(farming, plot, planting));
-      entry.last = planting.crop;
       delete entry.planting;
     }
-    const crop = cropById(farming, entry.last ?? '');
-    if (seeds.spare(crop.seed) < 1) {
+    if (entry.pin === undefined) continue;
+    const crop = cropById(farming, entry.pin);
+    if (crop.level > level) continue;
+    const count = seedsToPlant(farming, level, seeds.spare(crop.seed));
+    if (count < 1) {
       work.short = crop.seed;
-      // Nothing more it can do here until there are seeds.
-      if (!planting) return;
       continue;
     }
-    seeds.take(crop.seed, 1);
-    const middle = (crop.band.low + crop.band.high) / 2;
+    seeds.take(crop.seed, count);
     entry.planting = {
       crop: crop.id,
       plantedAt: farm.minutes,
-      water: { stars: farming.worker.stars, inBand: true, moisture: middle, by: 'worker' },
+      seeds: count,
+      stars: farming.worker.stars,
+      by: 'worker',
     };
-    work.replanted.push({ plot, crop: crop.id });
+    work.planted.push({ plot, crop: crop.id, seeds: count });
   }
 }
 
 /** Checks a saved farm against the data: throws on a crop that no longer exists. */
 export function checkFarm(data: Pick<GameData, 'farming'>, farm: FarmState): void {
   for (const plot of farm.plots) {
-    for (const crop of [plot.planting?.crop, plot.last]) {
+    for (const crop of [plot.planting?.crop, plot.pin]) {
       if (crop !== undefined && !data.farming.crops.some((entry) => entry.id === crop)) {
         throw new Error(`Save has a plot of "${crop}", which isn't a crop`);
       }

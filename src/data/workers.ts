@@ -39,9 +39,8 @@ export const workers = {
     // 7 s with its card (more with a streak or a bigger bench). That's what the hunt's worker
     // shoots, and its 3 feathers a minute, so a worker at each keeps the other going.
     { recipe: 'fletch_arrows', perMinute: 0.5, start: 0 },
-    // A plot tended every 15 minutes: harvested onto the farm's pile, replanted with a seed from
-    // the warchest and watered at 1 star. Played, four woad plots at 3 stars give about 2.4 woad a
-    // minute of growing; a worker about a tenth of that (0.25 a minute). None start here.
-    { plots: 'farm', perMinute: 1 / 15, start: 0 },
+    // The farm's workers go on plots one by one (the farm's menu): each replants its plot's pinned
+    // crop at 1 star with as many seeds as it may, and harvests it onto the farm's pile.
+    { plots: 'farm' },
   ],
 } satisfies GameDataInput['workers'];
