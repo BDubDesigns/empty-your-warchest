@@ -586,7 +586,13 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-/* The summary is a kit card; what's under its text is woodcutting's own. */
+/* The summary is a kit card, a little lower than the others' so it clears the live stars (on a
+ * narrow phone they're a row lower, under the level bar); what's under its text is woodcutting's
+ * own. */
+.w3d-summary {
+  top: 30%;
+}
+
 .w3d-summary-bonus {
   min-height: 1.3em;
   color: var(--muted);
@@ -736,6 +742,12 @@ body:not([data-view='camp']) #build-label {
 
 .warchest-overlay[hidden] {
   display: none;
+}
+
+/* While it's open, the level bar, the star meters and a docked scroll banner step out of its way
+ * (they sit above the chest's layer, so they'd cover the panel). */
+.screen:has(.warchest-overlay:not([hidden])) :is(.skill-bar, .ui-meter, .scroll-banner) {
+  visibility: hidden;
 }
 
 .warchest-backdrop {
@@ -2261,9 +2273,30 @@ body:not([data-view='camp']) #build-label {
   top: calc(var(--safe-top) + 130px);
 }
 
+/* On a narrow phone the level bar takes the second row: the pills and the batch picker go under it. */
+@media (max-width: 400px) {
+  .fl-status {
+    top: calc(var(--safe-top) + 122px);
+  }
+
+  .fl-supplies {
+    top: calc(var(--safe-top) + 154px);
+  }
+
+  .fl-streak {
+    top: calc(var(--safe-top) + 182px);
+  }
+}
+
 /* The batch picker (its buttons are the fire pit's rack sizes, .fm-size). */
 .hud-tray.fl-dock {
   top: calc(var(--safe-top) + 160px);
+}
+
+@media (max-width: 400px) {
+  .hud-tray.fl-dock {
+    top: calc(var(--safe-top) + 186px);
+  }
 }
 
 /* The made batch's count, big, as it pours into the chest. */

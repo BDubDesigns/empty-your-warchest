@@ -109,7 +109,7 @@
 .kit-flash-scene {
   position: relative;
   display: grid;
-  height: 150px;
+  height: 220px;
   overflow: hidden;
   border-radius: var(--radius-md);
   background: repeating-linear-gradient(45deg, #3f5a26 0 6px, #3a5323 6px 12px);
