@@ -42,7 +42,11 @@ async function openBench(page: Page, stock: Record<string, number>, level = 1) {
     camp.x + camp.width * bench.camp.x,
     camp.y + camp.height * bench.camp.y,
   );
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${bench.id}`);
+  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
+  // can take well over the default 5 s while the loading card shows.
+  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${bench.id}`, {
+    timeout: 30_000,
+  });
 }
 
 /** Drags the shaft down into the tar and holds it there until the tar's at `level`, then lifts. */

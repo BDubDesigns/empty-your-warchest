@@ -81,8 +81,9 @@ npm run build          # production build into dist/
 npm run test:e2e       # playwright on a phone viewport (builds and serves dist/)
 ```
 
-CI runs all of these on every pull request and on main, with the e2e tests split across four
-machines. The e2e tests pin the simpler Kenney trees and turn off the woodcutting scenery outside
+CI runs all of these on every pull request and on main, with the e2e tests split across eight
+machines, one browser each (two software-3D browsers on one machine slowed each other's every step
+2-3 times over, by what the other happened to run). The e2e tests pin the simpler Kenney trees and turn off the woodcutting scenery outside
 the fence because CI renders 3D in software, where both are slow.
 Locally, run e2e with `--workers=4`: with many more workers the software-rendered 3D tests time
 out. Run every tool from the repo root; never point Vitest or anything else at `/` (scanning the

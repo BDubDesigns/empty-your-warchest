@@ -38,7 +38,11 @@ async function openStand(page: Page, arrows: Record<string, number>) {
     camp.x + camp.width * stand.camp.x,
     camp.y + camp.height * stand.camp.y,
   );
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${stand.id}`);
+  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
+  // can take well over the default 5 s while the loading card shows.
+  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${stand.id}`, {
+    timeout: 30_000,
+  });
 }
 
 /** Drags back from the middle of the lower screen, `pull` pixels down and `side` across. */

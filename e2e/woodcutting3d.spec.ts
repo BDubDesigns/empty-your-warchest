@@ -16,11 +16,12 @@ async function touch(
 ) {
   const client = await page.context().newCDPSession(page);
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-  for (let step = 1; step <= 6; step++) {
+  // Two moves: each touch event waits on a frame, and software 3D in CI draws only a few a second.
+  for (let step = 1; step <= 2; step++) {
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [
-        { x: from.x + ((to.x - from.x) * step) / 6, y: from.y + ((to.y - from.y) * step) / 6 },
+        { x: from.x + ((to.x - from.x) * step) / 2, y: from.y + ((to.y - from.y) * step) / 2 },
       ],
     });
   }
@@ -36,6 +37,9 @@ const screen = (page: Page) => page.locator('#screen-wood3d');
  * A fresh game (so the first round is tutorial 1) opened at the tree line, with the simpler trees
  * and no scenery (the detailed ones, and carving them, are slow in software rendering). Chops
  * here are timed by guesswork, so their aim drift is tuned off: a lesson's shot goes where aimed.
+ * And one chop fells a tree: how many it took otherwise hung on the round's seed (where each
+ * yellow zone lands) and the frame rate (where the marker stops), and in CI's software 3D each
+ * chop costs seconds.
  */
 async function openTutorial(page: Page) {
   if (!tile) throw new Error('No 3D tree line in data');
@@ -44,7 +48,7 @@ async function openTutorial(page: Page) {
     localStorage.setItem('warchest.woodcutting.scenery', 'off');
     localStorage.setItem(
       'warchest.tuning.woodcutting',
-      JSON.stringify({ goodScatter: 0, glancingScatter: 0 }),
+      JSON.stringify({ goodScatter: 0, glancingScatter: 0, chopPoints: 1 }),
     );
   });
   await page.goto('/');
@@ -52,7 +56,9 @@ async function openTutorial(page: Page) {
   const camp = await page.locator('#screen-phaser canvas').boundingBox();
   if (!camp) throw new Error('No camp canvas');
   await page.touchscreen.tap(camp.x + camp.width * tile.camp.x, camp.y + camp.height * tile.camp.y);
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'wood3d');
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'wood3d', {
+    timeout: 30_000,
+  });
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 20_000,
   });
@@ -92,9 +98,15 @@ async function chopDown(page: Page) {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error('No viewport');
   const grab = { x: viewport.width / 2, y: viewport.height * 0.45 };
-  for (let chops = 0; chops < 40 && (await phase(page)) === 'chop'; chops++) {
+  for (let chops = 0; chops < 10 && (await phase(page)) === 'chop'; chops++) {
     await touch(page, grab, { x: grab.x + 60, y: grab.y + 90 }, (chops * 173) % 900);
-    await page.waitForTimeout(250);
+    // The swing lands a few frames after the finger lifts (round time, which runs slow in
+    // software 3D): wait for the tree to go rather than a fixed while, then chop again if not.
+    await page
+      .waitForFunction(() => document.body.dataset.woodcutting !== 'chop', undefined, {
+        timeout: 5_000,
+      })
+      .catch(() => undefined);
   }
 }
 
