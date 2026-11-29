@@ -49,6 +49,9 @@ async function openFarm(tier) {
         'farming',
       ];
       localStorage.setItem('warchest.graphics', tier);
+      // Software-drawn frames are slow (each soaks a tenth of a second where the can is), so the
+      // can pours slower here to look like a phone's sweep: wet, a puddle and dry all show.
+      localStorage.setItem('warchest.tuning.farming', JSON.stringify({ pourRate: 2 }));
       localStorage.setItem(
         'warchest.save',
         JSON.stringify({
@@ -147,13 +150,17 @@ async function holdUntil(page, until, name) {
 }
 
 /** Sweeps the can over the mound in rows, the stream `lift` px above the finger. */
-async function sweep(page, rows, { linger = 0, name, closeUp, lift = 70, upTo = rows } = {}) {
+async function sweep(
+  page,
+  rows,
+  { linger = 0, name, closeUp, lift = 70, upTo = rows, fromRow = 0 } = {},
+) {
   const touch = await finger(page);
   const x = await data(page, 'hole-x');
   const y = await data(page, 'hole-y');
   const r = (await data(page, 'mound-px')) * 0.95;
   await touch.down(x - r, y - r * 0.5 + lift);
-  for (let row = 0; row < upTo; row++) {
+  for (let row = fromRow; row < upTo; row++) {
     const dy = -r * 0.62 + (row / Math.max(rows - 1, 1)) * r * 1.24;
     const half = Math.sqrt(Math.max(r * r - dy * dy * 1.6, 0));
     const from = row % 2 === 0 ? -half : half;
@@ -190,7 +197,10 @@ await high.locator('.fa-rewater[data-plot="3"]').tap();
 await high.locator('#screen-farming3d[data-mode=rewater]').waitFor();
 await high.waitForTimeout(1500);
 await sweep(high, 7, { upTo: 4, linger: 700, name: 'rewater-sweep' });
-await sweep(high, 7);
+for (let pass = 0; pass < 5; pass++) {
+  if ((await screenOf(high).getAttribute('data-ready')) === 'true') break;
+  await sweep(high, 7);
+}
 await high.locator('#screen-farming3d[data-ready=true]').waitFor({ timeout: 20_000 });
 await high.getByRole('button', { name: /Done/ }).tap();
 await high.locator('.fa-card').waitFor({ state: 'visible', timeout: 20_000 });
@@ -269,8 +279,12 @@ await high.locator('#screen-farming3d[data-phase=water]').waitFor();
 await high.waitForTimeout(500);
 await shot(high, 'water-start');
 // Half a sweep, lingering at the end for a puddle: wet, puddle and dry all show.
-await sweep(high, 7, { upTo: 4, linger: 700, name: 'water-sweep-mid', closeUp: 'wet-dry-closeup' });
-await sweep(high, 7);
+await sweep(high, 7, { upTo: 4, linger: 400, name: 'water-sweep-mid', closeUp: 'wet-dry-closeup' });
+await sweep(high, 7, { fromRow: 3 });
+for (let pass = 0; pass < 4; pass++) {
+  if ((await screenOf(high).getAttribute('data-ready')) === 'true') break;
+  await sweep(high, 7);
+}
 await high.locator('#screen-farming3d[data-ready=true]').waitFor({ timeout: 20_000 });
 await shot(high, 'water-ready');
 await high.getByRole('button', { name: /Done/ }).tap();

@@ -6,7 +6,7 @@ import { itemText } from '../../../app/itemText';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { scrollTray } from '../../../app/scrollTray';
+import { fitTray } from '../../../app/scrollTray';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -1365,17 +1365,16 @@ export class Farming3DView implements ScreenView {
     });
     cancel.setAttribute('aria-label', 'Cancel this plot');
     toolRow.append(cancel, ...toolButtons);
-    const toolTray = scrollTray(toolRow);
+    const toolTray = fitTray(toolRow, 'fa-tool-dock');
     goRow.append(plant, done);
-    tools.append(goRow, toolTray.tray);
+    tools.append(goRow, toolTray);
     const menuButton = button('📋 Plots', 'fa-menu-button', () => {
       this.#menu.show(!this.#menu.open);
     });
     // The seeds to plant, on a tray that scrolls sideways when more crops open.
     const seeds = el('div', 'fa-seeds');
     const seedRow = el('div', 'fa-seed-row');
-    const seedTray = scrollTray(seedRow);
-    seeds.append(seedTray.tray);
+    seeds.append(fitTray(seedRow, 'fa-seed-dock'));
     const seedButtons = this.#rules.crops.map((crop) => {
       const seed = button('', 'fa-seed', () => {
         this.#crop = crop.id;
@@ -1427,7 +1426,7 @@ export class Farming3DView implements ScreenView {
       hint,
       tools,
       toolButtons,
-      toolTray: toolTray.tray,
+      toolTray,
       cancel,
       plant,
       done,

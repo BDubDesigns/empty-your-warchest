@@ -139,11 +139,11 @@ float soilPuddle = smoothstep(${float(water.band.high - reach)}, ${float(water.p
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${vec3(darken)}, soilWet);
 // A puddle's edge is darker, where the water meets the soil.
 float soilRim = soilPuddle * (1.0 - soilPuddle) * 4.0;
-diffuseColor.rgb *= 1.0 - ${float(wet.rim)} * soilRim;`,
+diffuseColor.rgb *= (1.0 - ${float(wet.rim)} * soilRim) * (1.0 - 0.3 * soilPuddle);`,
         )
         .replace(
           '#include <specularmap_fragment>',
-          `float specularStrength = ${float(wet.gloss)} * soilWet + ${float(wet.puddleGloss)} * soilPuddle;`,
+          `float specularStrength = ${float(wet.gloss)} * soilWet + ${float(wet.puddleGloss)} * soilPuddle * soilPuddle;`,
         )
         .replace(
           '#include <lights_phong_fragment>',
@@ -155,9 +155,12 @@ material.specularShininess = mix(${float(wet.shine.wet)}, shininess, soilPuddle)
           `#include <envmap_fragment>
 // The sky in a puddle (more at a glancing look), and the sun's glint moving on it.
 float soilFacing = abs(dot(normalize(vViewPosition), normal));
-float soilFresnel = 0.35 + 0.65 * pow(1.0 - soilFacing, 2.0);
+float soilFresnel = 0.12 + 0.88 * pow(1.0 - soilFacing, 3.0);
 outgoingLight = mix(outgoingLight, ${vec3(sky)}, soilPuddle * ${float(wet.sky)} * soilFresnel);
-float soilGlint = pow(max(sin(vMoistureUv.x * 190.0 + wetTime * 2.1) * sin(vMoistureUv.y * 170.0 - wetTime * 1.7), 0.0), 18.0);
+// A few scattered twinkles, each lit for a moment, never a regular pattern.
+vec2 soilSpot = floor(vMoistureUv * 140.0);
+float soilTwinkle = fract(sin(dot(soilSpot + floor(wetTime * 2.5) * 0.37, vec2(12.9898, 78.233))) * 43758.5453);
+float soilGlint = smoothstep(0.992, 1.0, soilTwinkle) * soilPuddle;
 outgoingLight += vec3(${float(wet.glint)}) * soilGlint * soilPuddle;`,
         );
     };
@@ -324,7 +327,8 @@ outgoingLight += vec3(${float(wet.glint)}) * soilGlint * soilPuddle;`,
       if (r < shape.mound) {
         const t = r / shape.mound;
         height += looks.moundHeight * shape.rise * (1 - t * t) ** 2;
-        fresh = Math.max(fresh, (1 - t) * 0.7 * shape.rise);
+        // Freshly turned, all over the mound, so it shows against the bed round it.
+        fresh = Math.max(fresh, (1 - t ** 4) * 0.9 * shape.rise);
       }
       // The mound's edge: a soft furrow, so it shows what's been covered.
       const off = (r - shape.mound) / (shape.mound * 0.12);

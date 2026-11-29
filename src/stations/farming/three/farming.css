@@ -303,64 +303,108 @@
 /* In a round the hint sits over the tools. */
 [data-mode='round'] .fa-hint,
 [data-mode='rewater'] .fa-hint {
-  bottom: calc(var(--safe-bottom) + 170px);
+  bottom: calc(var(--safe-bottom) + 156px);
 }
 
 /* The hint, on the shared HUD text panel (src/style.css). */
 .fa-hint {
   position: absolute;
-  left: 50%;
+  left: 16px;
+  right: 16px;
   bottom: calc(var(--safe-bottom) + 96px);
-  width: max-content;
-  max-width: calc(100% - 32px);
-  transform: translateX(-50%);
   font-size: 15px;
   font-weight: 600;
 }
 
-/* In a round: the digging tools on a HUD tray, and Sow (or Done) over it. */
+/* In a round: the digging tools on a HUD tray (fitTray), and Sow (or Done) over it. */
 .fa-tools {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--safe-bottom) + 12px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding-left: 12px;
+  inset: 0;
   pointer-events: none;
 }
 
-.fa-tools .hud-tray,
-.fa-seeds .hud-tray {
-  flex: none;
-  width: calc(100% - 12px);
+.hud-tray.fa-tool-dock,
+.hud-tray.fa-seed-dock {
+  bottom: calc(var(--safe-bottom) + 12px);
 }
 
 .fa-go-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 90px);
   display: flex;
   justify-content: center;
-  margin-right: 12px;
 }
 
-.fa-tool-row,
-.fa-seed-row {
-  display: flex;
-  justify-content: safe center;
-  gap: 8px;
-  padding: 8px 10px calc(var(--hud-track-height) + var(--hud-track-gap) + 4px);
-  overflow-x: auto;
-  scrollbar-width: none;
-  pointer-events: auto;
+.fa-tool-row .fa-tool,
+.fa-seed-row .fa-seed {
+  flex: none;
 }
 
-.fa-tool-row::-webkit-scrollbar,
-.fa-seed-row::-webkit-scrollbar {
-  display: none;
+.fa-tool {
+  flex: none;
 }
 
-.fa-tool-row .fa-tool {
+.fa-tool {
+  min-height: 52px;
+  padding: 0 14px;
+  border: 2px solid #6fb6e8;
+  border-radius: 12px;
+  background: rgb(24 54 80 / 0.85);
+  color: var(--fg);
+  font:
+    700 17px system-ui,
+    sans-serif;
+  touch-action: manipulation;
+}
+
+.fa-tool:active,
+.fa-seed:active {
+  transform: scale(0.94);
+}
+
+.fa-dig-tool {
+  border-color: rgb(255 255 255 / 0.35);
+  background: rgb(30 22 12 / 0.8);
+}
+
+.fa-tool-on {
+  border-color: var(--accent);
+  background: rgb(90 58 24 / 0.95);
+}
+
+.fa-cancel {
+  min-width: 52px;
+  border-color: rgb(255 255 255 / 0.35);
+  background: rgb(30 22 12 / 0.8);
+}
+
+.fa-go {
+  border-color: #8ef59a;
+  background: rgb(30 70 30 / 0.9);
+}
+
+.fa-go:disabled {
+  opacity: 0.4;
+}
+
+/* The seeds to plant, one button a crop on a HUD tray: tap to pick, then tap an empty plot. */
+.fa-seeds {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fa-seed-row .fa-seed {
+  min-width: 140px;
+}
+
+.fa-seed {
+  flex: none;
+}
+
+.fa-tool {
   flex: none;
 }
 
