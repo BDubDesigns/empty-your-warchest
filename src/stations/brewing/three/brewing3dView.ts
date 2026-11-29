@@ -4,7 +4,14 @@ import type { Haptics } from '../../../app/haptics';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
+import {
+  fillCardStars,
+  fitTray,
+  uiButton,
+  uiCard,
+  uiChip,
+  type ButtonOptions,
+} from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { stickerOutline } from '../../../app/sticker';
@@ -1012,7 +1019,7 @@ export class Brewing3DView implements ScreenView {
     const root = el('div', 'br-ui');
     // The recipe card: the potion's name and a bottle whose label is the colour to match, beside
     // the pot's colour as it stands (stirred).
-    const recipe = el('div', 'br-recipe');
+    const recipe = el('div', 'ui-card ui-card-sm br-recipe');
     const cardName = el('div', 'br-recipe-name');
     const swatches = el('div', 'br-swatches');
     const targetBox = el('div', 'br-swatch-box');
@@ -1040,13 +1047,13 @@ export class Brewing3DView implements ScreenView {
     mapBox.append(mapRow, mapRing, mapBest);
     swatches.append(targetBox, mapBox);
     recipe.append(cardName, swatches);
-    const hint = el('div', 'br-hint hud-text-panel');
+    const hint = el('div', 'br-hint ui-hint');
     // Where a dragged ingredient goes in: the pot on screen, shown while dragging.
     const zone = el('div', 'br-zone');
     zone.hidden = true;
     const shelf = el('div', 'br-shelf');
     const controls = el('div', 'br-controls');
-    const fill = el('div', 'br-fill');
+    const fill = el('div', 'ui-panel br-fill');
     const fillBar = el('div', 'br-fill-bar');
     const fillText = el('span', 'br-fill-text');
     fill.append(fillBar, fillText);
@@ -1067,12 +1074,13 @@ export class Brewing3DView implements ScreenView {
       { className: 'br-bottle-button' },
     );
     controls.append(fill, ladleButton, bottleButton);
-    const card = el('div', 'fm-card br-card');
-    const cardStars = el('div', 'w3d-stars fm-card-stars');
-    const cardTitle = el('div', 'fm-card-title');
+    const endCard = uiCard('fm-card br-card', { hook: 'fm-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
     const cardSwatches = el('div', 'br-card-swatches');
-    const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons ui-btn-row');
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
     const leave = button(
       'Back to camp',
       () => {
@@ -1086,7 +1094,7 @@ export class Brewing3DView implements ScreenView {
       this.#startBrew();
     });
     cardButtons.append(leave, next);
-    card.append(cardStars, cardTitle, cardSwatches, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardSwatches, cardText, cardButtons);
     card.hidden = true;
     root.append(recipe, zone, hint, fitTray(shelf, 'br-dock'), controls, card);
     this.#element.append(root);
@@ -1484,15 +1492,7 @@ export class Brewing3DView implements ScreenView {
   #showCard(result: BrewResult): void {
     const ui = this.#ui;
     const round = this.#round;
-    ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < result.stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    fillCardStars(ui.cardStars, result.stars);
     for (let index = 0; index < result.stars; index++) {
       window.setTimeout(
         () => {

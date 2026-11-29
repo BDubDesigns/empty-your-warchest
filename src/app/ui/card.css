@@ -5,6 +5,7 @@
  *   .ui-card-float   an end-of-round card over the scene, a little way down from the top.
  *   .ui-card-stars   its stars (.ui-star, popping in: .ui-star-on gold, .ui-star-off dim).
  *   .ui-card-title / -text / -buttons, and .ui-card-row for a line in a list.
+ *   .ui-card-sm      a small card on the scene (a recipe, loading): a thinner trim and frame.
  *   .ui-card-layer   dims the screen behind a card that asks something, and takes its taps.
  * Inside a card, --muted is the soft ink, so a screen's quiet lines read on paper.
  */
@@ -34,6 +35,15 @@
 
 .ui-card[hidden] {
   display: none;
+}
+
+/* A small card on the scene: the same paper, a thinner trim and frame. */
+.ui-card-sm {
+  border-width: 2px;
+  box-shadow:
+    inset 0 0 0 1px var(--parchment-edge),
+    0 0 0 2px var(--ink),
+    var(--shadow-panel);
 }
 
 /* Over the scene at the end of a round: a little way down, a clear gap from each side. */

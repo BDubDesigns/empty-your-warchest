@@ -101,7 +101,7 @@ test('picks a batch, makes it with one set of beats each way, and pours it all i
   const screen = page.locator('#screen-fletching3d');
   await expect(screen).toHaveAttribute('data-step', 'shaft');
   // The hint and the batch picker sit on the shared HUD panels, not bare on the scene.
-  await expect(page.locator('.fl-hint')).toHaveClass(/hud-text-panel/);
+  await expect(page.locator('.fl-hint')).toHaveClass(/ui-hint/);
   await expect(page.locator('.hud-tray.fl-dock .fl-sizes')).toBeVisible();
 
   // The picker: 1 to 3 open (the biggest picked), and the next size locked.

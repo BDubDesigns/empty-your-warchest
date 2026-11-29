@@ -5,7 +5,17 @@ import type { Haptics } from '../../../app/haptics';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
+import {
+  fillCardStars,
+  fitTray,
+  Flashes,
+  uiButton,
+  uiCard,
+  uiChip,
+  uiPill,
+  type ButtonOptions,
+  type FlashTone,
+} from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -79,6 +89,13 @@ interface CameraViews {
 
 /** The shaft's pose on the bench at a step: held over the pot, in the tar, or in the jig. */
 type Spot = 'hold' | 'dip' | 'jig';
+
+/** A flash's tone, in the kit's colours: good green, bad red, and the rest plain. */
+const FLASH_TONES: Record<'good' | 'bad' | 'meh', FlashTone> = {
+  good: 'good',
+  bad: 'bad',
+  meh: 'plain',
+};
 
 /**
  * The fletcher's bench in 3D: pick a batch (how many arrows, times the hot streak), then one
@@ -836,20 +853,20 @@ export class Fletching3DView implements ScreenView {
     const chip = (className: string, onTap: () => void) =>
       uiChip({ role: 'radio', className, onTap, onDown: unlock });
     const root = el('div', 'fl-ui');
-    const status = el('div', 'fl-status');
-    const streak = el('div', 'fl-streak');
+    const status = uiPill('fl-status');
+    const streak = uiPill('fl-streak', { tone: 'hot' });
     streak.hidden = true;
-    const supplies = el('div', 'fl-supplies');
+    const supplies = uiPill('fl-supplies', { size: 'sm' });
     // The batch picker: a button per size open, and the next size locked with its level.
     const sizes = el('div', 'fl-sizes');
     sizes.setAttribute('role', 'radiogroup');
     sizes.setAttribute('aria-label', 'Arrows to make');
-    const flash = el('div', 'fl-flash');
-    flash.hidden = true;
+    // Floating words over the scene (the kit's flash).
+    const flash = new Flashes('fl-flash');
     // The made batch's count, big, as it goes to the chest.
     const count = el('div', 'fl-count');
     count.hidden = true;
-    const hint = el('div', 'fl-hint hud-text-panel');
+    const hint = el('div', 'fl-hint ui-hint ui-hint-pulse');
     hint.hidden = true;
     const tools = el('div', 'fl-tools');
     const bare = button(
@@ -870,11 +887,12 @@ export class Fletching3DView implements ScreenView {
       { variant: 'secondary', className: 'fl-tool fl-bucket' },
     );
     tools.append(bare, bucket);
-    const card = el('div', 'fm-card fl-card');
-    const cardStars = el('div', 'w3d-stars fm-card-stars');
-    const cardTitle = el('div', 'fm-card-title');
-    const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons ui-btn-row');
+    const endCard = uiCard('fm-card fl-card', { hook: 'fm-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
     const leave = button(
       'Back to camp',
       () => {
@@ -888,14 +906,14 @@ export class Fletching3DView implements ScreenView {
       this.#startRound();
     });
     cardButtons.append(leave, next);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
     root.append(
       status,
       streak,
       supplies,
       fitTray(sizes, 'fl-dock'),
-      flash,
+      flash.element,
       count,
       hint,
       tools,
@@ -995,20 +1013,8 @@ export class Fletching3DView implements ScreenView {
     count.classList.add('fl-count-show');
   }
 
-  #flashTimer: number | undefined;
-
   #flash(text: string, tone: 'good' | 'bad' | 'meh'): void {
-    const flash = this.#ui.flash;
-    flash.textContent = text;
-    flash.dataset.tone = tone;
-    flash.hidden = false;
-    flash.classList.remove('fl-flash-show');
-    flash.getBoundingClientRect();
-    flash.classList.add('fl-flash-show');
-    window.clearTimeout(this.#flashTimer);
-    this.#flashTimer = window.setTimeout(() => {
-      flash.hidden = true;
-    }, 1100);
+    this.#ui.flash.show(text, FLASH_TONES[tone]);
   }
 
   #shown = '';
@@ -1079,15 +1085,7 @@ export class Fletching3DView implements ScreenView {
     const ui = this.#ui;
     const rules = this.#rules;
     ui.count.hidden = true;
-    ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < result.stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    fillCardStars(ui.cardStars, result.stars);
     for (let index = 0; index < result.stars; index++) {
       window.setTimeout(
         () => {

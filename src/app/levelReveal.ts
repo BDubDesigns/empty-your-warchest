@@ -86,7 +86,7 @@ export class LevelReveal {
     this.#root.setAttribute('aria-modal', 'true');
     this.#root.tabIndex = -1;
     this.#flash = make('div', 'lr-flash');
-    this.#card = make('div', 'lr-card');
+    this.#card = make('div', 'ui-card lr-card');
     this.#rays = make('div', 'lr-rays');
     this.#sparkles = make('div', 'lr-sparkles');
     this.#page = make('p', 'lr-page');
@@ -252,7 +252,7 @@ export class LevelReveal {
     this.#list.replaceChildren(
       ...card.unlocks.map((unlock, index) => {
         const item = document.createElement('li');
-        item.className = 'lr-unlock';
+        item.className = 'ui-card-row lr-unlock';
         // Each row's bump tilts the other way to the last.
         item.style.setProperty('--lr-tilt-sign', index % 2 === 0 ? '1' : '-1');
         const icon = document.createElement('span');

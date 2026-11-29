@@ -1,6 +1,6 @@
-/* The farm (src/stations/farming/three/farming3dView.ts). Its buttons, chips and trays are the UI
- * kit's (src/app/ui); the end card shares the fire pit's (.fm-card); the flash and hint animations
- * are the hunting stand's. */
+/* The farm (src/stations/farming/three/farming3dView.ts). Its buttons, chips, trays, pills, cards
+ * and flashes are the UI kit's (src/app/ui); this only places them, plus what's the farm's own (the
+ * meter, the signposts). */
 .fa-canvas {
   display: block;
   touch-action: none;
@@ -22,20 +22,13 @@
   display: none !important;
 }
 
-/* In a round: what to do now, and under it a meter (the hole against its ring, the dirt back in,
- * the mound evenly wet) with a mark where it's good. */
+/* In a round: what to do now (a kit pill), and under it a meter (the hole against its ring, the
+ * dirt back in, the mound evenly wet) with a mark where it's good. */
 .fa-status {
   position: absolute;
   top: calc(var(--safe-top) + 70px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgb(30 22 12 / 0.6);
-  white-space: nowrap;
-  font:
-    700 14px system-ui,
-    sans-serif;
 }
 
 .fa-meter {
@@ -44,10 +37,12 @@
   left: 50%;
   width: 180px;
   height: 12px;
+  box-sizing: border-box;
   transform: translateX(-50%);
-  border: 2px solid rgb(255 255 255 / 0.75);
-  border-radius: 999px;
-  background: rgb(30 22 12 / 0.6);
+  border: 2px solid var(--gold-deep);
+  border-radius: var(--radius-pill);
+  background: var(--wood-dark);
+  box-shadow: var(--shadow-panel);
   overflow: hidden;
 }
 
@@ -58,11 +53,11 @@
 }
 
 .fa-meter[data-tone='band'] .fa-meter-fill {
-  background: linear-gradient(#8ef59a, #3fae4f);
+  background: linear-gradient(var(--success-light), var(--success));
 }
 
 .fa-meter[data-tone='over'] .fa-meter-fill {
-  background: linear-gradient(#ffb0a0, #c9574a);
+  background: linear-gradient(var(--danger-light), var(--danger));
 }
 
 .fa-meter[data-tone='water'] .fa-meter-fill {
@@ -75,35 +70,20 @@
   bottom: -2px;
   width: 3px;
   margin-left: -1px;
-  background: #fff;
+  background: var(--parchment);
   box-shadow: 0 0 4px rgb(0 0 0 / 0.6);
 }
 
+/* The farm's flashes (the kit's), under the meter. */
 .fa-flash {
   position: absolute;
   top: calc(var(--safe-top) + 126px);
   left: 0;
   right: 0;
-  text-align: center;
-  font:
-    800 20px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 0.75);
 }
 
-.fa-flash[data-tone='good'] {
-  color: #8ef59a;
-}
-
-.fa-flash[data-tone='bad'] {
-  color: #ffb0a0;
-}
-
-.fa-flash-show {
-  animation: ar-flash 1.4s ease-out forwards;
-}
-
-/* Each plot's tag, at its near edge: what's growing and how long it has to go. */
+/* Each plot's tag (a kit pill, green and breathing when ripe), at its near edge: what's growing and
+ * how long it has to go. */
 .fa-tags {
   position: absolute;
   inset: 0;
@@ -113,22 +93,6 @@
   position: absolute;
   left: 0;
   top: 0;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgb(30 22 12 / 0.65);
-  white-space: nowrap;
-  font:
-    700 13px system-ui,
-    sans-serif;
-}
-
-.fa-tag:empty {
-  display: none;
-}
-
-.fa-tag-ripe {
-  background: rgb(60 120 40 / 0.9);
-  animation: ar-pulse 1.6s ease-in-out infinite;
 }
 
 /* Each plot's signpost tap target, over the 3D board (its words are painted on the board in the
@@ -152,20 +116,14 @@
   font-size: 14px;
 }
 
-/* Skip (an empty plot) or Re-water (past half its growing), on the plot. */
-/* Skip (an empty plot) or Re-water (past half its growing): small kit buttons, on the plot. */
+/* Skip (an empty plot) or Re-water (past half its growing): kit tag buttons, on the plot. */
 .fa-plot-button {
   position: absolute;
   left: 0;
   top: 0;
 }
 
-.fa-rewater {
-  animation: ar-pulse 1.6s ease-in-out infinite;
-}
-
-/* The farm management menu and the pin picker: a card over the farm. */
-/* The farm management menu and the pin picker: a card over the farm. */
+/* The farm management menu and the pin picker: a kit card over the farm. */
 .fa-menu-button {
   position: absolute;
   top: calc(var(--safe-top) + 70px);
@@ -188,24 +146,16 @@
   width: min(100%, 420px);
   max-height: 100%;
   overflow-y: auto;
-  padding: 16px;
-  border-radius: 16px;
-  background: var(--bg, #1e1a14);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 10px;
-}
-
-.fa-menu-title {
-  font:
-    800 18px system-ui,
-    sans-serif;
+  padding: var(--space-4);
 }
 
 .fa-menu-head {
-  font-size: 14px;
-  opacity: 0.85;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .fa-menu-list,
@@ -222,9 +172,6 @@
     'name state'
     'pin worker';
   gap: 6px 10px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.06);
 }
 
 .fa-menu-name {
@@ -235,8 +182,8 @@
 .fa-menu-state {
   grid-area: state;
   text-align: right;
-  font-size: 14px;
-  opacity: 0.85;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .fa-menu-pin {
@@ -245,12 +192,6 @@
 
 .fa-menu-worker {
   grid-area: worker;
-}
-
-/* The hint, on the shared HUD text panel (src/style.css). */
-.fa-hint {
-  font-size: 15px;
-  font-weight: 600;
 }
 
 /* The bottom of the HUD is in the kit's zones (src/app/ui/hud.ts): the hint, Sow or Done, then

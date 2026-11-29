@@ -43,7 +43,7 @@ export class SkillBar {
       node.className = className;
       return node;
     };
-    this.#root = el('skill-bar');
+    this.#root = el('ui-panel skill-bar');
     const label = el('skill-bar-label');
     const name = document.createElement('span');
     name.textContent =

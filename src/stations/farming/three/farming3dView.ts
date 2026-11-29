@@ -7,7 +7,18 @@ import { itemText } from '../../../app/itemText';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { hudLayout, scrollTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
+import {
+  fillCardStars,
+  Flashes,
+  hudLayout,
+  scrollTray,
+  uiButton,
+  uiCard,
+  uiChip,
+  uiPill,
+  type ButtonOptions,
+  type FlashTone,
+} from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -118,6 +129,13 @@ type Mode = 'farm' | 'round' | 'rewater' | 'card';
  * to harvest. The rules (core/farm.ts, PlotRound) decide everything; this draws them and feeds
  * them the player's moves.
  */
+/** A flash's tone, in the kit's colours: good green, bad red, and the rest plain. */
+const FLASH_TONES: Record<'good' | 'bad' | 'meh', FlashTone> = {
+  good: 'good',
+  bad: 'bad',
+  meh: 'plain',
+};
+
 export class Farming3DView implements ScreenView {
   readonly #element: HTMLElement;
   readonly #deps: Farming3DDeps;
@@ -192,7 +210,6 @@ export class Farming3DView implements ScreenView {
   #statsAt = 0;
   #ripeAt = 0;
   #perf = { frames: 0, seconds: 0, worst: 0, calls: 0, triangles: 0 };
-  #flashTimer: number | undefined;
   #shown = '';
 
   private constructor(
@@ -1334,15 +1351,15 @@ export class Farming3DView implements ScreenView {
       return element;
     };
     const root = el('div', 'fa-ui');
-    const status = el('div', 'fa-status');
+    const status = uiPill('fa-status');
     const meter = el('div', 'fa-meter');
     const meterFill = el('div', 'fa-meter-fill');
     const meterMark = el('div', 'fa-meter-mark');
     meter.append(meterFill, meterMark);
-    const flash = el('div', 'fa-flash');
-    flash.hidden = true;
+    // Floating words over the scene (the kit's flash).
+    const flash = new Flashes('fa-flash');
     const tags = el('div', 'fa-tags');
-    const hint = el('div', 'fa-hint hud-text-panel');
+    const hint = el('div', 'fa-hint ui-hint');
     // The bottom of the HUD in the kit's zones: the hint, Sow or Done, then the tools' or the
     // seeds' tray along the bottom.
     const hud = hudLayout('fa-hud');
@@ -1413,11 +1430,12 @@ export class Farming3DView implements ScreenView {
       seedRow.append(seed);
       return { crop, button: seed };
     });
-    const card = el('div', 'fm-card fa-card');
-    const cardStars = el('div', 'w3d-stars fm-card-stars');
-    const cardTitle = el('div', 'fm-card-title');
-    const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons ui-btn-row');
+    const endCard = uiCard('fm-card fa-card', { hook: 'fm-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
     const leave = button(
       'Back to camp',
       () => {
@@ -1435,9 +1453,9 @@ export class Farming3DView implements ScreenView {
       this.#mode = 'farm';
     });
     cardButtons.append(leave, back);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, meter, flash, tags, hud.root, menuButton, card);
+    root.append(status, meter, flash.element, tags, hud.root, menuButton, card);
     this.#element.append(root);
     return {
       root,
@@ -1474,17 +1492,7 @@ export class Farming3DView implements ScreenView {
   }
 
   #flash(text: string, tone: 'good' | 'bad' | 'meh'): void {
-    const flash = this.#ui.flash;
-    flash.textContent = text;
-    flash.dataset.tone = tone;
-    flash.hidden = false;
-    flash.classList.remove('fa-flash-show');
-    flash.getBoundingClientRect();
-    flash.classList.add('fa-flash-show');
-    window.clearTimeout(this.#flashTimer);
-    this.#flashTimer = window.setTimeout(() => {
-      flash.hidden = true;
-    }, 1400);
+    this.#ui.flash.show(text, FLASH_TONES[tone]);
   }
 
   #updateUi(): void {
@@ -1718,7 +1726,8 @@ export class Farming3DView implements ScreenView {
         tag.dataset.ripe = 'false';
       }
       if (tag.textContent !== text) tag.textContent = text;
-      tag.classList.toggle('fa-tag-ripe', tag.dataset.ripe === 'true');
+      tag.classList.toggle('ui-pill-good', tag.dataset.ripe === 'true');
+      tag.classList.toggle('ui-pulse', tag.dataset.ripe === 'true');
       skip.hidden = planting !== undefined;
       skip.style.transform = `translate(${px(corner.x)}, ${px(corner.y)}) translate(-50%, -50%)`;
       const can = planting !== undefined && canRewater(this.#rules, planting, now);
@@ -1729,7 +1738,7 @@ export class Farming3DView implements ScreenView {
 
   #plotUi(plot: number) {
     const tag = document.createElement('div');
-    tag.className = 'fa-tag';
+    tag.className = 'ui-pill fa-tag';
     tag.dataset.plot = String(plot);
     const sign = document.createElement('button');
     sign.type = 'button';
@@ -1743,7 +1752,7 @@ export class Farming3DView implements ScreenView {
     // Small kit buttons over the plot, placed by #placeTags.
     const skip = uiButton('⏩ Skip', {
       variant: 'secondary',
-      size: 'sm',
+      size: 'tag',
       className: 'fa-plot-button fa-skip',
       ariaLabel: `Skip: plant plot ${String(plot + 1)} now`,
       onTap: () => {
@@ -1754,8 +1763,8 @@ export class Farming3DView implements ScreenView {
     skip.dataset.plot = String(plot);
     const rewater = uiButton(`💧 +${String(this.#rules.rewater.bonus)}`, {
       variant: 'secondary',
-      size: 'sm',
-      className: 'fa-plot-button fa-rewater',
+      size: 'tag',
+      className: 'fa-plot-button fa-rewater ui-pulse',
       ariaLabel: `Re-water plot ${String(plot + 1)}`,
       onTap: () => {
         this.#sfx.unlock();
@@ -1820,15 +1829,7 @@ export class Farming3DView implements ScreenView {
   }
 
   #stars(stars: number): void {
-    this.#ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    fillCardStars(this.#ui.cardStars, stars);
     for (let index = 0; index < stars; index++) {
       window.setTimeout(
         () => {

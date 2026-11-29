@@ -32,8 +32,8 @@ export class FarmMenu {
     this.element.hidden = true;
     this.element.setAttribute('role', 'dialog');
     this.element.setAttribute('aria-label', 'Farm plots');
-    const card = el('div', 'fa-menu-card');
-    const title = el('div', 'fa-menu-title', 'Farm plots');
+    const card = el('div', 'ui-card fa-menu-card');
+    const title = el('div', 'ui-card-title fa-menu-title', 'Farm plots');
     this.#head = el('div', 'fa-menu-head');
     this.#list = el('div', 'fa-menu-list');
     const close = uiButton('Close', { variant: 'secondary', onTap: onClose });
@@ -78,7 +78,7 @@ export class FarmMenu {
     this.#head.textContent = `👷 ${String(tended)} of ${String(game.plots)} plots tended · ${String(free)} free`;
     this.#list.replaceChildren(
       ...rows.map((row) => {
-        const line = el('div', 'fa-menu-row');
+        const line = el('div', 'ui-card-row fa-menu-row');
         line.dataset.plot = String(row.plot);
         const name = el('div', 'fa-menu-name', `Plot ${String(row.plot + 1)}`);
         const state = el('div', 'fa-menu-state', row.state);
@@ -134,8 +134,8 @@ export class PinPicker {
     this.element = el('div', 'fa-menu fa-pins');
     this.element.hidden = true;
     this.element.setAttribute('role', 'dialog');
-    const card = el('div', 'fa-menu-card');
-    this.#title = el('div', 'fa-menu-title');
+    const card = el('div', 'ui-card fa-menu-card');
+    this.#title = el('div', 'ui-card-title fa-menu-title');
     this.#list = el('div', 'fa-pin-list');
     const close = uiButton('Cancel', {
       variant: 'secondary',

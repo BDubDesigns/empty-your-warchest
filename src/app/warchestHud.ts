@@ -485,7 +485,7 @@ export class WarchestHud {
     this.#anchor.setAttribute('role', 'button');
     this.#anchor.setAttribute('aria-label', 'Open the warchest');
     this.#count = document.createElement('div');
-    this.#count.className = 'warchest-count';
+    this.#count.className = 'ui-pill warchest-count';
     this.#gain = document.createElement('div');
     this.#gain.className = 'warchest-gain';
     this.#anchor.append(this.#count, this.#gain);
