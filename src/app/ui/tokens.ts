@@ -62,9 +62,19 @@ export const tokens = {
   text: { xs: 11, sm: 13, md: 15, lg: 18, xl: 22, xxl: 28 },
   /**
    * Control sizes in px: button heights and the square icon button. `tag` is the small button on a
-   * thing in the scene (a plot's Skip); its touch area still reaches `touch` round it.
+   * thing in the scene (a plot's Skip); its touch area still reaches `touch` round it. `signPost`
+   * is how long a sign's post (its pointer) is.
    */
-  size: { buttonSm: 44, button: 56, buttonLg: 64, icon: 52, chip: 52, tag: 30, touch: 40 },
+  size: {
+    buttonSm: 44,
+    button: 56,
+    buttonLg: 64,
+    icon: 52,
+    chip: 52,
+    tag: 30,
+    touch: 40,
+    signPost: 8,
+  },
   shadow: {
     /** Under a raised control: a hard lip, then a soft drop. */
     raised: '0 3px 0 #1a120a, 0 5px 10px rgb(0 0 0 / 0.35)',

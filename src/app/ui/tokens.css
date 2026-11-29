@@ -55,6 +55,7 @@
   --size-chip: 52px;
   --size-tag: 30px;
   --size-touch: 40px;
+  --size-sign-post: 8px;
   --shadow-raised: 0 3px 0 #1a120a, 0 5px 10px rgb(0 0 0 / 0.35);
   --shadow-pressed: 0 1px 0 #1a120a, 0 2px 4px rgb(0 0 0 / 0.3);
   --shadow-panel: 0 4px 12px rgb(0 0 0 / 0.45);

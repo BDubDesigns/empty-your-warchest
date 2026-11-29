@@ -1,5 +1,6 @@
 /*
- * Sign (sign.ts): a wooden board over a thing in the scene, on a short post that points at it.
+ * Sign (sign.ts): a wooden board over a thing in the scene, on a short post that points at it
+ * (straight down, or turned toward it by aimSign).
  *   .ui-sign          the board: the panel's dark wood and gold edge, the name in Cinzel.
  *   .ui-sign-detail   a quieter second line (a level, what it makes); empty, it's gone.
  *   .ui-sign-locked   not open yet: greyed, as a locked chip.
@@ -23,17 +24,20 @@
   pointer-events: none;
 }
 
-/* The post, down to what it names. */
+/* The post, down to what it names: turned (--ui-sign-turn, set by aimSign) to point at it when the
+ * sign has been kept on screen away from it. */
 .ui-sign::after {
   content: '';
   position: absolute;
   top: 100%;
   left: 50%;
   width: 4px;
-  height: 8px;
+  height: var(--size-sign-post);
   margin-left: -2px;
   border-radius: 0 0 2px 2px;
   background: var(--wood-deep);
+  transform: rotate(var(--ui-sign-turn, 0deg));
+  transform-origin: 50% 0;
 }
 
 .ui-sign-name {

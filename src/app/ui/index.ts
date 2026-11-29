@@ -29,4 +29,4 @@ export {
   type CardOptions,
 } from './card';
 export { Flashes, type FlashTone, type FlashOptions } from './flash';
-export { uiSign, setSign, type Sign, type SignText } from './sign';
+export { uiSign, setSign, aimSign, type Sign, type SignText } from './sign';

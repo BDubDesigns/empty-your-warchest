@@ -5,7 +5,7 @@ import { el } from './dom';
 import { Flashes, type FlashTone } from './flash';
 import { hudLayout } from './hud';
 import { setMeterStar, uiHint, uiPill, uiStarMeter } from './panel';
-import { setSign, uiSign } from './sign';
+import { aimSign, setSign, uiSign } from './sign';
 import { tokens } from './tokens';
 import { scrollTray } from './tray';
 import './kitPage.css';
@@ -75,10 +75,11 @@ function variantRow(label: string, options: ButtonOptions): HTMLElement {
   );
 }
 
-/** A star meter with `lit` stars, its bar part filled and a line under. */
-function demoSign(detail?: string, locked = false): HTMLElement {
+/** A sign, its post pointing `aim` (across, down) from its foot: straight down by default. */
+function demoSign(detail?: string, locked = false, aim: [number, number] = [0, 1]): HTMLElement {
   const sign = uiSign(locked ? 'ui-sign-locked' : '');
   setSign(sign, { icon: '🪚', name: 'Workbench', ...(detail !== undefined && { detail }) });
+  aimSign(sign, ...aim);
   return sign.root;
 }
 
@@ -268,6 +269,10 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
       section(
         "Signs (the camp's): far, near (level and what it makes), not open yet",
         row(demoSign(), demoSign('Lv 12 · Logs → staves'), demoSign('Lv 1 · Logs', true)),
+      ),
+      section(
+        'Signs kept on screen away from what they name: the post points at it (left, right)',
+        row(demoSign(undefined, false, [-40, 30]), demoSign(undefined, false, [60, 20])),
       ),
       section(
         'Star meters: none, one, two, three lit; with a bar; after a cabin hit',
