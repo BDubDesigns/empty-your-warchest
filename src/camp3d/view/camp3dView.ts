@@ -47,6 +47,9 @@ const FLING_WINDOW = 0.1;
 /** Slower than this (m/s), a glide stops. */
 const GLIDE_STOP = 0.05;
 
+/** A box nowhere near the screen (CSS px). */
+const OFF_SCREEN = { left: -1e6, top: -1e6, right: -1e6, bottom: -1e6 };
+
 /** A finger (or the mouse) down on the canvas: where it is now (CSS px in the canvas). */
 type Touch = [number, number];
 
@@ -295,16 +298,17 @@ export class Camp3DView implements ScreenView {
     const key = `${this.#target.join(',')},${String(this.#fitDistance * this.#zoom)}`;
     if (key === this.#placedKey) return;
     this.#placedKey = key;
+    const boxes = this.#screenBoxes();
     const signs = this.#signs;
     if (signs) {
       if (signs.changesAt(this.#zoom)) signs.refresh(this.#zoom);
       const canvas = this.#renderer.domElement;
-      signs.place((at) => this.#project(at), canvas.clientWidth, canvas.clientHeight);
+      signs.place((at) => this.#project(at), boxes, canvas.clientWidth, canvas.clientHeight);
     }
     // For the e2e tests: where each station's tap box is now.
     this.#element.dataset.zoom = this.#zoom.toFixed(2);
     this.#element.dataset.taps = JSON.stringify(
-      this.#screenBoxes().map(({ station, left, top, right, bottom }) => ({
+      boxes.map(({ station, left, top, right, bottom }) => ({
         station,
         left: Math.round(left),
         top: Math.round(top),
@@ -538,6 +542,8 @@ export class Camp3DView implements ScreenView {
         for (const z of [tap.min[1], tap.max[1]]) {
           for (const y of [0, tap.height]) {
             point.set(x, y, z).project(this.#camera);
+            // Behind the camera (zoomed in, the camp's front is): it would land mirrored.
+            if (point.z > 1) continue;
             const sx = ((point.x + 1) / 2) * width;
             const sy = ((1 - point.y) / 2) * height;
             left = Math.min(left, sx);
@@ -547,6 +553,8 @@ export class Camp3DView implements ScreenView {
           }
         }
       }
+      // Wholly behind the camera: nowhere on the screen, so nothing taps it or shows its sign.
+      if (left > right) return { station: tap.station, ...OFF_SCREEN };
       return { station: tap.station, left, top, right, bottom };
     });
   }

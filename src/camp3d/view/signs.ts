@@ -1,6 +1,7 @@
 import { setSign, uiSign, type Sign } from '../../app/ui';
 import type { Game } from '../../core';
 import type { CampTap } from '../../data';
+import type { ScreenBox } from '../logic/pick';
 import { campSignText, signsNear } from '../logic/signs';
 
 // The castle camp's signs: one over each station's building (or spot outside), from the kit
@@ -9,8 +10,9 @@ import { campSignText, signsNear } from '../logic/signs';
 // pixel ratio and cost no draw calls or texture memory on the Low tier. They take no touches: a tap
 // on one reaches the canvas, and the camp counts it as a tap on its station.
 
-/** How near the screen's sides a sign may go (CSS px). */
+/** How near the screen's edges a sign may go, and its post's height (sign.css) (CSS px). */
 const EDGE = 4;
+const POST = 8;
 
 /** Where a point in the scene is on the screen (CSS px in the canvas), if it's in front. */
 export type Project = (at: readonly [number, number, number]) => [number, number] | undefined;
@@ -52,18 +54,25 @@ export class CampSigns {
     return signsNear(this.#game.data, zoom) !== this.#near;
   }
 
-  /** Puts each sign over its spot, its post's foot there; one behind the camera or off is hidden. */
-  place(project: Project, width: number, height: number): void {
+  /**
+   * Puts each sign over its spot, its post's foot there, kept on the screen while any of its
+   * building is (`boxes`, each station's box on the screen): zoomed in on a building, its sign
+   * stays in view even when the spot over its roof has gone off the top. A building off the
+   * screen, or behind the camera, has its sign hidden.
+   */
+  place(project: Project, boxes: readonly ScreenBox[], width: number, height: number): void {
     for (const { tap, sign } of this.#signs) {
       const at = project(tap.sign);
-      const off = !at || at[0] < -100 || at[0] > width + 100 || at[1] < -60 || at[1] > height + 60;
+      const box = boxes.find((one) => one.station === tap.station);
+      const off =
+        !at || !box || box.right < 0 || box.left > width || box.bottom < 0 || box.top > height;
       sign.root.hidden = off;
       if (!at || off) continue;
-      // Kept on the screen at the sides (a building half off it still says what it is).
       const half = sign.root.offsetWidth / 2;
+      const tall = sign.root.offsetHeight + POST;
       const x = Math.min(width - half - EDGE, Math.max(half + EDGE, at[0]));
-      // Its post (8 px, sign.css) stands on the spot.
-      sign.root.style.transform = `translate(${(x - half).toFixed(1)}px, ${at[1].toFixed(1)}px) translateY(calc(-100% - 8px))`;
+      const y = Math.min(height - EDGE, Math.max(tall + EDGE, at[1]));
+      sign.root.style.transform = `translate(${(x - half).toFixed(1)}px, ${(y - tall).toFixed(1)}px)`;
     }
   }
 

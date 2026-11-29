@@ -149,7 +149,7 @@ export const camp = {
       kind: 'open',
       size: [4, 4, 1.2],
       // In the brazier's basket (1.6 × its 1.1 m), on the logs.
-      fire: { at: [0, 1.15, 0.3] },
+      fire: { at: [0, 1, 0.3] },
       props: [
         { node: 'FirePit', at: [0, 0, 0.3], scale: 1.6 },
         { node: 'Bench', at: [0, 0, -1.6] },
@@ -271,13 +271,13 @@ export const camp = {
   signs: { lift: 0.3, detail: 0.6 },
   fire: {
     flames: 3,
-    size: [0.9, 1.4],
+    size: [1.3, 2.6],
     core: '#ffd56a',
     tip: '#e2471b',
     flicker: { speed: 2.2, amount: 0.18 },
     embers: { count: 24, rise: 3, life: 1.8, spread: 0.5, size: 0.07 },
     glow: { color: '#ff9a3c', size: 4, opacity: 0.45 },
-    light: { color: '#ff9640', intensity: 30, distance: 10, flicker: 0.25, height: 0.6 },
+    light: { color: '#ff9640', intensity: 8, distance: 9, flicker: 0.25, height: 1.2 },
   },
   scene: {
     sky: '#a9c6dc',

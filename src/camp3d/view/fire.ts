@@ -31,7 +31,8 @@ function flameTexture(core: string, tip: string): THREE.Texture {
   return painted(64, (context) => {
     const gradient = context.createLinearGradient(0, 64, 0, 0);
     gradient.addColorStop(0, core);
-    gradient.addColorStop(0.55, tip);
+    gradient.addColorStop(0.2, core);
+    gradient.addColorStop(0.7, tip);
     gradient.addColorStop(1, 'rgba(0,0,0,0)');
     context.fillStyle = gradient;
     context.filter = 'blur(3px)';
@@ -157,7 +158,7 @@ export function buildFires(
             // Near its end an ember sinks out of sight under the ground (points have no fade).
             const [x, y, z] = emberAt(t, index, look.embers);
             const gone = emberAge(t, index, look.embers.life) > 0.92;
-            position.setXYZ(index, x, gone ? -1 : y + height * 0.3, z);
+            position.setXYZ(index, x, gone ? -100 : y + height * 0.3, z);
           }
           position.needsUpdate = true;
         }

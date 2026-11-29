@@ -2,7 +2,8 @@
 // the default view, zoomed in (the mouse wheel) on the fire pit and the workbench, and panned to
 // the left, the right and down the path to the farm. Prints what each costs to draw (the readout
 // at the bottom).
-// usage: node tools/camp/shots.mjs <the game's URL, e.g. http://localhost:5173/> <out dir> [prefix]
+// usage: node tools/camp/shots.mjs <the game's URL, e.g. http://localhost:5173/?debug> <out dir> [prefix]
+// (?debug shows the Debug button, which LEVEL needs.)
 // LEVEL=99: every skill set to that level first (Debug → Skills), for the signs' longest words.
 // ZOOM=1: only the default view and the zoomed-in ones (no pans).
 import { mkdir } from 'node:fs/promises';
@@ -75,20 +76,28 @@ for (const tier of quick ? ['high'] : ['high', 'low']) {
       const box = taps.find((one) => one.station === station);
       if (!box) throw new Error(`No tap box for ${station}`);
       await page.mouse.move((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-      for (let notch = 0; notch < 20; notch++) await page.mouse.wheel(0, -100);
+      for (let notch = 0; notch < 20; notch++) {
+        await page.mouse.wheel(0, -100);
+        // One at a time: Chrome coalesces wheel events that come together.
+        await page.waitForTimeout(150);
+      }
       await settled();
       await shot(`near-${station}`);
       for (let notch = 0; notch < 30; notch++) await page.mouse.wheel(0, 100);
       await settled();
     };
-    // Half way in: the signs' near words, a few buildings at once.
+    // Half way in (a zoom of 0.55, past the signs' near words), a few buildings at once. A
+    // wheel's notch is however many pixels the browser makes it, so it wheels until it's there.
     const halfOn = async (station) => {
       const taps = JSON.parse((await camp.getAttribute('data-taps')) ?? '[]');
       const box = taps.find((one) => one.station === station);
       if (!box) throw new Error(`No tap box for ${station}`);
       await page.mouse.move((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-      for (let notch = 0; notch < 4; notch++) await page.mouse.wheel(0, -100);
-      await settled();
+      for (let notch = 0; notch < 30; notch++) {
+        if (Number(await camp.getAttribute('data-zoom')) <= 0.55) break;
+        await page.mouse.wheel(0, -50);
+        await settled();
+      }
       await shot(`half-${station}`);
       for (let notch = 0; notch < 30; notch++) await page.mouse.wheel(0, 100);
       await settled();
