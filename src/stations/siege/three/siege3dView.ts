@@ -9,6 +9,14 @@ import type { ScreenView } from '../../../app/screen';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
+import {
+  holdZone,
+  hudLayout,
+  scrollTray,
+  uiButton,
+  uiChip,
+  type ButtonOptions,
+} from '../../../app/ui';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
 import type { LevelReveal } from '../../../app/levelReveal';
 import {
@@ -2091,25 +2099,30 @@ export class Siege3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
-      element.addEventListener('click', onTap);
-      return element;
+    const unlock = () => {
+      this.#sfx.unlock();
     };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
+    const chip = (className: string, onTap: () => void, size?: 'sm') =>
+      uiChip({ role: 'radio', className, onTap, onDown: unlock, ...(size ? { size } : {}) });
     const root = el('div', 'sg-ui');
+    // The HUD in the kit's zones: the spots and the round's state up top; the hint, then the
+    // shooting controls, at the bottom.
+    const hud = hudLayout('sg-hud');
     // The vantage points: tap one to shoot from there.
     const vantages = el('div', 'sg-vantages');
     vantages.setAttribute('role', 'radiogroup');
     vantages.setAttribute('aria-label', 'Vantage point');
     const vantageButtons = this.#deps.game.data.castle.vantages.map((vantage, index) => {
-      const element = button(vantage.name, 'sg-vantage', () => {
-        this.#goTo(index);
-      });
-      element.setAttribute('role', 'radio');
+      const element = chip(
+        'sg-vantage',
+        () => {
+          this.#goTo(index);
+        },
+        'sm',
+      );
+      element.textContent = vantage.name;
       element.dataset.vantage = vantage.id;
       vantages.append(element);
       return element;
@@ -2132,36 +2145,52 @@ export class Siege3DView implements ScreenView {
     modes.setAttribute('role', 'radiogroup');
     modes.setAttribute('aria-label', 'Shot');
     const modeButtons = (['aimed', 'barrage'] as const).map((mode) => {
-      const element = button('', 'sg-mode', () => {
+      const element = chip('sg-mode', () => {
         this.#mode = mode;
       });
-      element.setAttribute('role', 'radio');
       element.dataset.mode = mode;
       const name = el('span', 'sg-mode-name', mode === 'aimed' ? 'Aimed' : 'Barrage');
-      const cost = el('span', 'sg-mode-cost');
+      const cost = el('span', 'sg-mode-cost ui-chip-label');
       element.append(name, cost);
       modes.append(element);
       return { mode, element, cost };
     });
     // The last shot's path, on or off (kept on this phone).
-    const ghost = button('Ghost line', 'sg-ghost', () => {
-      this.#deps.ghost.set(this.#deps.ghost.value === 'on' ? 'off' : 'on');
-      this.#deps.logger.log('siege.ghost', { on: this.#deps.ghost.value === 'on' });
-    });
+    const small = { variant: 'secondary', size: 'sm' } as const;
+    const ghost = button(
+      'Ghost line',
+      () => {
+        this.#deps.ghost.set(this.#deps.ghost.value === 'on' ? 'off' : 'on');
+        this.#deps.logger.log('siege.ghost', { on: this.#deps.ghost.value === 'on' });
+      },
+      { ...small, className: 'sg-ghost' },
+    );
     // A Sense potion: every guard's outline in red through walls for a while (shown when there's one).
-    const potion = button('Sense', 'sg-potion', () => {
-      this.#drinkPotion();
-    });
+    const potion = button(
+      'Sense',
+      () => {
+        this.#drinkPotion();
+      },
+      { ...small, className: 'sg-potion' },
+    );
     // Ends the siege now, with what's done (a star for some), once it's confirmed.
-    const withdraw = button('Withdraw', 'sg-withdraw', () => {
-      this.#askWithdraw();
-    });
+    const withdraw = button(
+      'Withdraw',
+      () => {
+        this.#askWithdraw();
+      },
+      { ...small, className: 'sg-withdraw' },
+    );
     extras.append(ghost, potion, withdraw);
-    const fire = button('Fire', 'sg-fire', () => {
-      this.#fire();
-    });
+    const fire = button(
+      'Fire',
+      () => {
+        this.#fire();
+      },
+      { variant: 'danger', size: 'lg', className: 'sg-fire' },
+    );
     const shoot = el('div', 'sg-shoot');
-    shoot.append(modes, fire);
+    shoot.append(scrollTray(modes).tray, fire);
     controls.append(extras, shoot);
     // The crosshair, over the scene where the weapon's aimed.
     const crosshair = el('div', 'sg-crosshair');
@@ -2175,11 +2204,15 @@ export class Siege3DView implements ScreenView {
     const cardStars = el('div', 'w3d-stars sg-card-stars');
     const cardTitle = el('div', 'sg-card-title');
     const cardText = el('div', 'sg-card-text');
-    const cardButtons = el('div', 'sg-card-buttons');
-    const leave = button('Back to camp', 'sg-button sg-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const again = button('Again', 'sg-button', () => {
+    const cardButtons = el('div', 'sg-card-buttons ui-btn-row');
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const again = button('Again', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startRound();
@@ -2193,28 +2226,26 @@ export class Siege3DView implements ScreenView {
     confirm.setAttribute('aria-label', 'Withdraw from the siege?');
     const confirmTitle = el('div', 'sg-card-title', 'Withdraw from the siege?');
     const confirmText = el('div', 'sg-card-text');
-    const confirmButtons = el('div', 'sg-card-buttons');
-    const keepFighting = button('Keep fighting', 'sg-button', () => {
+    const confirmButtons = el('div', 'sg-card-buttons ui-btn-row');
+    const keepFighting = button('Keep fighting', () => {
       this.#answerWithdraw(false);
     });
-    const confirmWithdraw = button('Withdraw', 'sg-button sg-secondary', () => {
-      this.#answerWithdraw(true);
-    });
+    const confirmWithdraw = button(
+      'Withdraw',
+      () => {
+        this.#answerWithdraw(true);
+      },
+      { variant: 'secondary' },
+    );
     confirmButtons.append(keepFighting, confirmWithdraw);
     confirm.append(confirmTitle, confirmText, confirmButtons);
     confirm.hidden = true;
-    root.append(
-      crosshair,
-      vantages,
-      status,
-      timer,
-      objectives,
-      title,
-      hint,
-      controls,
-      card,
-      confirm,
-    );
+    // Up top, stacked under the level bar: the vantage points, the throws (or the timer), and
+    // the objectives.
+    hud.top.append(scrollTray(vantages).tray, status, timer, objectives);
+    hud.hint.append(hint);
+    hud.actions.append(controls);
+    root.append(crosshair, title, hud.root, card, confirm);
     this.#element.append(root);
     return {
       root,
@@ -2226,6 +2257,7 @@ export class Siege3DView implements ScreenView {
       title,
       hint,
       controls,
+      actions: hud.actions,
       modeButtons,
       fire,
       ghost,
@@ -2318,7 +2350,7 @@ export class Siege3DView implements ScreenView {
     }
     if (!round) {
       // The castle is still being built: no controls yet, and it says so.
-      ui.controls.hidden = ui.status.hidden = ui.objectives.hidden = true;
+      ui.actions.hidden = ui.status.hidden = ui.objectives.hidden = true;
       if (this.#rebuilding) ui.hint.textContent = 'Building the castle…';
       ui.hint.hidden = false;
       return;
@@ -2331,7 +2363,9 @@ export class Siege3DView implements ScreenView {
     // Withdraw's confirm goes once the round's over another way (every objective done).
     if (phase !== 'aim' && phase !== 'won') ui.confirm.hidden = true;
     const aiming = phase === 'aim' && ui.card.hidden && ui.confirm.hidden;
-    ui.controls.hidden = !aiming;
+    // Between throws they step out but keep their room, so the hint stays put.
+    ui.actions.hidden = false;
+    holdZone(ui.actions, !aiming);
     ui.vantages.hidden = !ui.card.hidden;
     ui.fire.disabled = !round.canThrow;
     ui.ghost.setAttribute('aria-pressed', String(this.#deps.ghost.value === 'on'));

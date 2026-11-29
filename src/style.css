@@ -1,17 +1,11 @@
 :root {
+  /* Colours, gaps, corners, type, shadows and timings come from the UI kit's tokens
+   * (src/app/ui/tokens.css, generated from tokens.ts). */
   color-scheme: dark;
-  --bg: #1b1f1a;
-  --fg: #f2ead3;
-  --muted: #9c9a8c;
-  --accent: #c8873a;
-  --accent-pressed: #9e6a2c;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  /* HUD spacing, shared: the clear gap between a tray and whatever sits beside or above it, and
-   * the screen margin trays keep. */
-  --hud-gap: 12px;
 }
 
 html,
@@ -52,24 +46,11 @@ body {
   display: block;
 }
 
+/* Back to camp: a kit button (src/app/ui), placed top left. */
 .shell-button {
   position: absolute;
   top: calc(var(--safe-top) + 12px);
   left: calc(var(--safe-left) + 12px);
-  min-height: 48px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--bg);
-  font:
-    700 16px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.shell-button:active {
-  background: var(--accent-pressed);
 }
 
 .screen-hint {
@@ -374,10 +355,6 @@ body:not([data-view='camp']) #build-label {
   color: var(--fg);
 }
 
-.w3d-ui button {
-  pointer-events: auto;
-}
-
 .w3d-perf {
   position: absolute;
   left: calc(var(--safe-left) + 10px);
@@ -428,31 +405,6 @@ body:not([data-view='camp']) #build-label {
 .w3d-summary[hidden],
 .w3d-marker[hidden] {
   display: none;
-}
-
-.w3d-button {
-  min-width: 64px;
-  min-height: 60px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--bg);
-  font:
-    700 24px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.w3d-button:active {
-  background: var(--accent-pressed);
-}
-
-.w3d-button:disabled {
-  opacity: 0.45;
-}
-
-.w3d-wide {
-  min-width: 160px;
 }
 
 .w3d-chop {
@@ -814,31 +766,14 @@ body:not([data-view='camp']) #build-label {
 }
 
 .w3d-summary-buttons {
-  display: flex;
-  gap: 10px;
   margin-top: 6px;
 }
 
 /* Ended early with trees still standing: going back to the round comes first. */
-.w3d-summary > .w3d-button {
+/* Ended early with trees still standing: going back to the round comes first. */
+.w3d-summary > .ui-btn {
   width: 100%;
   margin-top: 6px;
-  font-size: 20px;
-}
-
-.w3d-summary > .w3d-button[hidden] {
-  display: none;
-}
-
-.w3d-summary-buttons .w3d-button {
-  padding: 0 16px;
-  font-size: 18px;
-}
-
-.w3d-button.w3d-secondary {
-  border: 2px solid var(--accent);
-  background: transparent;
-  color: var(--accent);
 }
 
 /* The warchest in a station's HUD (src/app/warchestHud.ts): the 3D chest is drawn on its own
@@ -1100,22 +1035,8 @@ body:not([data-view='camp']) #build-label {
 }
 
 .warchest-close {
-  display: block;
   width: 100%;
-  min-height: 44px;
   margin-top: 14px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--bg);
-  font:
-    800 17px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.warchest-close:active {
-  background: var(--accent-pressed);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1132,29 +1053,11 @@ body:not([data-view='camp']) #build-label {
 }
 
 /* Woodcutting's fast-fall switch, from its unlock level: under Debug, a rare setting. */
+/* The fast-fall switch: a small kit toggle (lit while on), top left. */
 .w3d-fast {
   position: absolute;
   top: calc(var(--safe-top) + 112px);
   left: calc(var(--safe-left) + 12px);
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.4);
-  color: var(--accent);
-  font:
-    700 13px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.w3d-fast[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--bg);
-}
-
-.w3d-fast[hidden] {
-  display: none;
 }
 
 /* A level-up callout across the top of the clearing. */
@@ -1448,44 +1351,26 @@ body:not([data-view='camp']) #build-label {
   background: #f0705c;
 }
 
-/* Fell the rest: at 3 stars, under the live stars. */
+/* Fell the rest: at 3 stars, under the live stars. A small kit button that pops in, centred
+ * with margins (not a transform, which its press uses). */
 .w3d-fell-rest {
   position: absolute;
   top: calc(var(--safe-top) + 118px);
-  left: 50%;
-  transform: translateX(-50%);
-  min-height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 10px;
-  background: #f0cd5c;
-  color: #2a2110;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
-  font:
-    800 15px system-ui,
-    sans-serif;
-  white-space: nowrap;
-  touch-action: manipulation;
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin-inline: auto;
   z-index: 4;
   animation: w3d-fell-rest-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.w3d-fell-rest:active {
-  background: #d9b545;
-}
-
-.w3d-fell-rest[hidden],
-.w3d-summary > .w3d-fell-rest-summary[hidden] {
-  display: none;
-}
-
 @keyframes w3d-fell-rest-in {
   0% {
-    transform: translateX(-50%) scale(0.6);
+    scale: 0.6;
     opacity: 0;
   }
   100% {
-    transform: translateX(-50%) scale(1);
+    scale: 1;
     opacity: 1;
   }
 }
@@ -1493,12 +1378,6 @@ body:not([data-view='camp']) #build-label {
 /* While it shows, the fast-fall switch moves down out of its way. */
 .w3d-ui:has(.w3d-fell-rest:not([hidden])) .w3d-fast {
   top: calc(var(--safe-top) + 166px);
-}
-
-.w3d-summary > .w3d-button.w3d-fell-rest-summary {
-  background: #f0cd5c;
-  color: #2a2110;
-  font-size: 18px;
 }
 
 @media (max-width: 400px) {
@@ -1527,16 +1406,16 @@ body:not([data-view='camp']) #build-label {
 }
 
 .sp-ui {
-  /* Where the picker sits and how tall its tray is: the combo pill and hint stack above it with a
-   * clear gap (--hud-gap), so they read these too. */
-  --sp-picker-bottom: 100px;
-  --sp-picker-height: 85px;
-  --sp-reveal-width: 48px;
   position: absolute;
   inset: 0;
   pointer-events: none;
   font-family: system-ui, sans-serif;
   color: var(--fg);
+}
+
+/* The bottom of the HUD is in the kit's zones (src/app/ui/hud.ts): hint, sum, picker, buttons. */
+.sp-hud {
+  --hud-bottom: 28px;
 }
 
 .sp-ui button {
@@ -1634,30 +1513,22 @@ body:not([data-view='camp']) #build-label {
 }
 
 .sp-hint {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(
-    var(--safe-bottom) + var(--sp-picker-bottom) + var(--sp-picker-height) + var(--hud-gap) + 54px
-  );
-  text-align: center;
   font-size: 14px;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
 /* The plan as a sum: staves × each kept grain (cut ones struck through) = the total. */
 .sp-sum {
-  position: absolute;
-  left: 50%;
-  bottom: calc(
-    var(--safe-bottom) + var(--sp-picker-bottom) + var(--sp-picker-height) + var(--hud-gap)
-  );
-  transform: translateX(-50%);
   display: flex;
+  /* A long sum (many grains on a narrow phone) wraps onto a second line rather than off screen. */
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  box-sizing: border-box;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   padding: 6px 8px 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-lg);
   background: rgb(22 18 12 / 0.78);
   box-shadow:
     0 4px 14px rgb(0 0 0 / 0.35),
@@ -1762,31 +1633,23 @@ body:not([data-view='camp']) #build-label {
  * shows its blades in steel; the next one to open waits, dimmed, with its level.
  */
 .sp-picker {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--safe-bottom) + var(--sp-picker-bottom));
   /* The tray hugs its heads and sits centred on the screen (the two side columns share what is
    * left equally); the 💡 is in the left one, which never gets narrower than the 💡 plus a clear
-   * gap. A tray too wide for that slides right, 12px from the 💡 and the edge, and scrolls. */
+   * gap. A tray too wide for that slides right, a gap from the 💡 and the edge, and scrolls. */
+  --sp-side: minmax(calc(var(--size-icon) + var(--hud-gap)), 1fr);
   display: grid;
-  grid-template-columns:
-    minmax(calc(var(--sp-reveal-width) + var(--hud-gap)), 1fr)
-    minmax(0, max-content)
-    minmax(0, 1fr);
-  align-items: stretch;
-  padding-inline: var(--hud-gap);
+  grid-template-columns: var(--sp-side) minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
   pointer-events: none;
 }
 
 /* The 💡 matches the tray's height and sits in the middle of it. */
+/* The 💡 sits in the middle of the tray's height, at the left. */
 .sp-picker > .sp-reveal {
-  height: auto;
-  align-self: stretch;
   grid-column: 1;
   grid-row: 1;
   justify-self: start;
-  width: var(--sp-reveal-width);
 }
 
 .sp-picker > .hud-tray {
@@ -1795,44 +1658,9 @@ body:not([data-view='camp']) #build-label {
   max-width: 100%;
 }
 
-.sp-heads {
-  display: flex;
-  justify-content: safe center;
-  gap: 6px;
-  padding: 10px 14px calc(var(--hud-track-height) + var(--hud-track-gap) + 4px);
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-  pointer-events: auto;
-  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
-}
-
-.sp-heads::-webkit-scrollbar {
-  display: none;
-}
-
+/* A head chip (the kit's): the cut it makes, drawn on a log end, over its count. */
 .sp-head {
-  flex: none;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  width: 50px;
-  padding: 5px 0 3px;
-  border: 0;
-  border-radius: 14px;
-  background: rgb(22 18 12 / 0.62);
-  box-shadow: 0 3px 8px rgb(0 0 0 / 0.3);
-  color: var(--fg);
-  scroll-snap-align: center;
-  touch-action: manipulation;
-  transition:
-    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
-    background 0.18s,
-    box-shadow 0.18s;
-}
-
-.sp-head:active {
-  transform: scale(0.92);
+  width: 54px;
 }
 
 .sp-head-icon {
@@ -1866,84 +1694,16 @@ body:not([data-view='camp']) #build-label {
 }
 
 .sp-head-label {
-  font:
-    900 15px system-ui,
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-.sp-head-on {
-  transform: translateY(-6px);
-  background: linear-gradient(180deg, #f6dc8a, #c8873a);
-  box-shadow:
-    0 0 0 2px #fff4cf,
-    0 6px 16px rgb(240 205 92 / 0.45);
-  color: #2a1d0e;
+  font-size: 15px;
+  font-weight: 900;
 }
 
 .sp-head-on .sp-head-icon {
   transform: rotate(30deg) scale(1.08);
 }
 
-.sp-head-on .sp-head-cuts {
-  stroke: #e9eef0;
-  stroke-width: 2.2;
-}
-
-.sp-head-on .sp-head-hub {
-  fill: #e9eef0;
-}
-
-.sp-head-locked {
-  opacity: 0.5;
-}
-
-.sp-head-locked .sp-head-icon {
-  filter: grayscale(1);
-}
-
 .sp-head-locked .sp-head-label {
   font-size: 12px;
-}
-
-.sp-controls {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--safe-bottom) + 28px);
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-}
-
-.sp-button {
-  min-width: 64px;
-  min-height: 60px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--bg);
-  font:
-    700 22px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.sp-button:active {
-  background: var(--accent-pressed);
-}
-
-.sp-strike {
-  min-width: 160px;
-}
-
-.sp-button.sp-secondary {
-  border: 2px solid var(--accent);
-  background: transparent;
-  color: var(--accent);
-  font-size: 18px;
 }
 
 .sp-card {
@@ -1973,11 +1733,6 @@ body:not([data-view='camp']) #build-label {
   text-align: center;
   white-space: pre-line;
   line-height: 1.45;
-}
-
-.sp-card-buttons {
-  display: flex;
-  gap: 12px;
 }
 
 .sp-flashes {
@@ -2057,44 +1812,23 @@ body:not([data-view='camp']) #build-label {
   top: calc(var(--safe-top) + 96px);
 }
 
+/* On a narrow phone the level bar takes the second row (src/app/skillBar.ts): the tray goes under
+ * it, a clear gap below. */
+@media (max-width: 400px) {
+  .hud-tray.fm-dock {
+    top: calc(var(--safe-top) + 122px);
+  }
+}
+
+/* A rack size chip (the kit's): its staves over the word. */
 .fm-size {
-  display: grid;
-  justify-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 3px 4px;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  background: rgb(22 14 10 / 0.62);
-  color: var(--fg);
-  touch-action: manipulation;
-}
-
-.fm-size:active {
-  transform: scale(0.92);
-}
-
-.fm-size[aria-checked='true'] {
-  border-color: #f39a3b;
-  background: rgb(80 34 12 / 0.8);
-  box-shadow: 0 0 10px rgb(243 154 59 / 0.5);
-}
-
-.fm-size-locked {
-  opacity: 0.55;
+  min-width: 48px;
 }
 
 .fm-size-count {
   font:
     800 17px system-ui,
     sans-serif;
-}
-
-.fm-size-label {
-  font:
-    600 10px system-ui,
-    sans-serif;
-  color: var(--muted);
 }
 
 .fm-streak {
@@ -2288,35 +2022,6 @@ body:not([data-view='camp']) #build-label {
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
-.fm-button {
-  min-width: 64px;
-  min-height: 60px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--bg);
-  font:
-    700 22px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.fm-button:active {
-  background: var(--accent-pressed);
-}
-
-.fm-lay {
-  min-width: 200px;
-}
-
-.fm-button.fm-secondary {
-  border: 2px solid var(--accent);
-  background: transparent;
-  color: var(--accent);
-  font-size: 18px;
-}
-
 /* The grab ring round the rack's handle while it cooks: grab anywhere inside it. */
 .fm-grab {
   position: absolute;
@@ -2367,13 +2072,8 @@ body:not([data-view='camp']) #build-label {
   line-height: 1.45;
 }
 
-.fm-card-buttons {
-  display: flex;
-  gap: 12px;
-}
-
-/* Brewing (src/stations/brewing/three/brewing3dView.ts). Buttons and the end card share the fire
- * pit's (.fm-button, .fm-card). */
+/* Brewing (src/stations/brewing/three/brewing3dView.ts). The end card shares the fire pit's
+ * (.fm-card); its buttons, chips and trays are the UI kit's (src/app/ui). */
 .br-canvas {
   display: block;
   touch-action: none;
@@ -2568,22 +2268,14 @@ body:not([data-view='camp']) #build-label {
   bottom: calc(var(--safe-bottom) + 90px);
 }
 
+/* A jar (a kit chip): its colour (what it adds to the pot) in a disc behind its icon. */
 .br-jar {
-  position: relative;
-  display: grid;
-  justify-items: center;
   align-content: start;
   /* Five tiles fit on the tray across a narrow phone (12 px either side, then the tray's padding). */
-  width: min(76px, calc((100vw - 76px) / 5));
-  min-height: 86px;
-  padding: 4px 2px 0;
-  border: 2px solid rgb(0 0 0 / 0.45);
-  border-radius: 12px;
-  color: var(--fg);
-  font:
-    600 12px system-ui,
-    sans-serif;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+  width: min(72px, calc((100vw - 92px) / 5));
+  min-width: 0;
+  min-height: 80px;
+  padding: 3px 2px 2px;
   /* The finger drags, never scrolls or zooms. */
   touch-action: none;
   user-select: none;
@@ -2594,6 +2286,13 @@ body:not([data-view='camp']) #build-label {
 .br-jar-icon {
   width: 52px;
   height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--br-jar-colour) 0 52%,
+    color-mix(in srgb, var(--br-jar-colour) 60%, #3b2817) 53% 62%,
+    transparent 63%
+  );
   /* The icon carries its own sticker outline (drawn with it), so it reads on its tile. */
   pointer-events: none;
   filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.45));
@@ -2615,32 +2314,10 @@ body:not([data-view='camp']) #build-label {
 }
 
 .br-jar-name {
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  bottom: 3px;
-  padding: 1px 0;
-  border-radius: 6px;
-  background: rgb(30 22 14 / 0.7);
-  font-size: 11px;
-}
-
-.br-jar-count {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 22px;
-  padding: 1px 4px;
-  border-radius: 9px;
-  background: #3a2c1c;
-  font-weight: 800;
-  font-size: 11px;
-}
-
-/* None left: greyed, empty, its count still showing. */
-.br-jar-empty {
-  filter: grayscale(1);
-  opacity: 0.5;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .br-jar-empty .br-jar-icon {
@@ -2715,29 +2392,12 @@ body:not([data-view='camp']) #build-label {
     sans-serif;
 }
 
-.br-bottle-button {
-  min-width: 130px;
-}
-
 .br-ladle-button {
-  padding: 0 10px;
-  font-size: 18px;
-}
-
-.br-ui .br-ladle-button {
-  background: rgb(30 22 14 / 0.6);
+  gap: 6px;
 }
 
 .br-ladle-count {
   font-size: 13px;
-}
-
-.br-ladle-button:disabled {
-  opacity: 0.4;
-}
-
-.br-bottle-button:disabled {
-  opacity: 0.45;
 }
 
 /* Siege (src/stations/siege/three/siege3dView.ts). */
@@ -2762,41 +2422,28 @@ body:not([data-view='camp']) #build-label {
   display: none !important;
 }
 
-/* The vantage points: tap one to shoot from there. */
-.sg-vantages {
-  position: absolute;
-  top: calc(var(--safe-top) + 104px);
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
+/* The HUD is in the kit's zones (src/app/ui/hud.ts). Up top, under the level bar: the vantage
+ * points (word chips on a kit tray: tap one to shoot from there), the throws or the timer, and the
+ * objectives. At the bottom: the hint, then the controls. */
+.sg-hud {
+  /* Clear of Debug at the top left. */
+  --hud-top: 112px;
+  --hud-bottom: 14px;
 }
 
-.sg-vantage {
-  min-height: 38px;
-  padding: 0 12px;
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: rgb(22 18 14 / 0.62);
-  color: var(--fg);
-  font:
-    700 13px system-ui,
-    sans-serif;
-  touch-action: manipulation;
+.sg-hud > .ui-hud-top {
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.sg-vantage[aria-checked='true'] {
-  border-color: #f0cd5c;
-  background: rgb(80 50 12 / 0.8);
+/* On a narrow phone the level bar takes the second row: the top zone starts under it. */
+@media (max-width: 400px) {
+  .sg-hud {
+    --hud-top: 122px;
+  }
 }
 
 .sg-status {
-  position: absolute;
-  top: calc(var(--safe-top) + 150px);
-  left: 0;
-  right: 0;
   text-align: center;
   font:
     700 13px system-ui,
@@ -2806,10 +2453,6 @@ body:not([data-view='camp']) #build-label {
 
 /* Once the bell has rung: the time left until reinforcements arrive, where the throws were. */
 .sg-timer {
-  position: absolute;
-  top: calc(var(--safe-top) + 148px);
-  left: 50%;
-  transform: translateX(-50%);
   padding: 5px 14px;
   border: 2px solid #ff8a6a;
   border-radius: 999px;
@@ -2835,11 +2478,6 @@ body:not([data-view='camp']) #build-label {
 
 /* Just over the spot and shot buttons: up top it would cover the fort. */
 .sg-hint {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: calc(var(--safe-bottom) + 136px);
-  text-align: center;
   font-size: 14px;
   font-weight: 600;
   text-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
@@ -2847,10 +2485,6 @@ body:not([data-view='camp']) #build-label {
 
 /* The round's objectives, just under the throws (or the reinforcements' timer), each ticked off. */
 .sg-objectives {
-  position: absolute;
-  top: calc(var(--safe-top) + 186px);
-  left: 12px;
-  right: 12px;
   margin-block: 0;
   list-style: none;
   text-align: center;
@@ -2905,72 +2539,24 @@ body:not([data-view='camp']) #build-label {
 
 /* The ghost line, Sense and Withdraw, then how the ballista shoots, at the bottom. */
 .sg-controls {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--safe-bottom) + 14px);
   display: grid;
   justify-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .sg-extras {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
-.sg-withdraw {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 2px solid rgb(255 255 255 / 0.35);
-  border-radius: 999px;
-  background: rgb(20 16 12 / 0.55);
-  color: var(--fg);
-  font:
-    700 12px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-/* Aimed or Barrage: how the ballista shoots, and what it costs. */
-.sg-modes {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 16px;
-  background: rgb(20 16 12 / 0.62);
-}
-
+/* Aimed or Barrage (chips on a kit tray): how the ballista shoots, and what it costs. */
 .sg-mode {
-  display: grid;
-  justify-items: center;
   min-width: 86px;
-  min-height: 58px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--fg);
-  touch-action: manipulation;
-}
-
-.sg-mode[aria-checked='true'] {
-  background: var(--accent);
-  color: var(--bg);
 }
 
 .sg-mode-name {
-  font:
-    800 16px system-ui,
-    sans-serif;
-}
-
-.sg-mode-cost {
-  font:
-    600 12px system-ui,
-    sans-serif;
-  opacity: 0.85;
+  font-size: 16px;
 }
 
 /* A short line: fewer spears left than the throw takes. */
@@ -3014,67 +2600,7 @@ body:not([data-view='camp']) #build-label {
 .sg-shoot {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.sg-fire {
-  min-width: 92px;
-  min-height: 72px;
-  border: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #f0703c, #b8321a);
-  box-shadow: 0 4px 10px rgb(0 0 0 / 0.45);
-  color: #fff;
-  font:
-    900 20px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
-  touch-action: manipulation;
-}
-
-.sg-fire:active {
-  transform: scale(0.94);
-}
-
-.sg-fire:disabled {
-  opacity: 0.45;
-}
-
-/* The last shot's line, on or off. */
-.sg-ghost {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 2px solid rgb(255 255 255 / 0.35);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font:
-    700 12px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.sg-potion {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 2px solid rgb(255 90 90 / 0.6);
-  border-radius: 999px;
-  background: rgb(120 20 20 / 0.45);
-  color: #ffb0a8;
-  font:
-    700 12px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.sg-potion[aria-pressed='true'] {
-  border-color: #ff4a3a;
-  color: #fff;
-}
-
-.sg-ghost[aria-pressed='true'] {
-  border-color: #7fe8ff;
-  color: #7fe8ff;
+  gap: var(--hud-gap);
 }
 
 .sg-card {
@@ -3107,36 +2633,6 @@ body:not([data-view='camp']) #build-label {
   text-align: center;
   white-space: pre-line;
   line-height: 1.5;
-}
-
-.sg-card-buttons {
-  display: flex;
-  gap: 12px;
-}
-
-.sg-button {
-  min-width: 64px;
-  min-height: 56px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--bg);
-  font:
-    700 20px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.sg-button:active {
-  background: var(--accent-pressed);
-}
-
-.sg-button.sg-secondary {
-  border: 2px solid var(--accent);
-  background: transparent;
-  color: var(--accent);
-  font-size: 18px;
 }
 
 /* The shared "Leave this round?" card (src/app/leaveCard.ts). The layer dims the screen and takes
@@ -3178,38 +2674,8 @@ body:not([data-view='camp']) #build-label {
   line-height: 1.5;
 }
 
-.leave-buttons {
-  display: flex;
-  gap: 12px;
-}
-
-.leave-button {
-  min-width: 64px;
-  min-height: 56px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--bg);
-  font:
-    700 20px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.leave-button:active {
-  background: var(--accent-pressed);
-}
-
-.leave-button.leave-secondary {
-  border: 2px solid var(--accent);
-  background: transparent;
-  color: var(--accent);
-  font-size: 18px;
-}
-
-/* The bird hunt (src/stations/archery/three/archery3dView.ts). Buttons and the end card share the
- * fire pit's (.fm-button, .fm-card). */
+/* The bird hunt (src/stations/archery/three/archery3dView.ts). The end card shares the fire pit's
+ * (.fm-card); its buttons, chips and trays are the UI kit's (src/app/ui). */
 .ar-canvas {
   display: block;
   touch-action: none;
@@ -3307,47 +2773,17 @@ body:not([data-view='camp']) #build-label {
   bottom: calc(var(--safe-bottom) + 10px);
 }
 
+/* An arrow kind (a kit chip): how many, over its name. */
 .ar-kind {
-  display: grid;
-  justify-items: center;
   min-width: 56px;
-  min-height: 52px;
-  padding: 3px 6px;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  background: rgb(22 18 12 / 0.62);
-  color: var(--fg);
-  touch-action: manipulation;
-}
-
-.ar-kind:active {
-  transform: scale(0.92);
-}
-
-.ar-kind[aria-checked='true'] {
-  border-color: var(--accent);
-  background: rgb(60 44 20 / 0.82);
-}
-
-.ar-kind-none {
-  opacity: 0.45;
 }
 
 .ar-kind-count {
-  font:
-    800 18px system-ui,
-    sans-serif;
-}
-
-.ar-kind-name {
-  font:
-    600 11px system-ui,
-    sans-serif;
-  color: var(--muted);
+  font-size: 18px;
 }
 
 /* The fletcher's bench (src/stations/fletching/three/fletching3dView.ts). The end card shares the
- * fire pit's (.fm-button, .fm-card). */
+ * fire pit's (.fm-card); its buttons, chips and trays are the UI kit's. */
 .fl-canvas {
   display: block;
   touch-action: none;
@@ -3415,10 +2851,6 @@ body:not([data-view='camp']) #build-label {
 /* The batch picker (its buttons are the fire pit's rack sizes, .fm-size). */
 .hud-tray.fl-dock {
   top: calc(var(--safe-top) + 160px);
-}
-
-.fl-size {
-  min-width: 48px;
 }
 
 /* The made batch's count, big, as it pours into the chest. */
@@ -3511,30 +2943,8 @@ body:not([data-view='camp']) #build-label {
   gap: 10px;
 }
 
-.fl-tool {
-  min-height: 56px;
-  padding: 0 16px;
-  border: 2px solid var(--accent);
-  border-radius: 12px;
-  background: rgb(30 22 12 / 0.7);
-  color: var(--fg);
-  font:
-    700 17px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.fl-tool:active {
-  transform: scale(0.94);
-}
-
-.fl-tool:disabled {
-  opacity: 0.45;
-}
-
 .fl-bucket {
   margin-left: auto;
-  background: rgb(90 58 24 / 0.85);
 }
 
 /*
@@ -3695,11 +3105,9 @@ body:not([data-view='camp']) #build-label {
 }
 
 /*
- * Shared HUD panels (any station): a rounded, see-through dark panel, like the stars and sum pills.
- * .hud-tray holds a sideways-scrolling row (src/app/scrollTray.ts) and draws its scroll bar;
- * .hud-text-panel is the same look with no bar, for hints, tips and other on-screen text.
+ * The shared HUD text panel (any station): a rounded, see-through dark panel, like the stars and
+ * sum pills, for hints, tips and other on-screen text.
  */
-.hud-tray,
 .hud-text-panel {
   border-radius: 14px;
   background: rgb(22 18 12 / 0.55);
@@ -3723,96 +3131,6 @@ body:not([data-view='camp']) #build-label {
   display: none;
 }
 
-.hud-tray {
-  --hud-track-height: 4px;
-  --hud-track-inset: 14px;
-  --hud-track-gap: 5px;
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
-  pointer-events: auto;
-}
-
-/* Our own scroll bar: the thumb is the share in view. Only drawn when the row overflows. */
-.hud-tray-track {
-  position: absolute;
-  left: var(--hud-track-inset);
-  right: var(--hud-track-inset);
-  bottom: var(--hud-track-gap);
-  height: var(--hud-track-height);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.14);
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.hud-tray[data-overflow='false'] .hud-tray-track {
-  display: none;
-}
-
-.hud-tray-thumb {
-  height: 100%;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.6);
-}
-
-/*
- * A picker row on a tray that hugs it (fitTray in src/app/scrollTray.ts): the station's own
- * .xx-dock class sets where it sits (top or bottom). The row scrolls sideways if it ever overflows.
- */
-.hud-tray.hud-tray-fit {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  flex: none;
-  width: max-content;
-  max-width: calc(100% - 2 * var(--hud-gap));
-  margin: 0;
-}
-
-.hud-tray-fit > .hud-tray-row {
-  display: flex;
-  justify-content: safe center;
-  gap: 6px;
-  padding: 8px 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  pointer-events: auto;
-}
-
-.hud-tray-fit > .hud-tray-row::-webkit-scrollbar {
-  display: none;
-}
-
-/* Room under the row for the scroll bar, only when there is one. */
-.hud-tray-fit[data-overflow='true'] > .hud-tray-row {
-  padding-bottom: calc(var(--hud-track-height) + var(--hud-track-gap) + 4px);
-}
-
-/* A hidden row takes its tray with it. */
-.hud-tray-fit > .hud-tray-row[hidden],
-.hud-tray-fit:has(> .hud-tray-row[hidden]) {
-  display: none;
-}
-
-/* The shared "show the best" help (src/app/reveal.ts): the 💡 button, and the "Best: N" row with
- * Show me on a result card. */
-.reveal-button {
-  flex: none;
-  width: 48px;
-  height: 48px;
-  border: 2px solid var(--accent);
-  border-radius: 14px;
-  background: rgb(22 18 12 / 0.62);
-  font-size: 24px;
-  line-height: 1;
-  touch-action: manipulation;
-}
-
-.reveal-button:disabled {
-  opacity: 0.35;
-}
-
 .reveal-best {
   display: flex;
   align-items: center;
@@ -3825,19 +3143,6 @@ body:not([data-view='camp']) #build-label {
 
 .reveal-best[hidden] {
   display: none;
-}
-
-.reveal-show {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 2px solid var(--accent);
-  border-radius: 12px;
-  background: transparent;
-  color: var(--accent);
-  font:
-    700 18px system-ui,
-    sans-serif;
-  touch-action: manipulation;
 }
 
 /* The ghost of the best cuts, while it's on the log after a split. */
@@ -3870,7 +3175,7 @@ body:not([data-view='camp']) #build-label {
  * and the debug menu (10). The layer dims the screen and takes every tap, but only the button
  * confirms, once the card's cooldown ends (it fills over it, then shines); a tap elsewhere then
  * nudges it. Timings and sizes come from data (--lr-burst, --lr-sparkle, --lr-drip, --lr-bump*,
- * --lr-cooldown, --lr-shine). */
+ * --lr-shine; the button fills over the card's cooldown, as --ui-hold-ms). */
 .lr-layer {
   position: absolute;
   inset: 0;
@@ -4148,59 +3453,10 @@ body:not([data-view='camp']) #build-label {
   line-height: 1;
 }
 
+/* Its button is the kit's hold button (src/app/ui/button.css), which fills over the cooldown; the
+ * shine and the nudge are this card's own. */
 .lr-confirm {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  min-width: 150px;
-  min-height: 56px;
-  padding: 0 24px;
-  border: 0;
-  border-radius: 14px;
-  /* Dull until the cooldown ends: the colour fills in left to right over it (::before). */
-  background: #4d4436;
-  box-shadow: 0 4px 0 #2e281f;
-  color: rgb(27 31 26 / 0.75);
-  font:
-    900 22px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-  transition:
-    color 0.2s,
-    box-shadow 0.2s;
-}
-
-.lr-confirm::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(180deg, #e7a548, var(--accent));
-  transform: scaleX(0);
-  transform-origin: left;
-}
-
-.lr-go .lr-confirm::before {
-  animation: lr-fill var(--lr-cooldown) linear forwards;
-}
-
-@keyframes lr-fill {
-  to {
-    transform: none;
-  }
-}
-
-/* Ready: full colour, a glow, and one shine sweeping across. */
-.lr-layer[data-state='ready'] .lr-confirm {
-  box-shadow:
-    0 4px 0 #7a4f1c,
-    0 0 18px rgb(255 200 110 / 0.55);
-  color: var(--bg);
-}
-
-.lr-layer[data-state='ready'] .lr-confirm::before {
-  animation: none;
-  transform: none;
+  margin-top: 4px;
 }
 
 .lr-confirm::after {
@@ -4244,11 +3500,6 @@ body:not([data-view='camp']) #build-label {
   75% {
     transform: rotate(-2deg);
   }
-}
-
-.lr-layer[data-state='ready'] .lr-confirm:active {
-  transform: translateY(2px);
-  box-shadow: 0 2px 0 #7a4f1c;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,6 @@
 import type { LeaveAsk } from './leaveGuard';
 import { LeaveCard } from './leaveCard';
+import { uiButton } from './ui';
 
 /**
  * "Show the best" help, shared by every station that has one: a 💡 button, the card that asks
@@ -22,13 +23,12 @@ export const REVEAL_WORDING = {
 
 /** The 💡 button, for a station's own controls (style it with `.reveal-button`). */
 export function revealButton(onTap: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'reveal-button';
-  button.textContent = REVEAL_WORDING.button.label;
-  button.setAttribute('aria-label', REVEAL_WORDING.button.aria);
-  button.addEventListener('click', onTap);
-  return button;
+  return uiButton(REVEAL_WORDING.button.label, {
+    variant: 'icon',
+    className: 'reveal-button',
+    ariaLabel: REVEAL_WORDING.button.aria,
+    onTap,
+  });
 }
 
 /** The ask card, over a station's own screen (built once there). */
@@ -62,11 +62,12 @@ export function revealBestRow(
   const line = document.createElement('span');
   line.className = 'reveal-best-text';
   line.textContent = text;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'reveal-show';
-  button.textContent = REVEAL_WORDING.after;
-  button.addEventListener('click', onShow);
+  const button = uiButton(REVEAL_WORDING.after, {
+    variant: 'secondary',
+    size: 'sm',
+    className: 'reveal-show',
+    onTap: onShow,
+  });
   row.append(line, button);
   return { row, button };
 }

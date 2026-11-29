@@ -1,0 +1,255 @@
+/*
+ * Button (button.ts): the one button every screen uses. A raised face that presses in.
+ *   .ui-btn-primary    brass, ink text: the main action (Strike, Next log, Bottle it).
+ *   .ui-btn-secondary  dark stained wood, cream text: the other choices (Back to camp, tools).
+ *   .ui-btn-icon       the wood face, square, a gold glyph (↺ ↻ 💡 ✕).
+ *   .ui-btn-danger     red lacquer: the one big irreversible action (the siege's Fire).
+ *   .ui-btn-hold       a primary that fills in, left to right, before it can be pressed.
+ * Sizes: .ui-btn-sm (44px), the default (56px), .ui-btn-lg (64px); .ui-btn-wide for the main action.
+ * A toggle (aria-pressed='true') stays pressed in and lit gold. Disabled reads as dull, flat wood.
+ */
+.ui-btn {
+  --ui-btn-height: var(--size-button);
+  /* The face's lip: the dark edge under it that goes away as it presses in. */
+  --ui-btn-lip: var(--wood-deep);
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--ui-btn-height);
+  min-height: var(--ui-btn-height);
+  margin: 0;
+  /* A little more under the label than over it: the lip takes the bottom 3px. */
+  padding: 0 var(--space-4) 3px;
+  border: 2px solid var(--gold-deep);
+  border-radius: var(--radius-md);
+  font: 700 var(--text-lg) / 1.1 var(--font-display);
+  letter-spacing: 0.03em;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    transform var(--motion-fast) ease-out,
+    box-shadow var(--motion-fast) ease-out,
+    filter var(--motion-base),
+    opacity var(--motion-base);
+}
+
+.ui-btn[hidden] {
+  display: none;
+}
+
+.ui-btn:focus {
+  outline: none;
+}
+
+/* Keyboard focus only (never a tap): a gold ring outside the trim. */
+.ui-btn:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.ui-btn-primary,
+.ui-btn-hold[data-hold='ready'] {
+  --ui-btn-lip: var(--brass-shadow);
+  border-color: var(--gold);
+  background:
+    linear-gradient(180deg, rgb(255 244 214 / 0.45), transparent 22%),
+    linear-gradient(180deg, var(--brass) 0%, var(--brass-deep) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--brass-light),
+    inset 0 -4px 0 var(--ui-btn-lip),
+    var(--shadow-raised);
+  color: #2a1a0c;
+  text-shadow: 0 1px 0 rgb(255 232 180 / 0.55);
+}
+
+/* Wood: a dark stain with a faint grain running along the plank. */
+.ui-btn-secondary,
+.ui-btn-icon,
+.ui-btn-hold {
+  background:
+    repeating-linear-gradient(
+      176deg,
+      transparent 0 5px,
+      rgb(0 0 0 / 0.1) 5px 6px,
+      transparent 6px 11px,
+      rgb(255 230 190 / 0.04) 11px 12px
+    ),
+    linear-gradient(180deg, var(--wood-light) 0%, var(--wood-mid) 35%, var(--wood-dark) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 230 190 / 0.16),
+    inset 0 -3px 0 var(--ui-btn-lip),
+    var(--shadow-raised);
+  color: var(--fg);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+}
+
+.ui-btn-icon {
+  width: var(--size-icon);
+  min-width: var(--size-icon);
+  height: var(--size-icon);
+  min-height: var(--size-icon);
+  padding: 0 0 3px;
+  color: var(--gold);
+  font: 700 24px / 1 var(--font-body);
+}
+
+.ui-btn-danger {
+  --ui-btn-lip: var(--danger-deep);
+  border-color: var(--gold);
+  background:
+    linear-gradient(180deg, rgb(255 220 190 / 0.35), transparent 24%),
+    linear-gradient(180deg, var(--danger-light) 0%, var(--danger) 55%, var(--danger-deep) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 200 170 / 0.6),
+    inset 0 -4px 0 var(--ui-btn-lip),
+    var(--shadow-raised);
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 10 0 / 0.7);
+}
+
+.ui-btn-sm {
+  --ui-btn-height: var(--size-button-sm);
+  padding: 0 var(--space-3) 2px;
+  font-size: var(--text-sm);
+}
+
+.ui-btn-icon.ui-btn-sm {
+  width: var(--size-button-sm);
+  min-width: var(--size-button-sm);
+  height: var(--size-button-sm);
+  min-height: var(--size-button-sm);
+  padding: 0 0 2px;
+  font-size: 18px;
+}
+
+.ui-btn-lg {
+  --ui-btn-height: var(--size-button-lg);
+  font-size: var(--text-xl);
+}
+
+.ui-btn-icon.ui-btn-lg {
+  width: var(--size-button-lg);
+  min-width: var(--size-button-lg);
+  height: var(--size-button-lg);
+  min-height: var(--size-button-lg);
+  font-size: 28px;
+}
+
+.ui-btn-wide {
+  min-width: 160px;
+}
+
+/* A row of buttons on a card (Back to camp · Next): they share its width, and a long label
+ * wraps onto two lines rather than pushing past the card's edge. */
+.ui-btn-row {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.ui-btn-row > .ui-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  padding-inline: var(--space-2);
+  white-space: normal;
+  text-wrap: balance;
+}
+
+/* Pressed: the face sinks onto its lip. A toggle that's on stays down, lit gold. */
+.ui-btn:not(:disabled, [aria-disabled='true']):active,
+.ui-btn[aria-pressed='true'] {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 0.35),
+    inset 0 -1px 0 var(--ui-btn-lip),
+    var(--shadow-pressed);
+}
+
+.ui-btn-secondary[aria-pressed='true'],
+.ui-btn-icon[aria-pressed='true'] {
+  border-color: var(--gold);
+  color: var(--gold);
+  box-shadow:
+    inset 0 0 12px rgb(240 205 92 / 0.35),
+    inset 0 2px 4px rgb(0 0 0 / 0.35),
+    var(--shadow-pressed);
+}
+
+/* Disabled: flat and dull, so it never looks like it can be pressed. */
+.ui-btn:disabled,
+.ui-btn[aria-disabled='true'] {
+  cursor: default;
+  filter: grayscale(0.75) brightness(0.8);
+  opacity: 0.6;
+  box-shadow:
+    inset 0 -1px 0 var(--ui-btn-lip),
+    0 1px 0 rgb(0 0 0 / 0.3);
+}
+
+/* On and busy (a potion working): it stays lit rather than dull. */
+.ui-btn[aria-pressed='true']:disabled {
+  filter: none;
+  opacity: 1;
+}
+
+/*
+ * Hold to fill: wood until its time is up, the brass filling in left to right over
+ * --ui-hold-ms (data-hold='filling'), then a full primary (data-hold='ready').
+ */
+.ui-btn-hold {
+  isolation: isolate;
+  overflow: hidden;
+  color: rgb(242 234 211 / 0.7);
+}
+
+.ui-btn-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, var(--brass) 0%, var(--brass-deep) 100%);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.ui-btn-hold[data-hold='filling']::before {
+  animation: ui-hold-fill var(--ui-hold-ms, 1s) linear forwards;
+}
+
+/* Filling isn't disabled: it's on its way, so it keeps its colour (only the tap waits). */
+.ui-btn-hold:not([data-hold='ready']) {
+  cursor: default;
+  filter: none;
+  opacity: 1;
+  box-shadow:
+    inset 0 1px 0 rgb(255 230 190 / 0.16),
+    inset 0 -3px 0 var(--ui-btn-lip),
+    var(--shadow-raised);
+}
+
+.ui-btn-hold[data-hold='ready']::before {
+  transform: none;
+}
+
+@keyframes ui-hold-fill {
+  to {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn {
+    transition: none;
+  }
+}

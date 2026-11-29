@@ -1,5 +1,6 @@
-/* The farm (src/stations/farming/three/farming3dView.ts). The end card shares the fire pit's
- * (.fm-button, .fm-card); the flash and hint animations are the hunting stand's. */
+/* The farm (src/stations/farming/three/farming3dView.ts). Its buttons, chips and trays are the UI
+ * kit's (src/app/ui); the end card shares the fire pit's (.fm-card); the flash and hint animations
+ * are the hunting stand's. */
 .fa-canvas {
   display: block;
   touch-action: none;
@@ -152,48 +153,23 @@
 }
 
 /* Skip (an empty plot) or Re-water (past half its growing), on the plot. */
+/* Skip (an empty plot) or Re-water (past half its growing): small kit buttons, on the plot. */
 .fa-plot-button {
   position: absolute;
   left: 0;
   top: 0;
-  min-height: 32px;
-  padding: 0 9px;
-  border: 2px solid rgb(255 255 255 / 0.5);
-  border-radius: 999px;
-  background: rgb(30 22 12 / 0.7);
-  color: var(--fg);
-  white-space: nowrap;
-  font:
-    700 12px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.fa-skip {
-  opacity: 0.85;
 }
 
 .fa-rewater {
-  border-color: #6fb6e8;
-  background: rgb(24 54 80 / 0.85);
   animation: ar-pulse 1.6s ease-in-out infinite;
 }
 
+/* The farm management menu and the pin picker: a card over the farm. */
 /* The farm management menu and the pin picker: a card over the farm. */
 .fa-menu-button {
   position: absolute;
   top: calc(var(--safe-top) + 70px);
   right: calc(var(--safe-right) + 12px);
-  min-height: 40px;
-  padding: 0 12px;
-  border: 2px solid rgb(255 255 255 / 0.45);
-  border-radius: 12px;
-  background: rgb(30 22 12 / 0.75);
-  color: var(--fg);
-  font:
-    700 14px system-ui,
-    sans-serif;
-  touch-action: manipulation;
 }
 
 /* The card starts below the top buttons (Back to camp, Debug), so they never cover its title. */
@@ -263,19 +239,6 @@
   opacity: 0.85;
 }
 
-.fa-menu-pin,
-.fa-menu-worker {
-  min-height: 40px;
-  border: 2px solid rgb(255 255 255 / 0.35);
-  border-radius: 10px;
-  background: rgb(30 22 12 / 0.7);
-  color: var(--fg);
-  font:
-    700 14px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
 .fa-menu-pin {
   grid-area: pin;
 }
@@ -284,203 +247,19 @@
   grid-area: worker;
 }
 
-.fa-menu-worker.fa-on {
-  border-color: var(--accent);
-  background: rgb(90 58 24 / 0.9);
-}
-
-.fa-menu-worker:disabled {
-  opacity: 0.45;
-}
-
-/* In a round the hint sits over the tools. */
-[data-mode='round'] .fa-hint,
-[data-mode='rewater'] .fa-hint {
-  bottom: calc(var(--safe-bottom) + 156px);
-}
-
 /* The hint, on the shared HUD text panel (src/style.css). */
 .fa-hint {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: calc(var(--safe-bottom) + 96px);
   font-size: 15px;
   font-weight: 600;
 }
 
-/* In a round: the digging tools on a HUD tray (fitTray), and Sow (or Done) over it. */
-.fa-tools {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+/* The bottom of the HUD is in the kit's zones (src/app/ui/hud.ts): the hint, Sow or Done, then
+ * the tools' tray in a round or the seeds' tray on the farm. */
+.fa-hud {
+  --hud-bottom: var(--space-3);
 }
 
-.hud-tray.fa-tool-dock,
-.hud-tray.fa-seed-dock {
-  bottom: calc(var(--safe-bottom) + 12px);
-}
-
-.fa-go-row {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--safe-bottom) + 90px);
-  display: flex;
-  justify-content: center;
-}
-
-.fa-tool-row .fa-tool,
-.fa-seed-row .fa-seed {
-  flex: none;
-}
-
-.fa-tool {
-  flex: none;
-}
-
-.fa-tool {
-  min-height: 52px;
-  padding: 0 14px;
-  border: 2px solid #6fb6e8;
-  border-radius: 12px;
-  background: rgb(24 54 80 / 0.85);
-  color: var(--fg);
-  font:
-    700 17px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.fa-tool:active,
-.fa-seed:active {
-  transform: scale(0.94);
-}
-
-.fa-dig-tool {
-  border-color: rgb(255 255 255 / 0.35);
-  background: rgb(30 22 12 / 0.8);
-}
-
-.fa-tool-on {
-  border-color: var(--accent);
-  background: rgb(90 58 24 / 0.95);
-}
-
-.fa-cancel {
-  min-width: 52px;
-  border-color: rgb(255 255 255 / 0.35);
-  background: rgb(30 22 12 / 0.8);
-}
-
-.fa-go {
-  border-color: #8ef59a;
-  background: rgb(30 70 30 / 0.9);
-}
-
-.fa-go:disabled {
-  opacity: 0.4;
-}
-
-/* The seeds to plant, one button a crop on a HUD tray: tap to pick, then tap an empty plot. */
-.fa-seeds {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.fa-seed-row .fa-seed {
-  min-width: 140px;
-}
-
+/* A seed: a word chip on the kit's tray. */
 .fa-seed {
-  flex: none;
-}
-
-.fa-tool {
-  flex: none;
-}
-
-.fa-tool {
-  min-height: 52px;
-  padding: 0 14px;
-  border: 2px solid #6fb6e8;
-  border-radius: 12px;
-  background: rgb(24 54 80 / 0.85);
-  color: var(--fg);
-  font:
-    700 17px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.fa-tool:active,
-.fa-seed:active {
-  transform: scale(0.94);
-}
-
-.fa-dig-tool {
-  border-color: rgb(255 255 255 / 0.35);
-  background: rgb(30 22 12 / 0.8);
-}
-
-.fa-tool-on {
-  border-color: var(--accent);
-  background: rgb(90 58 24 / 0.95);
-}
-
-.fa-cancel {
-  min-width: 52px;
-  border-color: rgb(255 255 255 / 0.35);
-  background: rgb(30 22 12 / 0.8);
-}
-
-.fa-go {
-  border-color: #8ef59a;
-  background: rgb(30 70 30 / 0.9);
-}
-
-.fa-go:disabled {
-  opacity: 0.4;
-}
-
-/* The seeds to plant, one button a crop on a HUD tray: tap to pick, then tap an empty plot. */
-.fa-seeds {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--safe-bottom) + 12px);
-  display: flex;
-  justify-content: center;
-  padding-left: 12px;
-  pointer-events: none;
-}
-
-.fa-seed-row .fa-seed {
-  flex: none;
-  min-width: 150px;
-}
-
-.fa-seed {
-  flex: 1 1 0;
-  max-width: 190px;
-  min-height: 52px;
-  padding: 0 10px;
-  border: 2px solid rgb(255 255 255 / 0.35);
-  border-radius: 12px;
-  background: rgb(30 22 12 / 0.7);
-  color: var(--fg);
-  font:
-    700 16px system-ui,
-    sans-serif;
-  touch-action: manipulation;
-}
-
-.fa-seed-on {
-  border-color: var(--accent);
-  background: rgb(90 58 24 / 0.9);
-}
-
-.fa-seed:disabled {
-  opacity: 0.45;
+  white-space: nowrap;
 }

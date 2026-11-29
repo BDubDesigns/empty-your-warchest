@@ -1,0 +1,99 @@
+/*
+ * Tray (tray.ts): a dark wood board with gold trim that holds a row of chips. It hugs its chips
+ * and centres; a row too wide for the screen scrolls sideways inside it, with a thin gold scroll
+ * bar of our own along the bottom (only drawn when it scrolls). Its gaps are fixed: chips sit
+ * --space-2 apart and --space-2 in from the trim.
+ *
+ * In a HUD zone (hud.ts) it sits in the flow; .hud-tray-fit (fitTray) docks it on the scene
+ * instead, where the station's own .xx-dock class sets only how far from the top or bottom.
+ */
+.hud-tray {
+  --hud-track-height: 4px;
+  --hud-track-inset: 14px;
+  --hud-track-gap: 4px;
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  border: 2px solid var(--gold-deep);
+  border-radius: var(--radius-lg);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 13px,
+      rgb(0 0 0 / 0.14) 13px 14px,
+      transparent 14px 27px,
+      rgb(255 230 190 / 0.05) 27px 28px
+    ),
+    linear-gradient(180deg, var(--wood-mid), var(--wood-dark));
+  box-shadow:
+    inset 0 0 0 2px var(--wood-deep),
+    inset 0 2px 0 2px rgb(255 230 190 / 0.08),
+    var(--shadow-panel);
+  pointer-events: auto;
+}
+
+.hud-tray > .hud-tray-row {
+  display: flex;
+  justify-content: safe center;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.hud-tray > .hud-tray-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* Scrolling: the row fades at its ends, and leaves room for the scroll bar under it. */
+.hud-tray[data-overflow='true'] > .hud-tray-row {
+  padding-bottom: calc(var(--space-2) + var(--hud-track-height) + var(--hud-track-gap));
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+
+/* Our own scroll bar: the thumb is the share in view. */
+.hud-tray-track {
+  position: absolute;
+  left: var(--hud-track-inset);
+  right: var(--hud-track-inset);
+  bottom: var(--hud-track-gap);
+  height: var(--hud-track-height);
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.45);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hud-tray[data-overflow='false'] .hud-tray-track {
+  display: none;
+}
+
+.hud-tray-thumb {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--gold-deep);
+}
+
+/* Docked on the scene: centred across, a --hud-gap clear of each edge. */
+.hud-tray.hud-tray-fit {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  flex: none;
+  max-width: calc(100% - 2 * var(--hud-gap));
+  margin: 0;
+}
+
+/* A hidden row takes its tray with it. */
+.hud-tray > .hud-tray-row[hidden],
+.hud-tray:has(> .hud-tray-row[hidden]) {
+  display: none;
+}

@@ -1,0 +1,8 @@
+/* The UI kit's styles, in order: tokens first, then each component. Imported before style.css,
+ * so a screen's own rules (placing a piece) come after the kit's. */
+@import './tokens.css';
+@import './fonts.css';
+@import './button.css';
+@import './chip.css';
+@import './tray.css';
+@import './hud.css';

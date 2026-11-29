@@ -1,6 +1,7 @@
 import { cropById, cropsOpen, farmStation, growth, isRipe, ripeAt, type Game } from '../../../core';
 import type { Crop } from '../../../data';
 import { clockText } from '../../../app/clockText';
+import { uiButton, uiChip } from '../../../app/ui';
 
 /** What the menu and the pin picker need from the farm screen. */
 export interface FarmMenuDeps {
@@ -35,9 +36,7 @@ export class FarmMenu {
     const title = el('div', 'fa-menu-title', 'Farm plots');
     this.#head = el('div', 'fa-menu-head');
     this.#list = el('div', 'fa-menu-list');
-    const close = el('button', 'fm-button', 'Close');
-    close.type = 'button';
-    close.addEventListener('click', onClose);
+    const close = uiButton('Close', { variant: 'secondary', onTap: onClose });
     card.append(title, this.#head, this.#list, close);
     this.element.append(card);
     parent.append(this.element);
@@ -83,9 +82,13 @@ export class FarmMenu {
         line.dataset.plot = String(row.plot);
         const name = el('div', 'fa-menu-name', `Plot ${String(row.plot + 1)}`);
         const state = el('div', 'fa-menu-state', row.state);
-        const worker = el('button', 'fa-menu-worker', row.worker ? '👷 Tended' : '＋ Worker');
-        worker.type = 'button';
+        const worker = uiButton(row.worker ? '👷 Tended' : '＋ Worker', {
+          variant: 'secondary',
+          size: 'sm',
+          className: 'fa-menu-worker',
+        });
         worker.classList.toggle('fa-on', row.worker);
+        worker.setAttribute('aria-pressed', String(row.worker));
         worker.disabled = !row.worker && free === 0;
         worker.setAttribute(
           'aria-label',
@@ -96,8 +99,11 @@ export class FarmMenu {
           game.setPlotWorker(row.plot, !row.worker);
           this.refresh();
         });
-        const pin = el('button', 'fa-menu-pin', pinText(row.crop));
-        pin.type = 'button';
+        const pin = uiButton(pinText(row.crop), {
+          variant: 'secondary',
+          size: 'sm',
+          className: 'fa-menu-pin',
+        });
         pin.setAttribute('aria-label', `Pin a crop on plot ${String(row.plot + 1)}`);
         pin.addEventListener('click', () => {
           this.#deps.tap();
@@ -131,10 +137,11 @@ export class PinPicker {
     const card = el('div', 'fa-menu-card');
     this.#title = el('div', 'fa-menu-title');
     this.#list = el('div', 'fa-pin-list');
-    const close = el('button', 'fm-button fm-secondary', 'Cancel');
-    close.type = 'button';
-    close.addEventListener('click', () => {
-      this.hide();
+    const close = uiButton('Cancel', {
+      variant: 'secondary',
+      onTap: () => {
+        this.hide();
+      },
     });
     card.append(this.#title, this.#list, close);
     this.element.append(card);
@@ -156,10 +163,11 @@ export class PinPicker {
       const label = crop
         ? `${crop.icon} ${crop.name} · ${String(game.inventory.count(crop.seed))} seeds`
         : 'No crop';
-      const button = el('button', 'fa-seed', label);
-      button.type = 'button';
+      const button = uiChip({ className: 'fa-seed' });
+      button.textContent = label;
       button.dataset.crop = crop?.id ?? '';
       button.classList.toggle('fa-seed-on', crop?.id === pinned);
+      button.setAttribute('aria-pressed', String(crop?.id === pinned));
       button.addEventListener('click', () => {
         this.#tap();
         game.pin(this.#plot, crop?.id);

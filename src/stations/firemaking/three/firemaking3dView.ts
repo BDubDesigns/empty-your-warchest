@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
-import { fitTray } from '../../../app/scrollTray';
+import { fitTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
 import { itemText } from '../../../app/itemText';
 import type { ScreenView } from '../../../app/screen';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
@@ -1430,15 +1430,21 @@ export class Firemaking3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
+    const unlock = () => {
+      this.#sfx.unlock();
+    };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
+    // A plain button with no look of its own, for what's drawn by this screen (the fuel spots).
+    const spot = (className: string, onTap: () => void) => {
+      const element = el('button', className);
       element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
+      element.addEventListener('pointerdown', unlock);
       element.addEventListener('click', onTap);
       return element;
     };
+    const chip = (className: string, onTap: () => void) =>
+      uiChip({ role: 'radio', className, onTap, onDown: unlock });
     const root = el('div', 'fm-ui');
     const streak = el('div', 'fm-streak');
     streak.hidden = true;
@@ -1460,9 +1466,13 @@ export class Firemaking3DView implements ScreenView {
     const spotButtons: HTMLButtonElement[] = [];
     const controls = el('div', 'fm-controls');
     const fuel = el('div', 'fm-fuel');
-    const lay = button('Lay the rack', 'fm-button fm-lay', () => {
-      this.#round?.lay();
-    });
+    const lay = button(
+      'Lay the rack',
+      () => {
+        this.#round?.lay();
+      },
+      { size: 'lg', wide: true, className: 'fm-lay' },
+    );
     controls.append(fuel, lay);
     // The handle's grab ring while it cooks.
     const grab = el('div', 'fm-grab');
@@ -1471,11 +1481,15 @@ export class Firemaking3DView implements ScreenView {
     const cardStars = el('div', 'w3d-stars fm-card-stars');
     const cardTitle = el('div', 'fm-card-title');
     const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons');
-    const leave = button('Back to camp', 'fm-button fm-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const next = button('Next rack', 'fm-button', () => {
+    const cardButtons = el('div', 'fm-card-buttons ui-btn-row');
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const next = button('Next rack', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startRack();
@@ -1486,7 +1500,8 @@ export class Firemaking3DView implements ScreenView {
     root.append(streak, fitTray(sizes, 'fm-dock'), grab, hint, heat, spots, controls, card);
     this.#element.append(root);
     return {
-      button,
+      spot,
+      chip,
       root,
       streak,
       sizes,
@@ -1532,7 +1547,7 @@ export class Firemaking3DView implements ScreenView {
     ui.spotButtons.length = 0;
     ui.spots.replaceChildren();
     for (let spot = 0; spot < rack.spots; spot++) {
-      const element = ui.button('', 'fm-spot', () => {
+      const element = ui.spot('fm-spot', () => {
         this.#round?.tapSpot(spot);
       });
       element.setAttribute('aria-label', `Fuel spot ${String(spot + 1)}`);
@@ -1560,7 +1575,7 @@ export class Firemaking3DView implements ScreenView {
       ...entries.map(({ spots, needs }) => {
         const staves = spots * rules.rack.stavesPerSpot;
         const picked = needs === undefined && spots === this.#fireRules.rack.spots;
-        const element = ui.button('', 'fm-size', () => {
+        const element = ui.chip('fm-size', () => {
           if (needs !== undefined) {
             this.#flash(`A ${String(staves)}-stave rack opens at Firemaking ${String(needs)}`);
             return;
@@ -1571,7 +1586,6 @@ export class Firemaking3DView implements ScreenView {
           this.#deps.haptics.pulse(6);
           this.#startRack();
         });
-        element.setAttribute('role', 'radio');
         element.setAttribute('aria-checked', String(picked));
         element.setAttribute(
           'aria-label',
@@ -1579,9 +1593,9 @@ export class Firemaking3DView implements ScreenView {
             ? `${String(staves)}-stave rack`
             : `${String(staves)}-stave rack, opens at level ${String(needs)}`,
         );
-        if (needs !== undefined) element.classList.add('fm-size-locked');
+        if (needs !== undefined) element.classList.add('fm-size-locked', 'ui-chip-locked');
         element.dataset.spots = String(spots);
-        element.innerHTML = `<span class="fm-size-count">${String(staves)}</span><span class="fm-size-label">${
+        element.innerHTML = `<span class="fm-size-count">${String(staves)}</span><span class="fm-size-label ui-chip-label">${
           needs === undefined ? 'staves' : `Lv ${String(needs)}`
         }</span>`;
         return element;

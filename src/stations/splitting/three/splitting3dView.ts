@@ -29,7 +29,14 @@ import {
   drawSplitGrain,
 } from '../../../app/woodGrain';
 import { capturePointer } from '../../../app/pointer';
-import { scrollTray } from '../../../app/scrollTray';
+import {
+  holdZone,
+  hudLayout,
+  scrollTray,
+  uiButton,
+  uiChip,
+  type ButtonOptions,
+} from '../../../app/ui';
 import { REVEAL_WORDING, RevealCard, revealBestRow, revealButton } from '../../../app/reveal';
 import type { LevelReveal } from '../../../app/levelReveal';
 
@@ -1564,16 +1571,17 @@ export class Splitting3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, {
+        ...options,
+        onTap,
+        onDown: () => {
+          this.#sfx.unlock();
+        },
       });
-      element.addEventListener('click', onTap);
-      return element;
-    };
     const root = el('div', 'sp-ui');
+    // The bottom of the HUD in the kit's zones: hint, sum, picker, then the buttons.
+    const hud = hudLayout('sp-hud');
     const logName = el('div', 'sp-log-name');
     // The stars this plan would earn, and what each needs.
     const stars = el('div', 'sp-stars');
@@ -1598,18 +1606,34 @@ export class Splitting3DView implements ScreenView {
     const { tray, sync: syncScroll } = scrollTray(heads);
     picker.append(reveal, tray);
     const flashes = el('div', 'sp-flashes');
-    const controls = el('div', 'sp-controls');
-    const left = button('↺', 'sp-button sp-nudge', () => {
-      this.#round?.nudge(1);
-    });
-    const strike = button('Strike', 'sp-button sp-strike', () => {
-      this.#round?.strike();
-    });
-    const right = button('↻', 'sp-button sp-nudge', () => {
-      this.#round?.nudge(-1);
-    });
-    left.setAttribute('aria-label', 'Turn the cuts counter-clockwise');
-    right.setAttribute('aria-label', 'Turn the cuts clockwise');
+    const controls = hud.actions;
+    controls.classList.add('sp-controls');
+    const left = button(
+      '↺',
+      () => {
+        this.#round?.nudge(1);
+      },
+      {
+        variant: 'icon',
+        size: 'lg',
+        className: 'sp-nudge',
+        ariaLabel: 'Turn the cuts counter-clockwise',
+      },
+    );
+    const strike = button(
+      'Strike',
+      () => {
+        this.#round?.strike();
+      },
+      { size: 'lg', wide: true, className: 'sp-strike' },
+    );
+    const right = button(
+      '↻',
+      () => {
+        this.#round?.nudge(-1);
+      },
+      { variant: 'icon', size: 'lg', className: 'sp-nudge', ariaLabel: 'Turn the cuts clockwise' },
+    );
     controls.append(left, strike, right);
     // The turn of the cuts, in degrees.
     const turn = el('div', 'sp-turn');
@@ -1618,11 +1642,15 @@ export class Splitting3DView implements ScreenView {
     const cardStars = el('div', 'w3d-stars sp-card-stars');
     const cardTitle = el('div', 'sp-card-title');
     const cardText = el('div', 'sp-card-text');
-    const cardButtons = el('div', 'sp-card-buttons');
-    const leave = button('Back to camp', 'sp-button sp-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const next = button('Next log', 'sp-button', () => {
+    const cardButtons = el('div', 'sp-card-buttons ui-btn-row');
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const next = button('Next log', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startLog();
@@ -1637,13 +1665,20 @@ export class Splitting3DView implements ScreenView {
     // While the ghost is up: what it shows, and a way to skip it.
     const ghost = el('div', 'sp-ghost');
     const ghostText = el('span', 'sp-ghost-text');
-    const ghostDone = button('Done', 'sp-button sp-secondary', () => {
-      this.#endGhost(true);
-    });
+    const ghostDone = button(
+      'Done',
+      () => {
+        this.#endGhost(true);
+      },
+      { variant: 'secondary' },
+    );
     ghost.append(ghostText, ghostDone);
     ghost.hidden = true;
     card.hidden = true;
-    root.append(logName, stars, turn, hint, sum, picker, flashes, controls, card, ghost);
+    hud.hint.append(hint);
+    hud.readout.append(sum);
+    hud.selector.append(picker);
+    root.append(logName, stars, turn, hud.root, flashes, card, ghost);
     this.#element.append(root);
     return {
       root,
@@ -1654,6 +1689,7 @@ export class Splitting3DView implements ScreenView {
       hint,
       sum,
       picker,
+      selector: hud.selector,
       heads,
       syncScroll,
       reveal,
@@ -1688,11 +1724,11 @@ export class Splitting3DView implements ScreenView {
       ...(locked ? [{ count: locked.count, level: locked.level }] : []),
     ];
     const buttons = entries.map(({ count, level: needs }) => {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = `sp-head${needs === undefined ? '' : ' sp-head-locked'}`;
+      const item = uiChip({
+        role: 'radio',
+        className: `sp-head${needs === undefined ? '' : ' sp-head-locked ui-chip-locked'}`,
+      });
       item.dataset.count = String(count);
-      item.setAttribute('role', 'radio');
       item.setAttribute(
         'aria-label',
         needs === undefined
@@ -1733,14 +1769,19 @@ export class Splitting3DView implements ScreenView {
       document.body.dataset.splitting = phase;
     }
     if (!round) {
-      ui.controls.hidden = ui.picker.hidden = ui.sum.hidden = ui.stars.hidden = true;
+      holdZone(ui.controls, true);
+      holdZone(ui.selector, true);
+      ui.sum.hidden = ui.stars.hidden = true;
       ui.turn.hidden = true;
       ui.hint.textContent = '';
       return;
     }
     const kind = round.phase.kind;
     const planning = kind === 'plan';
-    ui.controls.hidden = ui.picker.hidden = ui.turn.hidden = !planning;
+    // Off while it swings and pumps, but holding their room, so the hint and sum stay put.
+    holdZone(ui.controls, !planning);
+    holdZone(ui.selector, !planning);
+    ui.turn.hidden = !planning;
     ui.reveal.disabled = !round.canReveal;
     ui.sum.hidden = kind === 'done';
     ui.stars.hidden = kind === 'done';
