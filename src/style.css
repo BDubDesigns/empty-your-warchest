@@ -1543,6 +1543,7 @@ body:not([data-view='camp']) #build-label {
    * clear gap (--hud-gap), so they read these too. */
   --sp-picker-bottom: 100px;
   --sp-picker-height: 85px;
+  --sp-reveal-width: 48px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1777,11 +1778,15 @@ body:not([data-view='camp']) #build-label {
   left: 0;
   right: 0;
   bottom: calc(var(--safe-bottom) + var(--sp-picker-bottom));
-  /* The 💡 on the left, the tray centred in the space beside it, a clear gap between the two. */
+  /* The tray hugs its heads and sits centred on the screen (the two side columns share what is
+   * left equally); the 💡 is in the left one, which never gets narrower than the 💡 plus a clear
+   * gap. A tray too wide for that slides right, 12px from the 💡 and the edge, and scrolls. */
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns:
+    minmax(calc(var(--sp-reveal-width) + var(--hud-gap)), 1fr)
+    minmax(0, max-content)
+    minmax(0, 1fr);
   align-items: stretch;
-  column-gap: var(--hud-gap);
   padding-inline: var(--hud-gap);
   pointer-events: none;
 }
@@ -1790,10 +1795,15 @@ body:not([data-view='camp']) #build-label {
 .sp-picker > .sp-reveal {
   height: auto;
   align-self: stretch;
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  width: var(--sp-reveal-width);
 }
 
 .sp-picker > .hud-tray {
-  justify-self: center;
+  grid-column: 2;
+  grid-row: 1;
   max-width: 100%;
 }
 
