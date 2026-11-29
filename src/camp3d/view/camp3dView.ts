@@ -64,6 +64,10 @@ export class Camp3DView implements ScreenView {
       }
     | undefined;
   #glide: Vec2 = [0, 0];
+  /** Where a tap (no pan) let go, until its click opens what's there. */
+  #tapAt: [number, number] | undefined;
+  /** The camera the element's tap boxes were last written for. */
+  #tapsKey = '';
   #frames: number[] = [];
   #readoutFrames: number[] = [];
   #readoutAt = 0;
@@ -119,6 +123,7 @@ export class Camp3DView implements ScreenView {
     this.#running = false;
     this.#renderer.setAnimationLoop(null);
     this.#drag = undefined;
+    this.#tapAt = undefined;
     this.#glide = [0, 0];
     this.#logFrames('leave');
     releaseContext(this.#renderer, this.#deps.logger, 'camp3d');
@@ -185,6 +190,7 @@ export class Camp3DView implements ScreenView {
     this.#stepGlide(Math.min(dt, 0.1));
     this.#place();
     this.#renderer.render(built.scene, this.#camera);
+    this.#noteTaps();
     const info = this.#renderer.info.render;
     this.#costs = { drawCalls: info.calls, triangles: info.triangles };
     if (time - this.#readoutAt > READOUT_MS) {
@@ -261,6 +267,7 @@ export class Camp3DView implements ScreenView {
       if (this.#drag || !this.#running) return;
       if (!capturePointer(canvas, event.pointerId)) return;
       const [x, y] = this.#local(event);
+      this.#tapAt = undefined;
       this.#glide = [0, 0];
       this.#drag = {
         pointerId: event.pointerId,
@@ -298,13 +305,23 @@ export class Camp3DView implements ScreenView {
         this.#glide = panVelocity(drag.samples, FLING_WINDOW);
         return;
       }
-      if (!cancelled) this.#tap(drag.startX, drag.startY);
+      // Not opened yet: the tap's click is still to come, and it would land on whatever is
+      // under the finger once the station shows (its card's Back to camp, say). The click opens it.
+      if (!cancelled) this.#tapAt = [drag.startX, drag.startY];
     };
     canvas.addEventListener('pointerup', (event) => {
       release(event, false);
     });
     canvas.addEventListener('pointercancel', (event) => {
       release(event, true);
+    });
+    // A tap ends with its click (after pointerup): the station opens on that, so the click is spent
+    // here, on the camp, and never reaches the station's screen (#64's white screens). A click with
+    // no tap before it (after a pan, a mouse's) does nothing.
+    canvas.addEventListener('click', () => {
+      const at = this.#tapAt;
+      this.#tapAt = undefined;
+      if (at && this.#running) this.#tap(at[0], at[1]);
     });
   }
 
@@ -364,6 +381,25 @@ export class Camp3DView implements ScreenView {
       y: Math.round(y),
     });
     if (station) this.#deps.onStationTap(station);
+  }
+
+  /**
+   * Each station's tap box on the screen, on the element for the e2e tests (CSS px in the canvas),
+   * written again only when the camera has moved.
+   */
+  #noteTaps(): void {
+    const key = `${this.#target.join(',')},${String(this.#distance)}`;
+    if (key === this.#tapsKey) return;
+    this.#tapsKey = key;
+    this.#element.dataset.taps = JSON.stringify(
+      this.#screenBoxes().map(({ station, left, top, right, bottom }) => ({
+        station,
+        left: Math.round(left),
+        top: Math.round(top),
+        right: Math.round(right),
+        bottom: Math.round(bottom),
+      })),
+    );
   }
 
   /** Each station's tap box on the screen now, for tests (CSS px in the canvas). */

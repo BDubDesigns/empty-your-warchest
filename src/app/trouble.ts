@@ -116,6 +116,11 @@ export function noteContext(gl: WebGLRenderingContext | WebGL2RenderingContext):
   contexts.add(gl);
 }
 
+/** Whether each screen's canvas should have its context now: shown ('live') or hidden. */
+const wanted = new WeakMap<HTMLCanvasElement, 'live' | 'released'>();
+/** Canvases hidden while their context was still being given back to them. */
+const waiting = new WeakSet<HTMLCanvasElement>();
+
 /**
  * Gives a hidden screen's context back to the browser. Its scene stays in memory; the renderer
  * uploads it again once the context is back. Logs what the screen had on the graphics card, so a
@@ -124,10 +129,30 @@ export function noteContext(gl: WebGLRenderingContext | WebGL2RenderingContext):
 export function releaseContext(renderer: ContextHolder, logger: EventLogger, screen: string): void {
   const gl = renderer.getContext();
   contexts.add(gl);
-  if (gl.isContextLost()) return;
+  const canvas = renderer.domElement;
+  wanted.set(canvas, 'released');
+  if (gl.isContextLost()) {
+    // Shown and hidden again before its context came back (a station left as it opened): the
+    // restore asked for is still on its way, and would leave a hidden screen holding a live
+    // context. Given back again as soon as it's here, unless it's been shown again by then.
+    if (!waiting.has(canvas)) {
+      waiting.add(canvas);
+      canvas.addEventListener(
+        'webglcontextrestored',
+        () => {
+          waiting.delete(canvas);
+          if (wanted.get(canvas) !== 'released' || gl.isContextLost()) return;
+          logger.log('gfx.releaseLate', { screen });
+          releaseContext(renderer, logger, screen);
+        },
+        { once: true },
+      );
+    }
+    return;
+  }
   const { geometries, textures } = renderer.info.memory;
   logger.log('gfx.release', { screen, geometries, textures, live: liveContexts() - 1 });
-  renderer.domElement.setAttribute(RELEASED, '');
+  canvas.setAttribute(RELEASED, '');
   renderer.forceContextLoss();
 }
 
@@ -135,5 +160,6 @@ export function releaseContext(renderer: ContextHolder, logger: EventLogger, scr
 export function restoreContext(renderer: ContextHolder): void {
   const gl = renderer.getContext();
   contexts.add(gl);
+  wanted.set(renderer.domElement, 'live');
   if (gl.isContextLost()) renderer.forceContextRestore();
 }
