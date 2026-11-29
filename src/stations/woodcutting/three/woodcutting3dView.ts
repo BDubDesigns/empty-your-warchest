@@ -394,6 +394,8 @@ export class Woodcutting3DView implements ScreenView {
   /** Levels gained by a chain whose logs haven't poured in yet: the callout waits for them. */
   #levelUpPending: { from: number; to: number } | undefined;
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #raycaster = new THREE.Raycaster();
   readonly #groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   #round!: WoodcuttingRound;
@@ -535,6 +537,7 @@ export class Woodcutting3DView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     restoreContext(this.#renderer);
     this.#hud.wake();
     const { game } = this.#deps;
@@ -607,6 +610,14 @@ export class Woodcutting3DView implements ScreenView {
     this.#renderer.setAnimationLoop((time) => {
       this.#loop(time);
     });
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -2516,6 +2527,7 @@ export class Woodcutting3DView implements ScreenView {
   // Frame
 
   #loop(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const realDt = Math.min(this.#timer.getDelta(), 0.05);
     this.#frameTimes.push(realDt * 1000);
@@ -2820,7 +2832,7 @@ export class Woodcutting3DView implements ScreenView {
     };
     const root = el('div', 'w3d-ui');
     const perf = el('div', 'w3d-perf');
-    const hint = el('div', 'w3d-hint');
+    const hint = el('div', 'w3d-hint hud-text-panel');
     const panel = el('div', 'w3d-panel');
     const aim = el('div', 'w3d-aim');
     const button = (label: string, action: () => void, wide = false) => {

@@ -287,6 +287,8 @@ export class Siege3DView implements ScreenView {
    */
   readonly #aimCamera = new THREE.PerspectiveCamera(50, 1, 0.5, 700);
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #sfx = new Sfx();
   readonly #hud: WarchestHud;
   readonly #skillBar: SkillBar;
@@ -512,6 +514,7 @@ export class Siege3DView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     this.#started = true;
     restoreContext(this.#renderer);
     this.#hud.wake();
@@ -542,6 +545,14 @@ export class Siege3DView implements ScreenView {
     const round = this.#round;
     if (!round || round.phase === 'done' || round.used === 0) return undefined;
     return `The ${countOf(round.used, 'spear')} you've thrown ${round.used === 1 ? 'is' : 'are'} lost.`;
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -1360,6 +1371,7 @@ export class Siege3DView implements ScreenView {
   // Loop
 
   #loop(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const frameDt = this.#timer.getDelta();
     const realDt = Math.min(frameDt, 0.05);
@@ -2099,18 +2111,18 @@ export class Siege3DView implements ScreenView {
       vantages.append(element);
       return element;
     });
-    const status = el('div', 'sg-status');
+    const status = el('div', 'sg-status hud-text-panel');
     // Once the bell has rung: the time left until reinforcements arrive, big, at the top.
     const timer = el('div', 'sg-timer');
     timer.setAttribute('role', 'timer');
     timer.setAttribute('aria-label', 'Reinforcements');
     timer.hidden = true;
     // The round's objectives, each ticked off as it's done.
-    const objectives = el('ul', 'sg-objectives');
+    const objectives = el('ul', 'sg-objectives hud-text-panel');
     objectives.setAttribute('aria-label', 'Objectives');
     const title = el('div', 'sg-title');
     title.hidden = true;
-    const hint = el('div', 'sg-hint');
+    const hint = el('div', 'sg-hint hud-text-panel');
     const controls = el('div', 'sg-controls');
     const extras = el('div', 'sg-extras');
     const modes = el('div', 'sg-modes');

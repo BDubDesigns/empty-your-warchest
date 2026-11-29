@@ -15,8 +15,9 @@ async function tapCampSpot(page: Page, spot: { x: number; y: number }): Promise<
 }
 
 test('every station and the chest can be entered and exited by touch', async ({ page }) => {
-  // Seven 3D stations to open, rendered in software on CI.
-  test.setTimeout(180_000);
+  // Eight 3D stations to open and leave (through the leave card), rendered in software on CI,
+  // where it runs about 2.5 times slower than locally.
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   // The simpler trees in the tree line: the detailed ones are slow in software rendering, and this

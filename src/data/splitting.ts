@@ -92,5 +92,7 @@ export const splitting = {
     buzzPumpMs: 18,
     buzzPumpBuildMs: 30,
     buzzBurstMs: 60,
+    revealSeconds: 0.35,
+    ghostSeconds: 4,
   },
 } satisfies GameDataInput['splitting'];

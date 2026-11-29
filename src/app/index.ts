@@ -185,6 +185,7 @@ export async function startApp(): Promise<void> {
     if (away) leaveGuard.phoneBack(backButton.action);
     else leaveGuard.campBack();
   });
+  let pausedScreen: ScreenId | undefined;
   const leaveGuard = new LeaveGuard({
     cost: () => {
       const id = switcher.current;
@@ -199,6 +200,12 @@ export async function startApp(): Promise<void> {
     leave: run(() => navigation.back()),
     exit: () => {
       phoneBack.exit();
+    },
+    pause: (paused) => {
+      // Resumes the screen that was frozen, even if the view has since changed under the card.
+      if (paused) pausedScreen = switcher.current;
+      if (pausedScreen !== undefined) screens[pausedScreen].pause?.(paused);
+      if (!paused) pausedScreen = undefined;
     },
     log: (type, data) => {
       logger.log(type, data);

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
+import { fitTray } from '../../../app/scrollTray';
 import { itemText } from '../../../app/itemText';
 import type { ScreenView } from '../../../app/screen';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
@@ -213,6 +214,8 @@ export class Firemaking3DView implements ScreenView {
   readonly #scene = new THREE.Scene();
   readonly #camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #raycaster = new THREE.Raycaster();
   readonly #sfx = new Sfx();
   readonly #fireSound: SoundLoop;
@@ -324,6 +327,7 @@ export class Firemaking3DView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     restoreContext(this.#renderer);
     this.#hud.wake();
     this.#resize();
@@ -345,6 +349,15 @@ export class Firemaking3DView implements ScreenView {
         ? `, and the ${itemText(game.data, game.data.firemaking.fuel, fuel)} you laid are burned`
         : '';
     return `The rack on the fire is lost${burned}.`;
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    if (paused) this.#fireSound.setVolume(0);
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -994,6 +1007,7 @@ export class Firemaking3DView implements ScreenView {
   // Loop
 
   #loop(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const realDt = Math.min(this.#timer.getDelta(), 0.05);
     const frozen = performance.now() < this.#frozenUntil;
@@ -1429,7 +1443,7 @@ export class Firemaking3DView implements ScreenView {
     const sizes = el('div', 'fm-sizes');
     sizes.setAttribute('role', 'radiogroup');
     sizes.setAttribute('aria-label', 'Rack size');
-    const hint = el('div', 'fm-hint');
+    const hint = el('div', 'fm-hint hud-text-panel');
     // The heat under each stave as bars, coloured by how each would come out at the best pull.
     const heat = el('div', 'fm-heat');
     heat.setAttribute('aria-label', 'Heat under each stave');
@@ -1466,7 +1480,7 @@ export class Firemaking3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.append(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(streak, sizes, grab, hint, heat, spots, controls, card);
+    root.append(streak, fitTray(sizes, 'fm-dock'), grab, hint, heat, spots, controls, card);
     this.#element.append(root);
     return {
       button,

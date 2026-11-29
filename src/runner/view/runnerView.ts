@@ -142,6 +142,8 @@ export class RunnerView implements ScreenView {
   readonly #scene = new THREE.Scene();
   readonly #camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #sfx = new Sfx();
   readonly #fx = new Rng('runner-view');
   #world = new THREE.Group();
@@ -229,6 +231,7 @@ export class RunnerView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     restoreContext(this.#renderer);
     this.#resize();
     this.#newRun(false);
@@ -244,6 +247,14 @@ export class RunnerView implements ScreenView {
     if (!this.#started || this.#sim.done || used === 0) return undefined;
     if (this.#deps.spearSource.value !== 'warchest') return undefined;
     return `The ${countOf(used, 'spear')} handed out ${used === 1 ? 'is' : 'are'} lost.`;
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -794,7 +805,7 @@ export class RunnerView implements ScreenView {
     const label = make('runner-label');
     const preview = make('runner-preview');
     preview.hidden = true;
-    const hint = make('runner-hint');
+    const hint = make('runner-hint hud-text-panel');
 
     const results = make('runner-results');
     results.hidden = true;
@@ -913,6 +924,7 @@ export class RunnerView implements ScreenView {
   // Loop
 
   #tick(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const realDt = Math.min(0.1, this.#timer.getDelta());
     const sim = this.#sim;

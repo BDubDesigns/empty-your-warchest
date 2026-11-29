@@ -5,6 +5,7 @@ import type { Haptics } from '../../../app/haptics';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
+import { fitTray } from '../../../app/scrollTray';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -91,6 +92,8 @@ export class Fletching3DView implements ScreenView {
   readonly #scene = new THREE.Scene();
   readonly #camera = new THREE.PerspectiveCamera(50, 1, 0.02, 80);
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #sfx = new Sfx();
   readonly #hud: WarchestHud;
   readonly #skillBar: SkillBar;
@@ -233,6 +236,7 @@ export class Fletching3DView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     restoreContext(this.#renderer);
     this.#hud.wake();
     this.#resize();
@@ -254,6 +258,14 @@ export class Fletching3DView implements ScreenView {
     const streak =
       round.batch.streak > 1 ? `, and your ×${String(round.batch.streak)} streak ends` : '';
     return `This batch of ${String(round.batch.arrows)} isn't made yet: nothing is used${streak}.`;
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -427,6 +439,7 @@ export class Fletching3DView implements ScreenView {
   // The loop
 
   #loop(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const dt = Math.min(this.#timer.getDelta(), 0.1);
     this.#clock += dt;
@@ -835,7 +848,7 @@ export class Fletching3DView implements ScreenView {
     // The made batch's count, big, as it goes to the chest.
     const count = el('div', 'fl-count');
     count.hidden = true;
-    const hint = el('div', 'fl-hint');
+    const hint = el('div', 'fl-hint hud-text-panel');
     hint.hidden = true;
     const tools = el('div', 'fl-tools');
     const bare = button('Bare', 'fl-tool fl-bare', () => {
@@ -864,7 +877,17 @@ export class Fletching3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.append(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, streak, supplies, sizes, flash, count, hint, tools, card);
+    root.append(
+      status,
+      streak,
+      supplies,
+      fitTray(sizes, 'fl-dock'),
+      flash,
+      count,
+      hint,
+      tools,
+      card,
+    );
     this.#element.append(root);
     return {
       button,

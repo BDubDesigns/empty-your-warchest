@@ -6,6 +6,7 @@ import { loadModel } from '../../../app/models';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
+import { fitTray } from '../../../app/scrollTray';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -125,6 +126,8 @@ export class Archery3DView implements ScreenView {
   readonly #scene = new THREE.Scene();
   readonly #camera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
   readonly #timer = new THREE.Timer();
+  /** Frozen behind the leave card: the loop skips the round and the drawing. */
+  #held = false;
   readonly #sfx = new Sfx();
   readonly #hud: WarchestHud;
   readonly #skillBar: SkillBar;
@@ -296,6 +299,7 @@ export class Archery3DView implements ScreenView {
   // ScreenView
 
   start(): void {
+    this.#held = false;
     restoreContext(this.#renderer);
     this.#hud.wake();
     this.#resize();
@@ -313,6 +317,14 @@ export class Archery3DView implements ScreenView {
     const flying = round.arrows.filter((arrow) => arrow.state === 'flying').length;
     if (flying === 0) return undefined;
     return `The ${countOf(flying, 'arrow')} still in the air ${flying === 1 ? 'is' : 'are'} lost.`;
+  }
+
+  /** The leave card is over this view: freeze it (the loop stops), or carry on. */
+  pause(paused: boolean): void {
+    if (this.#held === paused) return;
+    this.#held = paused;
+    // The first frame back shouldn't count the time spent paused.
+    if (!paused) this.#timer.reset();
   }
 
   stop(): void {
@@ -492,6 +504,7 @@ export class Archery3DView implements ScreenView {
   // The loop
 
   #loop(time: number): void {
+    if (this.#held) return;
     this.#timer.update(time);
     const realDt = Math.min(this.#timer.getDelta(), 0.1);
     this.#clock += realDt;
@@ -990,7 +1003,7 @@ export class Archery3DView implements ScreenView {
     const status = el('div', 'ar-status');
     const flash = el('div', 'ar-flash');
     flash.hidden = true;
-    const hint = el('div', 'ar-hint', 'Drag back to draw the bow · let go to shoot');
+    const hint = el('div', 'ar-hint hud-text-panel', 'Drag back to draw the bow · let go to shoot');
     hint.hidden = true;
     // The quiver: one button per arrow kind, with how many there are.
     const quiver = el('div', 'ar-quiver');
@@ -1026,7 +1039,7 @@ export class Archery3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.append(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, flash, hint, quiver, card);
+    root.append(status, flash, hint, fitTray(quiver, 'ar-dock'), card);
     this.#element.append(root);
     return { root, status, flash, hint, quiver, kinds, card, cardStars, cardTitle, cardText, next };
   }

@@ -40,6 +40,8 @@ export interface LeaveGuardDeps {
   leave(): void;
   /** Leaves the game (the phone's back at the camp). */
   exit(): void;
+  /** Freezes (or unfreezes) the station behind the card; the work clock keeps running. */
+  pause(paused: boolean): void;
   log(type: string, data: Record<string, unknown>): void;
 }
 
@@ -65,6 +67,8 @@ interface Pending {
 export class LeaveGuard {
   readonly #deps: LeaveGuardDeps;
   #pending: Pending | undefined;
+  /** Whether the station behind the card is frozen (so it is resumed exactly once). */
+  #frozen = false;
 
   constructor(deps: LeaveGuardDeps) {
     this.#deps = deps;
@@ -135,6 +139,7 @@ export class LeaveGuard {
     if (!this.#pending) return;
     this.#pending = undefined;
     this.#deps.prompt.hide();
+    this.#resume('dismissed');
   }
 
   /** The station took its own action away (its round ended): a card asking about it goes. */
@@ -144,6 +149,7 @@ export class LeaveGuard {
 
   #open(pending: Pending): void {
     this.#pending = pending;
+    this.#freeze(pending.kind);
     this.#deps.prompt.show(pending.ask, (go) => {
       this.#answer(go);
     });
@@ -154,6 +160,7 @@ export class LeaveGuard {
     if (!pending) return;
     this.#pending = undefined;
     this.#deps.prompt.hide();
+    this.#resume(go ? 'confirmed' : 'kept');
     this.#deps.log('app.leaveAsk', {
       station: this.#deps.where(),
       ask: pending.kind,
@@ -162,6 +169,21 @@ export class LeaveGuard {
       confirmed: go,
     });
     if (go) pending.go();
+  }
+
+  /** A station's card freezes what's behind it; the camp's "Leave the game?" has nothing to freeze. */
+  #freeze(kind: AskKind): void {
+    if (kind === 'game' || this.#frozen) return;
+    this.#frozen = true;
+    this.#deps.pause(true);
+    this.#deps.log('app.pause', { station: this.#deps.where(), reason: kind });
+  }
+
+  #resume(reason: 'kept' | 'confirmed' | 'dismissed'): void {
+    if (!this.#frozen) return;
+    this.#frozen = false;
+    this.#deps.pause(false);
+    this.#deps.log('app.resume', { station: this.#deps.where(), reason });
   }
 }
 

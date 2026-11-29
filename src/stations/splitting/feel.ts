@@ -76,6 +76,22 @@ export const splittingTunables: readonly Tunable[] = [
     step: 1,
   },
   { key: 'buzzBurstMs', label: 'Vibrate: burst (ms)', min: 0, max: 150, step: 1, more: true },
+  {
+    key: 'revealSeconds',
+    label: 'Show me: cuts turn over (s)',
+    min: 0,
+    max: 1.5,
+    step: 0.05,
+    more: true,
+  },
+  {
+    key: 'ghostSeconds',
+    label: 'Show me: ghost stays (s)',
+    min: 0.5,
+    max: 10,
+    step: 0.5,
+    more: true,
+  },
 ];
 
 export function splittingFeel(
