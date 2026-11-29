@@ -59,12 +59,20 @@ body {
   --level-bar-top: calc(var(--bar-row-1) + (var(--size-button-sm) - var(--size-level-bar)) / 2);
   --bar-clear: calc(var(--level-bar-top) + var(--size-level-bar) + var(--hud-gap));
   --bar-clear-debug: max(var(--bar-clear), calc(var(--bar-row-2) + var(--debug-room)));
+  /* The chest (src/app/warchestHud.ts, CHEST_SIZE square), a little under row 1's top so the open
+   * lid stays on screen. */
+  --chest-top: calc(var(--bar-row-1) + 10px);
+  --chest-size: 46px;
 }
 
-/* Too narrow for the level bar to fit between Back to camp and the chest: it takes row 2. */
+/* Too narrow for the level bar to fit between Back to camp and the chest: it takes row 2, and
+ * clear of the chest's count (at the chest's middle) above it. */
 @media (max-width: 400px) {
   body {
-    --level-bar-top: var(--bar-row-2);
+    --level-bar-top: max(
+      var(--bar-row-2),
+      calc(var(--chest-top) + (var(--chest-size) + var(--pill-height)) / 2 + var(--space-2))
+    );
   }
 }
 
@@ -700,12 +708,10 @@ body[data-debug-button='hidden'] {
    top is fine. */
 .warchest-hud {
   position: absolute;
-  /* A little under row 1's top (--bar-row-1), so it rises with a compact bar and its count stays
-   * clear of a level bar in row 2. */
-  top: calc(var(--safe-top) + var(--bar-row-1) + 10px);
+  top: calc(var(--safe-top) + var(--chest-top));
   right: calc(var(--safe-right) + 40px);
-  height: 46px;
-  min-width: 46px;
+  height: var(--chest-size);
+  min-width: var(--chest-size);
   padding-right: 52px;
   display: flex;
   align-items: center;

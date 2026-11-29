@@ -129,7 +129,8 @@
 /* The farm management menu and the pin picker: a kit card over the farm. */
 .fa-menu-button {
   position: absolute;
-  top: calc(var(--safe-top) + var(--bar-row-2));
+  /* Under the chest, at the right. */
+  top: calc(var(--safe-top) + var(--chest-top) + var(--chest-size) + var(--space-1));
   right: calc(var(--safe-right) + var(--hud-gap));
 }
 
@@ -140,7 +141,10 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: calc(var(--safe-top) + var(--bar-row-2) + var(--size-button-sm) + var(--hud-gap))
+  padding: calc(
+      var(--safe-top) + var(--chest-top) + var(--chest-size) + var(--space-1) +
+        var(--size-button-sm) + var(--hud-gap)
+    )
     var(--space-4) calc(var(--safe-bottom) + var(--space-4));
   background: rgb(0 0 0 / 0.45);
   pointer-events: auto;
