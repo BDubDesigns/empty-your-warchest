@@ -67,6 +67,27 @@ export interface CampTap {
   min: Vec2;
   max: Vec2;
   height: number;
+  /** Where its sign hangs (x, y, z): over the middle of its box, `signs.lift` over its top. */
+  sign: Vec3;
+}
+
+/** A fire burning in the camp (the fire pit's): where (x, y, z), and whose station it is. */
+export interface CampFire {
+  at: Vec3;
+  station: string | undefined;
+}
+
+/**
+ * Which building stands on each plot (plot id → building id; none, an empty plot). The camp's data
+ * gives the default; build mode (C2) will keep the player's own in the save, where a station may
+ * not be built yet or may have been moved. Everything the camp draws, its taps, signs and fires
+ * come from the plan, so the layout never assumes a building is on a given plot, or there at all.
+ */
+export type CampPlan = Readonly<Record<string, string | undefined>>;
+
+/** The camp's own plan, from its data: each plot's `building`. */
+export function defaultCampPlan(camp: Camp): CampPlan {
+  return Object.fromEntries(camp.plots.map((plot) => [plot.id, plot.building]));
 }
 
 export interface CampLayout {
@@ -78,6 +99,7 @@ export interface CampLayout {
   gate: { towers: LaidHouse[]; hinges: { at: Vec2; side: -1 | 1 }[]; z: number };
   plots: { id: string; min: Vec2; max: Vec2; empty: boolean }[];
   taps: CampTap[];
+  fires: CampFire[];
 }
 
 /** Turns (x, z) by `turn` radians about y, as three.js does (+z toward +x for a positive turn). */
@@ -261,11 +283,14 @@ function layStakes(camp: Camp): Stake[] {
   return stakes;
 }
 
-/** Where a building stands: its plot's middle, or the keep's spot. */
-function buildingSpots(camp: Camp): Map<string, Vec2> {
+/** Where each building stands, by the plan: its plot's middle, or the keep's spot. */
+function buildingSpots(camp: Camp, plan: CampPlan): Map<string, Vec2> {
   const spots = new Map<string, Vec2>();
   spots.set(camp.keep.building, camp.keep.at);
-  for (const plot of camp.plots) if (plot.building) spots.set(plot.building, plot.at);
+  for (const plot of camp.plots) {
+    const building = plan[plot.id];
+    if (building !== undefined) spots.set(building, plot.at);
+  }
   return spots;
 }
 
@@ -282,15 +307,27 @@ function buildingTapBox(camp: Camp, building: CampBuilding, at: Vec2): CampTap['
   ];
 }
 
-export function layoutCamp(camp: Camp): CampLayout {
-  const spots = buildingSpots(camp);
+/** A tap box's sign spot: over its middle, `lift` m over its top. */
+function signOver(camp: Camp, min: Vec2, max: Vec2, height: number): Vec3 {
+  return [(min[0] + max[0]) / 2, height + camp.signs.lift, (min[1] + max[1]) / 2];
+}
+
+/** Lays the camp out by `plan` (which building is on which plot; the data's own by default). */
+export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): CampLayout {
+  const spots = buildingSpots(camp, plan);
   const houses: LaidHouse[] = [];
   const tents: LaidTent[] = [];
   const props: CampPlaced[] = [];
   const taps: CampTap[] = [];
+  const fires: CampFire[] = [];
   for (const building of camp.buildings) {
     const at = spots.get(building.id);
+    // Not on the plan (not built yet): nothing of it is drawn, tapped or signed.
     if (!at) continue;
+    if (building.fire) {
+      const [x, y, z] = building.fire.at;
+      fires.push({ at: [at[0] + x, y, at[1] + z], station: building.station });
+    }
     if (building.kind === 'house') houses.push(layHouse(camp, building.id, building, at));
     if (building.kind === 'tent') {
       tents.push({ id: building.id, at, size: building.size, color: building.color });
@@ -302,25 +339,30 @@ export function layoutCamp(camp: Camp): CampLayout {
         building.kind === 'house'
           ? building.storeys * camp.storey + camp.module * Math.min(...building.modules) * 0.6
           : building.size[1];
-      // The props out front count too: a tap on the bench opens the shed.
+      // The props out front count too: a tap on the bench opens the shed. The sign is over the
+      // building itself.
       taps.push({
         station: building.station,
         name: building.name,
         min,
         max: [max[0], Math.max(max[1], at[1] + maxPropZ(building))],
         height,
+        sign: signOver(camp, min, max, height),
       });
     }
   }
   for (const spot of camp.outside) {
     for (const piece of spot.props) props.push(place(piece, spot.at));
     const [tx, tz, height] = spot.tap;
+    const min: Vec2 = [spot.at[0] - tx / 2, spot.at[1] - tz / 2];
+    const max: Vec2 = [spot.at[0] + tx / 2, spot.at[1] + tz / 2];
     taps.push({
       station: spot.station,
       name: spot.name,
-      min: [spot.at[0] - tx / 2, spot.at[1] - tz / 2],
-      max: [spot.at[0] + tx / 2, spot.at[1] + tz / 2],
+      min,
+      max,
       height,
+      sign: signOver(camp, min, max, height),
     });
   }
   const { middle, halfSize, gate } = camp.palisade;
@@ -346,9 +388,10 @@ export function layoutCamp(camp: Camp): CampLayout {
       id: plot.id,
       min: [plot.at[0] - plot.size[0] / 2, plot.at[1] - plot.size[1] / 2],
       max: [plot.at[0] + plot.size[0] / 2, plot.at[1] + plot.size[1] / 2],
-      empty: plot.building === undefined,
+      empty: plan[plot.id] === undefined,
     })),
     taps,
+    fires,
   };
 }
 

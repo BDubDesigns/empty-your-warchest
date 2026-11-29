@@ -7,6 +7,7 @@ import { scatter, type Placement } from '../../app/scatter';
 import { textureBytes } from '../../bench/logic/stats';
 import { Batch } from '../../castle/view/batch';
 import { block, drum, tidy, type Skin } from '../../castle/view/stonework';
+import { buildFires } from './fire';
 import { Rng } from '../../core';
 import type { GraphicsTier } from '../../core/graphics';
 import {
@@ -15,6 +16,7 @@ import {
   type Camp,
   type CampLayout,
   type CampPlaced,
+  type CampPlan,
   type LaidHouse,
 } from '../../data';
 
@@ -29,6 +31,8 @@ export interface CampScene {
   layout: CampLayout;
   /** Texture memory (MB) and the camp's own triangles and meshes, once its textures are in. */
   measure(): { textureMB: number; geometryMB: number; triangles: number; meshes: number };
+  /** Moves what moves on its own (the fire) to `t` s. */
+  animate(t: number): void;
   dispose(): void;
 }
 
@@ -89,11 +93,12 @@ function edgeFade(): THREE.CanvasTexture {
 }
 
 /**
- * Builds the camp for a graphics tier. `anisotropy` sharpens the ground and the walls seen at a
- * slant (at most what the GPU has).
+ * Builds the camp for a graphics tier, by `plan` (which building is on which plot). `anisotropy`
+ * sharpens the ground and the walls seen at a slant (at most what the GPU has).
  */
 export async function buildCampScene(
   camp: Camp,
+  plan: CampPlan,
   tier: GraphicsTier,
   anisotropy: number,
 ): Promise<CampScene> {
@@ -114,7 +119,7 @@ export async function buildCampScene(
     ...modelKeys.map((key) => loadModel(camp.models[key] ?? '')),
   ]);
   const modelByKey = new Map(modelKeys.map((key, index) => [key, models[index]]));
-  const layout = layoutCamp(camp);
+  const layout = layoutCamp(camp, plan);
 
   // The kit's materials, matte (Lambert, colour map only), by name.
   const materials = new Map<string, THREE.Material>();
@@ -604,6 +609,9 @@ export async function buildCampScene(
   });
   scene.add(treeGroup);
 
+  const fires = buildFires(camp, layout.fires, { light: look.fireLight, embers: look.embers });
+  scene.add(fires.group);
+
   const ownedMaterials = new Set<THREE.Material>([
     ...materials.values(),
     ...Object.values(own),
@@ -654,7 +662,11 @@ export async function buildCampScene(
         meshes,
       };
     },
+    animate(t) {
+      fires.animate(t);
+    },
     dispose() {
+      fires.dispose();
       campGroup.traverse((child) => {
         if (child instanceof THREE.Mesh) (child.geometry as THREE.BufferGeometry).dispose();
         if (child instanceof THREE.InstancedMesh) child.dispose();

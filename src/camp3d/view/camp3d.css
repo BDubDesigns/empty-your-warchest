@@ -8,6 +8,7 @@
 
 .camp3d-stats {
   position: absolute;
+  z-index: 1;
   left: 8px;
   bottom: calc(8px + env(safe-area-inset-bottom));
   margin: 0;
@@ -19,4 +20,23 @@
     12px/1.3 system-ui,
     sans-serif;
   pointer-events: none;
+}
+
+/* The signs over the buildings (signs.ts): laid over the canvas, never taking a touch. */
+.camp3d-signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.camp3d-sign {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.camp3d-sign[hidden] {
+  display: none;
 }

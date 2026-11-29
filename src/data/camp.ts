@@ -147,7 +147,9 @@ export const camp = {
       name: 'Fire pit',
       station: 'fire_pit',
       kind: 'open',
-      size: [4, 4, 1.6],
+      size: [4, 4, 1.2],
+      // In the brazier's basket (1.6 × its 1.1 m), on the logs.
+      fire: { at: [0, 1.15, 0.3] },
       props: [
         { node: 'FirePit', at: [0, 0, 0.3], scale: 1.6 },
         { node: 'Bench', at: [0, 0, -1.6] },
@@ -263,6 +265,19 @@ export const camp = {
     tapPx: 12,
     snapPx: 40,
     glide: 0.04,
+    // In to a quarter of the distance: a building nearly fills a phone's width.
+    zoom: { min: 0.25, ease: 12, wheel: 0.15, loosen: 1 },
+  },
+  signs: { lift: 0.3, detail: 0.6 },
+  fire: {
+    flames: 3,
+    size: [0.9, 1.4],
+    core: '#ffd56a',
+    tip: '#e2471b',
+    flicker: { speed: 2.2, amount: 0.18 },
+    embers: { count: 24, rise: 3, life: 1.8, spread: 0.5, size: 0.07 },
+    glow: { color: '#ff9a3c', size: 4, opacity: 0.45 },
+    light: { color: '#ff9640', intensity: 30, distance: 10, flicker: 0.25, height: 0.6 },
   },
   scene: {
     sky: '#a9c6dc',
@@ -291,6 +306,8 @@ export const camp = {
       // The stress test's lighter copy of the Quaternius tree (2,200 triangles, not 3,500).
       trees: { model: 'bench/village-lite/CommonTree_3.glb', woods: 24, round: 30 },
       decor: true,
+      fireLight: true,
+      embers: true,
       pixelRatio: 2,
       antialias: true,
     },
@@ -306,6 +323,10 @@ export const camp = {
       // The same tree, fewer of them: Kenney's simple ones read as teal blobs from above.
       trees: { model: 'bench/village-lite/CommonTree_3.glb', woods: 14, round: 10 },
       decor: false,
+      // The fire glows on its own (emissive), no light: a point light costs every lit pixel.
+      fireLight: false,
+      // One draw call of points.
+      embers: true,
       pixelRatio: 1.5,
       antialias: true,
     },

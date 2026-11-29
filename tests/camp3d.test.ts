@@ -3,14 +3,23 @@ import {
   cameraDistance,
   cameraPosition,
   clampTarget,
+  clampZoom,
+  easeZoom,
   glideVelocity,
+  panLimits,
   panVelocity,
+  pinchZoom,
+  wheelZoom,
 } from '../src/camp3d/logic/camera';
+import { emberAge, emberAt, flicker } from '../src/camp3d/logic/fire';
+import { campPlanFor } from '../src/camp3d/logic/plan';
+import { campSignText, signsNear } from '../src/camp3d/logic/signs';
 import { summariseFrames } from '../src/camp3d/logic/frames';
 import { pickStation } from '../src/camp3d/logic/pick';
 import {
   campProblems,
   insidePalisade,
+  defaultCampPlan,
   layoutCamp,
   palisadeLength,
   palisadePoint,
@@ -200,5 +209,122 @@ describe('camp frame times', () => {
       fps: 63,
     });
     expect(summariseFrames([]).fps).toBe(0);
+  });
+});
+
+describe('the camp plan', () => {
+  it("is the camp's data by default: each plot's building", () => {
+    expect(campPlanFor(data)).toEqual(defaultCampPlan(camp));
+    expect(defaultCampPlan(camp).front_right).toBeUndefined();
+    expect(layoutCamp(camp)).toEqual(layoutCamp(camp, defaultCampPlan(camp)));
+  });
+
+  it('lays a building wherever the plan puts it, its tap, sign and fire going with it', () => {
+    const moved = { ...defaultCampPlan(camp), front_left: undefined, front_right: 'fire_pit' };
+    const layout = layoutCamp(camp, moved);
+    const plot = camp.plots.find((one) => one.id === 'front_right');
+    const tap = layout.taps.find((one) => one.station === 'fire_pit');
+    if (!plot || !tap) throw new Error('No front right plot or fire pit');
+    expect((tap.min[0] + tap.max[0]) / 2).toBeCloseTo(plot.at[0]);
+    expect(tap.sign[0]).toBeCloseTo(plot.at[0]);
+    expect(layout.fires).toHaveLength(1);
+    expect(layout.fires[0]?.at[0]).toBeCloseTo(plot.at[0]);
+    expect(layout.plots.find((one) => one.id === 'front_left')?.empty).toBe(true);
+    expect(layout.plots.find((one) => one.id === 'front_right')?.empty).toBe(false);
+  });
+
+  it('leaves out a building not on the plan (not built yet): no tap, sign or fire', () => {
+    const layout = layoutCamp(camp, { ...defaultCampPlan(camp), front_left: undefined });
+    expect(layout.taps.map((tap) => tap.station)).not.toContain('fire_pit');
+    expect(layout.fires).toEqual([]);
+  });
+
+  it("hangs each sign over its tap box's middle, lifted over its top", () => {
+    for (const tap of layoutCamp(camp).taps) {
+      expect(tap.sign[1]).toBeCloseTo(tap.height + camp.signs.lift);
+      expect(tap.sign[0]).toBeCloseTo((tap.min[0] + tap.max[0]) / 2);
+    }
+  });
+});
+
+describe('the camp zoom', () => {
+  const rules = camp.camera;
+
+  it('zooms from the whole camp (1) in to its nearest, no further either way', () => {
+    expect(clampZoom(rules, 2)).toBe(1);
+    expect(clampZoom(rules, 0)).toBe(rules.zoom.min);
+    // Fingers twice as far apart: twice as near.
+    expect(pinchZoom(rules, 1, 100, 200)).toBeCloseTo(0.5);
+    expect(pinchZoom(rules, 0.5, 200, 100)).toBeCloseTo(1);
+    expect(pinchZoom(rules, 1, 100, 10_000)).toBe(rules.zoom.min);
+    expect(pinchZoom(rules, 0.7, 0, 50)).toBe(0.7);
+  });
+
+  it('zooms in a notch at a time on the wheel, and out again', () => {
+    const near = wheelZoom(rules, 1, -100);
+    expect(near).toBeCloseTo(1 - rules.zoom.wheel);
+    expect(wheelZoom(rules, near, 100)).toBeCloseTo(1);
+    expect(wheelZoom(rules, 1, 100)).toBe(1);
+  });
+
+  it('eases toward the zoom asked for, and lands on it', () => {
+    let shown = 1;
+    shown = easeZoom(rules, shown, 0.5, 1 / 60);
+    expect(shown).toBeLessThan(1);
+    expect(shown).toBeGreaterThan(0.5);
+    for (let frame = 0; frame < 120; frame++) shown = easeZoom(rules, shown, 0.5, 1 / 60);
+    expect(shown).toBe(0.5);
+  });
+
+  it("loosens the pan's clamp as it zooms in, and never tightens it", () => {
+    expect(panLimits(rules, 1)).toEqual(rules.pan);
+    const near = panLimits(rules, rules.zoom.min);
+    expect(near.min[0]).toBeLessThan(rules.pan.min[0]);
+    expect(near.max[1]).toBeGreaterThan(rules.pan.max[1]);
+    // Zoomed in, a target past the far-out clamp is kept; zoomed out, it's pulled back.
+    const edge: [number, number] = [rules.pan.max[0] + 3, rules.start[1]];
+    expect(clampTarget(rules, edge, rules.zoom.min)[0]).toBe(edge[0]);
+    expect(clampTarget(rules, edge, 1)[0]).toBe(rules.pan.max[0]);
+  });
+});
+
+describe('camp signs', () => {
+  it("say the station's icon and name far out, and its level and what it makes near", () => {
+    const workbench = data.stations.find((station) => station.id === 'workbench');
+    if (!workbench) throw new Error('No workbench');
+    expect(campSignText(data, 'workbench', 12, false)).toEqual({
+      icon: workbench.icon,
+      name: workbench.name,
+    });
+    expect(campSignText(data, 'workbench', 12, true).detail).toBe(`Lv 12 · ${workbench.makes}`);
+    expect(signsNear(data, 1)).toBe(false);
+    expect(signsNear(data, camp.signs.detail)).toBe(true);
+  });
+
+  it('has a sign for every station in the camp', () => {
+    const signed = layoutCamp(camp).taps.map((tap) => campSignText(data, tap.station, 1, true));
+    expect(signed).toHaveLength(data.stations.length);
+    for (const text of signed) expect(text.detail).toMatch(/^Lv 1 · ./);
+  });
+});
+
+describe('the camp fire', () => {
+  it('flickers between -1 and 1, the flames out of step', () => {
+    for (let t = 0; t < 10; t += 0.07) {
+      expect(Math.abs(flicker(t, 2, 0))).toBeLessThanOrEqual(1);
+    }
+    expect(flicker(1.3, 2, 0)).not.toBeCloseTo(flicker(1.3, 2, 0.37));
+  });
+
+  it('raises each ember over its life and starts it again, within its spread', () => {
+    const rules = camp.fire.embers;
+    for (let index = 0; index < rules.count; index++) {
+      const age = emberAge(0.4, index, rules.life);
+      expect(age).toBeGreaterThanOrEqual(0);
+      expect(age).toBeLessThan(1);
+      const [x, y, z] = emberAt(0.4, index, rules);
+      expect(y).toBeCloseTo(age * rules.rise);
+      expect(Math.hypot(x, z)).toBeLessThanOrEqual(rules.spread + 1e-9);
+    }
   });
 });

@@ -61,6 +61,10 @@ export const stationSchema = z.object({
   /** Which mini game module runs this station. */
   mechanic: id,
   camp: campSpotSchema,
+  /** Its icon (an emoji), on its camp sign. */
+  icon: z.string().min(1),
+  /** What it makes, a few words for its camp sign (e.g. "Logs → staves"). */
+  makes: z.string().min(1).max(32),
 });
 
 /** What a new save starts with. */

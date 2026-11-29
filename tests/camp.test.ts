@@ -32,6 +32,8 @@ describe('camp layout', () => {
         skill: 'woodcutting',
         mechanic: 'woodcutting3d',
         camp: { x: 0.2, y: 0.7 },
+        icon: '🪚',
+        makes: 'Logs → planks',
       });
       // And its building in the castle camp, on the empty plot.
       raw.camp.buildings.push({

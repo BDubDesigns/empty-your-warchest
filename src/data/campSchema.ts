@@ -75,6 +75,8 @@ const buildingBase = {
   name,
   station: id.optional(),
   props: z.array(campPieceSchema).default([]),
+  /** A fire burning here (the fire pit's), `at` (x, y, z) from the building's middle. */
+  fire: z.object({ at: vec3 }).optional(),
 };
 /**
  * A house's walls and roof. The roof's ridge runs along z (its gables, if it has them, face front
@@ -154,6 +156,9 @@ const campTierSchema = z.object({
   trees: z.object({ model: z.string().min(1), woods: positiveInt, round: z.number().int() }),
   /** The `decor` pieces are drawn. */
   decor: z.boolean(),
+  /** The fire's flickering light and its embers (only looks). */
+  fireLight: z.boolean(),
+  embers: z.boolean(),
   /** The canvas's pixels per CSS pixel, at most. */
   pixelRatio: positive,
   antialias: z.boolean(),
@@ -235,6 +240,54 @@ export const campSchema = z.object({
     tapPx: positive,
     snapPx: nonNegative,
     glide: fraction,
+    /**
+     * Pinch (or a mouse wheel) zooms, from today's view (1, the farthest) in to `min` of that
+     * distance, round the point between the fingers. The view eases to where it's asked to be,
+     * `ease` a second (higher is snappier). A wheel's notch (100 px of delta) zooms by `wheel`
+     * (a share). Zoomed in, the pan reaches further, so the screen's edges reach as far as they
+     * do zoomed out: `loosen` of that (1 exactly, less keeps you nearer the middle).
+     */
+    zoom: z.object({
+      min: z.number().gt(0).max(1),
+      ease: positive,
+      wheel: z.number().gt(0).lt(1),
+      loosen: z.number().min(0).max(1.5),
+    }),
+  }),
+  /**
+   * The sign over each station: `lift` m over its tap box's top. Zoomed in to `detail` or nearer,
+   * it says the station's level and what it makes too; further out, just its name.
+   */
+  signs: z.object({ lift: nonNegative, detail: z.number().gt(0).max(1) }),
+  /**
+   * The fire (where a building has one): `flames` crossed flame cards `size` (width, height, m),
+   * coloured from `core` (the bottom) to `tip`, glowing (no light needed); each flickers, swaying
+   * and stretching by `flicker.amount` (a share) about `flicker.speed` times a second. `embers`
+   * rise `rise` m over `life` s, `spread` m round it, `size` m across. A ground glow
+   * `glow` m across on the ground under it. On High a point light `light` flickers with it,
+   * `light.height` m over the fire; Low has no light.
+   */
+  fire: z.object({
+    flames: positiveInt,
+    size: size2,
+    core: hexColor,
+    tip: hexColor,
+    flicker: z.object({ speed: positive, amount: fraction }),
+    embers: z.object({
+      count: z.number().int().nonnegative(),
+      rise: positive,
+      life: positive,
+      spread: positive,
+      size: positive,
+    }),
+    glow: z.object({ color: hexColor, size: positive, opacity: fraction }),
+    light: z.object({
+      color: hexColor,
+      intensity: positive,
+      distance: positive,
+      flicker: fraction,
+      height: positive,
+    }),
   }),
   scene: z.object({
     sky: hexColor,

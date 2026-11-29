@@ -1,7 +1,10 @@
 // Screenshots of the castle camp (Debug → Options → Camp: 3D) at two phone sizes, on High and Low:
-// the default view, and panned to the left, the right and down the path to the farm. Prints what
-// each costs to draw (the readout at the bottom).
+// the default view, zoomed in (the mouse wheel) on the fire pit and the workbench, and panned to
+// the left, the right and down the path to the farm. Prints what each costs to draw (the readout
+// at the bottom).
 // usage: node tools/camp/shots.mjs <the game's URL, e.g. http://localhost:5173/> <out dir> [prefix]
+// LEVEL=99: every skill set to that level first (Debug → Skills), for the signs' longest words.
+// ZOOM=1: only the default view and the zoomed-in ones (no pans).
 import { mkdir } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 
@@ -18,6 +21,8 @@ const sizes = [
 ];
 // QUICK=1: only the default view on High at the bigger size (while tuning by eye).
 const quick = process.env.QUICK === '1';
+const level = process.env.LEVEL;
+const zoomOnly = process.env.ZOOM === '1';
 for (const tier of quick ? ['high'] : ['high', 'low']) {
   for (const size of quick ? sizes.slice(0, 1) : sizes) {
     const page = await browser.newPage({
@@ -33,6 +38,15 @@ for (const tier of quick ? ['high'] : ['high', 'low']) {
     }, tier);
     await page.goto(url);
     await page.locator('#screen-camp3d[data-state=ready]').waitFor({ timeout: 120_000 });
+    if (level) {
+      await page.getByRole('button', { name: 'Open debug menu' }).click();
+      const rows = page.locator('.debug-row[data-skill]');
+      for (let index = 0; index < (await rows.count()); index++) {
+        await rows.nth(index).locator('input').fill(level);
+        await rows.nth(index).getByRole('button', { name: 'Set' }).click();
+      }
+      await page.getByRole('button', { name: 'Close' }).click();
+    }
     await page.waitForTimeout(1500);
     const stats = page.locator('.camp3d-stats');
     const shot = async (name) => {
@@ -41,6 +55,48 @@ for (const tier of quick ? ['high'] : ['high', 'low']) {
     };
     await shot('default');
     if (quick) {
+      await page.close();
+      continue;
+    }
+    const camp = page.locator('#screen-camp3d');
+    // Until the zoom's eased all the way (software drawing runs a few frames a second).
+    const settled = async () => {
+      let last = '';
+      for (let wait = 0; wait < 60; wait++) {
+        await page.waitForTimeout(500);
+        const zoom = (await camp.getAttribute('data-zoom')) ?? '';
+        if (zoom === last) return;
+        last = zoom;
+      }
+    };
+    // Wheels in all the way round a station's tap box, shoots, and wheels back out.
+    const zoomOn = async (station) => {
+      const taps = JSON.parse((await camp.getAttribute('data-taps')) ?? '[]');
+      const box = taps.find((one) => one.station === station);
+      if (!box) throw new Error(`No tap box for ${station}`);
+      await page.mouse.move((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      for (let notch = 0; notch < 20; notch++) await page.mouse.wheel(0, -100);
+      await settled();
+      await shot(`near-${station}`);
+      for (let notch = 0; notch < 30; notch++) await page.mouse.wheel(0, 100);
+      await settled();
+    };
+    // Half way in: the signs' near words, a few buildings at once.
+    const halfOn = async (station) => {
+      const taps = JSON.parse((await camp.getAttribute('data-taps')) ?? '[]');
+      const box = taps.find((one) => one.station === station);
+      if (!box) throw new Error(`No tap box for ${station}`);
+      await page.mouse.move((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      for (let notch = 0; notch < 4; notch++) await page.mouse.wheel(0, -100);
+      await settled();
+      await shot(`half-${station}`);
+      for (let notch = 0; notch < 30; notch++) await page.mouse.wheel(0, 100);
+      await settled();
+    };
+    await zoomOn('fire_pit');
+    await zoomOn('workbench');
+    await halfOn('fletchers_bench');
+    if (zoomOnly) {
       await page.close();
       continue;
     }
