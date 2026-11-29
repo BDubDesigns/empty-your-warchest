@@ -4,6 +4,7 @@ import type {
   WoodcuttingFeel,
   WoodcuttingFellRest,
   WoodcuttingForage,
+  WoodcuttingSolver,
   WoodcuttingTutorial,
   WoodcuttingTutorialRetry,
 } from '../../../data';
@@ -30,6 +31,7 @@ import {
   type Forage,
 } from './forage';
 import { chainLogs, starBonusLogs, starsFor, type StarBonus, type StarThresholds } from './score';
+import { solveBestShot, type BestShot, type SolveState } from './solve';
 import {
   chopDamage,
   judgeSwing,
@@ -47,6 +49,8 @@ const DEG = Math.PI / 180;
 /** Whole degrees in 0–359, for logs. */
 const degrees = (radians: number) => Math.round((((radians / DEG) % 360) + 360) % 360);
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
+const phaseAngle = (angle: number | undefined) =>
+  angle === undefined ? undefined : degrees(angle);
 
 /** An axe swing in flight, from release to impact. */
 export interface RoundSwing {
@@ -139,6 +143,10 @@ export type RoundEvent =
   | { type: 'reset' }
   /** The tutorial's last lesson passed (its logs banked just before). */
   | { type: 'tutorialDone'; tutorial: WoodcuttingTutorial }
+  /** The 💡: the best shot was picked and aimed for the player. */
+  | { type: 'reveal'; shot: BestShot }
+  /** The clearing started over (see `restart`): every tree stands again, the round's logs are 0. */
+  | { type: 'restart'; banked: RoundBanked }
   | { type: 'cleared' };
 
 export interface RoundHooks {
@@ -179,8 +187,18 @@ export interface RoundHooks {
   tutorialRetry?: WoodcuttingTutorialRetry;
 }
 
-/** Why a round ended. */
-export type RoundEndReason = 'cleared' | 'exit' | 'cabin' | 'felledRest';
+/** Why a round ended. `restart`: it started the clearing over (and went on as a new round). */
+export type RoundEndReason = 'cleared' | 'exit' | 'cabin' | 'felledRest' | 'restart';
+
+/** What a round had banked into the warchest when it started over, for the caller to take back. */
+export interface RoundBanked {
+  /** Logs banked from its chains and Fell the rest, and the star bonus (if it was claimed). */
+  logs: number;
+  bonusLogs: number;
+  /** What it foraged (moss, mushrooms). */
+  drops: Stack[];
+  felled: number;
+}
 
 /**
  * One round of domino felling, without any rendering: aim, chop, the chain, banking and
@@ -224,12 +242,21 @@ export class WoodcuttingRound {
   #guide: TutorialGuide | undefined;
   /** How the clearing was when this lesson started, for a missed try to go back to. */
   #lessonStart: { clearing: Clearing; paid: Set<string> } | undefined;
+  /** The round's seed: a restart plays the clearing again from it. */
+  #seed: number;
+  /** The 💡 was used: no star bonus (the view pays no XP). Kept through a restart. */
+  #revealed = false;
+  /** Counts every change to what's standing and where, so a solved best shot is reused until then. */
+  #board = 0;
+  #shot: { board: number; shot: BestShot | undefined } | undefined;
+  #opening: BestShot | undefined;
 
   constructor(clearing: Clearing, hooks: RoundHooks, seed: number) {
     this.clearing = clearing;
     this.startClearing = clearing;
     this.#hooks = hooks;
     this.#rng = new Rng(seed);
+    this.#seed = seed;
     this.start(seed);
   }
 
@@ -276,7 +303,8 @@ export class WoodcuttingRound {
   /** Bonus logs the round's stars are worth when it ends (whether or not claimed yet). */
   get starBonus(): number {
     const stars = this.#hooks.stars;
-    return stars ? starBonusLogs(this.logs, this.stars, stars.bonus) : 0;
+    // A round the 💡 was used in earns no star bonus.
+    return stars && !this.#revealed ? starBonusLogs(this.logs, this.stars, stars.bonus) : 0;
   }
 
   /** Logs the star bonus banked (0 until it's claimed). */
@@ -339,6 +367,7 @@ export class WoodcuttingRound {
     this.felled += trees;
     this.logs += logs;
     this.standing.clear();
+    this.#board += 1;
     const forage = this.#hooks.forage
       ? forageTrees(
           steps.map((step) => step.tree),
@@ -366,6 +395,8 @@ export class WoodcuttingRound {
 
   start(seed: number): void {
     this.#rng = new Rng(seed);
+    this.#seed = seed;
+    this.#board += 1;
     this.standing = new Set(this.clearing.trees.map((tree) => tree.id));
     this.clearing = this.startClearing;
     this.fallers = [];
@@ -412,6 +443,151 @@ export class WoodcuttingRound {
     // After the round's own start: its lessons log as they go.
     this.#guide = tutorial ? new TutorialGuide(tutorial, this.#hooks.logger) : undefined;
     this.#lessonStart = { clearing: this.clearing, paid: new Set() };
+  }
+
+  // The 💡 and starting over
+
+  /** The 💡 was used this round (or before it started over): no star bonus, and no XP. */
+  get revealed(): boolean {
+    return this.#revealed;
+  }
+
+  /**
+   * The clearing as it stands, for the solver: here or posted to a worker (it's all plain data,
+   * Maps and Sets). The forage and what's already been foraged come with it.
+   */
+  get solveState(): SolveState {
+    const rules = this.#hooks.forage;
+    return {
+      clearing: this.clearing,
+      standing: new Set(this.standing),
+      rules: this.boulderRules,
+      chainExponent: this.#hooks.chainExponent ?? 1,
+      ...(rules && { forage: { forage: this.forage, rules, paid: new Set(this.#paid) } }),
+    };
+  }
+
+  /**
+   * Whether the 💡 has a shot to show: picking or aiming (nothing chopped, falling or rolling),
+   * trees standing, and not a tutorial (its guide already shows each shot).
+   */
+  get canReveal(): boolean {
+    const kind = this.phase.kind;
+    return (
+      !this.#ended &&
+      this.#guide === undefined &&
+      this.standing.size > 0 &&
+      (kind === 'pick' || kind === 'aim')
+    );
+  }
+
+  /**
+   * The best shot from the clearing as it stands (see solveBestShot), solved once per board: the
+   * same until a tree falls. Nothing when the 💡 can't be used now.
+   */
+  bestShot(solver: WoodcuttingSolver): BestShot | undefined {
+    if (!this.canReveal) return undefined;
+    if (this.#shot?.board !== this.#board) {
+      this.#shot = { board: this.#board, shot: solveBestShot(this.solveState, solver) };
+    }
+    return this.#shot.shot;
+  }
+
+  /**
+   * The best opening shot of the round's clearing, as it started (every tree standing, nothing
+   * foraged): what a result card's "Best: N logs" shows. Solved once.
+   */
+  openingShot(solver: WoodcuttingSolver): BestShot | undefined {
+    if (this.#opening) return this.#opening;
+    const rules = this.#hooks.forage;
+    const forage = rules
+      ? seedForage(this.startClearing, rules, this.#hooks.forageSeed ?? this.#seed)
+      : undefined;
+    this.#opening = solveBestShot(
+      {
+        clearing: this.startClearing,
+        standing: new Set(this.startClearing.trees.map((tree) => tree.id)),
+        rules: this.boulderRules,
+        chainExponent: this.#hooks.chainExponent ?? 1,
+        ...(rules && forage && { forage: { forage, rules, paid: new Set<string>() } }),
+      },
+      solver,
+    );
+    return this.#opening;
+  }
+
+  /**
+   * The 💡: picks the shot's tree and aims it (ready to chop, or to adjust). The round is marked
+   * shown: no star bonus, and the view pays no XP for it. `shot` is from bestShot (or a worker
+   * solving solveState); one for a tree that's no longer standing does nothing.
+   */
+  reveal(shot: BestShot): void {
+    if (!this.canReveal || !this.standing.has(shot.tree)) return;
+    const phase = this.phase;
+    const again = this.#revealed;
+    this.#revealed = true;
+    this.#log('woodcutting.reveal', {
+      tree: shot.tree,
+      angle: degrees(shot.angle),
+      trees: shot.trees,
+      logs: shot.logs,
+      cabin: shot.cabin,
+      evaluations: shot.evaluations,
+      again,
+      had: phase.kind === 'aim' ? { tree: phase.tree, angle: phaseAngle(phase.angle) } : undefined,
+      roundLogs: this.logs,
+    });
+    this.phase = {
+      kind: 'aim',
+      tree: shot.tree,
+      angle: shot.angle,
+      dragging: false,
+      samples: [],
+      adjustments: phase.kind === 'aim' && phase.tree === shot.tree ? phase.adjustments : 0,
+      startedAt: this.now,
+    };
+    this.#hooks.onEvent?.({ type: 'reveal', shot });
+  }
+
+  /**
+   * Starting over is offered: not in a tutorial (it starts its own lessons over), and not while a
+   * chain is falling or rolling (it banks first). Fine once the round is over, e.g. after a cabin
+   * hit.
+   */
+  get canRestart(): boolean {
+    const kind = this.phase.kind;
+    return this.#guide === undefined && kind !== 'falling' && kind !== 'retry';
+  }
+
+  /**
+   * Starts the clearing over: every tree stands where it started, boulders back, the same moss and
+   * mushrooms, the round's logs and stars back to 0, from the round's own seed (so it plays out
+   * the same). The round so far ends ('restart', logged) and a new one starts. Returns what it had
+   * banked into the warchest (logs, the star bonus if claimed, drops), for the caller to take
+   * back; nothing if starting over isn't offered now.
+   */
+  restart(): RoundBanked | undefined {
+    if (!this.canRestart) return undefined;
+    const banked: RoundBanked = {
+      logs: this.logs,
+      bonusLogs: this.#bonusLogs,
+      drops: this.drops.map((stack) => ({ ...stack })),
+      felled: this.felled,
+    };
+    this.#log('woodcutting.restart', {
+      phase: this.phase.kind,
+      felled: this.felled,
+      logs: this.logs,
+      bonusLogs: this.#bonusLogs,
+      lostLogs: this.lostLogs,
+      drops: this.drops,
+      standing: this.standing.size,
+      revealed: this.#revealed,
+    });
+    this.#end('restart');
+    this.start(this.#seed);
+    this.#hooks.onEvent?.({ type: 'restart', banked });
+    return banked;
   }
 
   // Aiming
@@ -706,6 +882,7 @@ export class WoodcuttingRound {
       });
     }
     for (const step of steps) this.standing.delete(step.tree);
+    this.#board += 1;
     this.phase = { kind: 'falling' };
     this.#log('woodcutting.fell', {
       tree: treeId,
@@ -760,6 +937,7 @@ export class WoodcuttingRound {
     this.#chain = undefined;
     this.rollers = [];
     if (chain) this.clearing = afterChain(this.clearing, chain);
+    this.#board += 1;
     const cabin = chain !== undefined && hitsCabin(chain);
     // A tutorial try only counts if it did the lesson; a cabin hit there is just a miss.
     const guide = this.#guide;
@@ -797,6 +975,7 @@ export class WoodcuttingRound {
       this.#paid = new Set(start.paid);
     }
     for (const tree of phase.trees) this.standing.add(tree);
+    this.#board += 1;
     this.phase = { kind: 'pick' };
     this.#hooks.onEvent?.({ type: 'reset' });
   }
@@ -873,6 +1052,7 @@ export class WoodcuttingRound {
       par: this.par,
       stars: this.stars,
       standing: this.standing.size,
+      ...(this.#revealed && { revealed: true }),
       seconds: Math.round((this.now - this.#startedAt) * 10) / 10,
     });
   }

@@ -17,3 +17,4 @@ export * from './clearingPicker';
 export * from './fastFall';
 export * from './forkOutline';
 export * from './treeStyle';
+export * from './logic/solve';

@@ -291,6 +291,11 @@ export const woodcutting = {
   // Fell the rest (Brandon, Nov 28): at 3 stars, knock down what's left for 1 log a tree and end
   // the round, so the leftover singles needn't be chopped one by one.
   fellRest: { minStars: 3, logsPerTree: 1, angleTries: 16 },
+  // The 💡 best shot (Brandon, Nov 29: if it's cheap): each tree every 4°, counted across 4° of
+  // aim (a couple of nudges either way), the 16 best checked every half degree. 800–1,500
+  // fellings a clearing: median 6–31 ms on a PC, so about 30–160 ms on a Galaxy A15 class phone
+  // (more at higher levels), which is why it runs off the main thread. Never over 3,000.
+  solver: { aimStep: 4, hold: 4, refineTop: 16, refineSplit: 8, maxEvaluations: 3000 },
   // Outside the fence: grass thick by the fence and thinning out, undergrowth, a wall of forest
   // (held back on the camera's side), and the woodcutter's track, woodpile and chopping block.
   // Foraging for brewing (M9, Brandon): 1 tree in 3 mossy (1–2 moss), 1 in 10 with mushrooms

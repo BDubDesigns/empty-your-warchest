@@ -641,6 +641,21 @@ export const woodcuttingSchema = z.object({
     angleTries: positiveInt,
   }),
   /**
+   * The 💡 best shot: the shot from the clearing as it stands that banks the most logs (a cabin hit
+   * worst, then the most foraged), counted at the worst it does with the aim anywhere across
+   * `hold` degrees, so it's never a sliver (degrees). Every standing tree is tried every
+   * `aimStep` degrees; then the `refineTop` best are checked `refineSplit` times finer across their
+   * hold. `maxEvaluations` caps the fellings worked out per solve, so it costs the same on every
+   * phone and gives the same answer on each.
+   */
+  solver: z.object({
+    aimStep: z.number().positive().max(45),
+    hold: z.number().min(0).max(45),
+    refineTop: positiveInt,
+    refineSplit: z.number().int().min(1),
+    maxEvaluations: positiveInt,
+  }),
+  /**
    * Ingredients to forage, set when a round's trees are seeded so each one's drop is fixed and
    * shows from the start. Mossy trees (moss on the trunk) and mushroom trees (mushrooms at the
    * foot) drop theirs when felled; mossy boulders shed theirs the first time they're hit, and are
@@ -2490,6 +2505,7 @@ export type Crop = Farming['crops'][number];
 export type CropShape = Crop['look']['shape'];
 export type WoodcuttingForage = GameData['woodcutting']['forage'];
 export type WoodcuttingFellRest = GameData['woodcutting']['fellRest'];
+export type WoodcuttingSolver = GameData['woodcutting']['solver'];
 export type WoodcuttingTutorial = GameData['woodcutting']['tutorials'][number];
 export type TutorialLesson = WoodcuttingTutorial['lessons'][number];
 export type WoodcuttingTutorialRetry = GameData['woodcutting']['tutorialRetry'];
