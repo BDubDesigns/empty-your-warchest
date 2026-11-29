@@ -154,6 +154,38 @@ export const woodcuttingTunables: readonly Tunable[] = [
     step: 0.05,
     more: true,
   },
+  {
+    key: 'forkOutlineWidth',
+    label: 'Forked tree gold outline width',
+    min: 0,
+    max: 0.3,
+    step: 0.01,
+    more: true,
+  },
+  {
+    key: 'forkHeight',
+    label: 'Forked tree: fork height (share, next clearing)',
+    min: 0.3,
+    max: 0.6,
+    step: 0.01,
+    more: true,
+  },
+  {
+    key: 'pineForkHeight',
+    label: 'Twin pine: fork height (share, next clearing)',
+    min: 0.4,
+    max: 0.8,
+    step: 0.01,
+    more: true,
+  },
+  {
+    key: 'pineLean',
+    label: 'Twin pine: leaders lean (°, next clearing)',
+    min: 0,
+    max: 45,
+    step: 1,
+    more: true,
+  },
 ];
 
 export function woodcuttingFeel(

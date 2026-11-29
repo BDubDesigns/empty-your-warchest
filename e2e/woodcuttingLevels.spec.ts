@@ -8,31 +8,38 @@ import { XpCurve } from '../src/core/xp';
 const tile = stations.find((station) => station.id === 'tree_line');
 const curve = new XpCurve(tuning.xpCurve);
 const fastFallLevel = woodcutting.unlocks.find((unlock) => unlock.fastFall)?.level ?? 0;
+const hazardsLevel = woodcutting.unlocks.find((unlock) => unlock.hazards)?.level ?? 0;
+const forksLevel = woodcutting.unlocks.find((unlock) => unlock.forks)?.level ?? 0;
+const forageLevel = woodcutting.unlocks.find((unlock) => unlock.forage)?.level ?? 0;
+const doneFlag = (id: string) =>
+  woodcutting.tutorials.find((tutorial) => tutorial.id === id)?.done ?? id;
+const allTutorials = woodcutting.tutorials.map((tutorial) => tutorial.done);
 
-/** Starts with woodcutting at `level`, past the tutorial, and opens the tree line. */
-async function openTreeLineAt(page: Page, level: number) {
+/**
+ * Starts with woodcutting at `level`, past the tutorials (or only those in `done`), and opens the
+ * tree line.
+ */
+async function openTreeLineAt(page: Page, level: number, done = allTutorials) {
   if (!tile) throw new Error('No tree line in data');
   // Every skill in data, so the save fits the data and isn't discarded.
   const xp = Object.fromEntries(
     skills.map((skill) => [skill.id, skill.id === 'woodcutting' ? curve.xpForLevel(level) : 0]),
   );
-  await page.addInitScript((xp) => {
-    localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
-    localStorage.setItem('warchest.woodcutting.scenery', 'off');
-    localStorage.setItem(
-      'warchest.save',
-      JSON.stringify({
-        version: 1,
-        savedAt: 1,
-        state: {
-          inventory: [],
-          skills: xp,
-          lastSeenAt: Date.now(),
-          done: ['tutorial.woodcutting'],
-        },
-      }),
-    );
-  }, xp);
+  await page.addInitScript(
+    ({ xp, done }) => {
+      localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
+      localStorage.setItem('warchest.woodcutting.scenery', 'off');
+      localStorage.setItem(
+        'warchest.save',
+        JSON.stringify({
+          version: 1,
+          savedAt: 1,
+          state: { inventory: [], skills: xp, lastSeenAt: Date.now(), done },
+        }),
+      );
+    },
+    { xp, done },
+  );
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   const camp = await page.locator('#screen-phaser canvas').boundingBox();
@@ -79,8 +86,53 @@ test('the level bar shows the woodcutting level and flashes when it goes up', as
   await expect(bar).toHaveClass(/skill-bar-up/);
 });
 
-test('the first random clearing has a cabin and warns about it once', async ({ page }) => {
+test('below the cabin’s level random clearings have no cabin to warn about', async ({ page }) => {
   test.setTimeout(60_000);
-  await openTreeLineAt(page, 1);
+  await openTreeLineAt(page, hazardsLevel - 1);
+  await expect(page.locator('.w3d-hint')).toHaveText('Touch a tree and pull back to aim');
+  await expect(page.locator('#screen-wood3d')).not.toHaveAttribute('data-lesson', /.+/);
+  // Not a tutorial: no scroll banner.
+  await expect(page.locator('.scroll-banner')).toBeHidden();
+});
+
+test('the first visit at the moss level opens the moss and mushrooms tutorial', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTreeLineAt(page, forageLevel, [doneFlag('chains')]);
+  await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'moss');
+  await expect(page.locator('.w3d-hint')).toContainText('drops 1–2 moss for brewing');
+  await expect(page.locator('.scroll-banner')).toContainText('Moss and Mushrooms');
+});
+
+test('the first visit at the cabin’s level opens the cabin tutorial, the boulder lesson first', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTreeLineAt(page, hazardsLevel, [doneFlag('chains'), doneFlag('forage')]);
+  await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'boulder');
+  await expect(page.locator('.w3d-hint')).toContainText('boulder');
+});
+
+test('after the cabin tutorial, the first random clearing has a cabin and warns about it once', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTreeLineAt(page, hazardsLevel);
   await expect(page.locator('.w3d-hint')).toHaveText(/cabin/);
+});
+
+test('the first visit at the forks level opens the forked trees tutorial, ×2 tags and all', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openTreeLineAt(page, forksLevel, [
+    doneFlag('chains'),
+    doneFlag('forage'),
+    doneFlag('hazards'),
+  ]);
+  await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'fork');
+  await expect(page.locator('.scroll-banner')).toContainText('Forked Trees');
+  await expect(page.locator('.w3d-fork-badge')).toHaveText(['×2', '×2']);
+  await expect(page.locator('.w3d-fork-badge').first()).toBeVisible();
 });

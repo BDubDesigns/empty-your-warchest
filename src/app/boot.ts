@@ -187,7 +187,7 @@ export async function bootGame(buildLabel: string): Promise<Booted> {
   };
   const haptics = new Haptics(choices.vibration);
   const graphics = new GraphicsSettings(data.graphics, localStorageStore(), logger, deviceHints());
-  const clearings = new ClearingPicker(game);
+  const clearings = new ClearingPicker(game, logger);
   const fastFall = fastFallChoice(localStorageStore());
 
   return {
