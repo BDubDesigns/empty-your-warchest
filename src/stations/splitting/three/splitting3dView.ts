@@ -31,12 +31,15 @@ import {
 import { capturePointer } from '../../../app/pointer';
 import { scrollTray } from '../../../app/scrollTray';
 import { REVEAL_WORDING, RevealCard, revealBestRow, revealButton } from '../../../app/reveal';
+import type { LevelReveal } from '../../../app/levelReveal';
 
 export interface Splitting3DDeps {
   game: Game;
   logger: EventLogger;
   feel: LiveTuning<SplittingFeel>;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
   onLeave: () => void;
 }
@@ -1919,6 +1922,8 @@ export class Splitting3DView implements ScreenView {
     ui.cardText.textContent = lines.join('\n');
     ui.next.hidden = false;
     ui.card.hidden = false;
+    // Levels gained this round that unlock something: their reveal, over the card.
+    this.#deps.levelReveal.afterRound(this.#skill);
   }
 
   #showNoLogs(): void {

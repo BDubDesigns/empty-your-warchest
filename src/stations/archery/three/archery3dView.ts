@@ -11,6 +11,7 @@ import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { WarchestHud, arrowModel, dusterModel, type ScreenPoint } from '../../../app/warchestHud';
+import type { LevelReveal } from '../../../app/levelReveal';
 import { textureBytes } from '../../../bench/logic/stats';
 import type {
   EventLogger,
@@ -41,6 +42,8 @@ export interface Archery3DDeps {
   /** The graphics tier: how many clouds, trees and feathers, and how sharp. Calm frames feed it. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
   onLeave: () => void;
 }
@@ -1166,6 +1169,8 @@ export class Archery3DView implements ScreenView {
       const from = { x: box.left - root.left + box.width / 2, y: box.top - root.top + 40 };
       for (const deposit of bonusPour.deposits) deposit.pour([from]);
     }
+    // Levels gained this round that unlock something: their reveal, over the card.
+    this.#deps.levelReveal.afterRound(this.#skill);
   }
 
   #showEmpty(): void {

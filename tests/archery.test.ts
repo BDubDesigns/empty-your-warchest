@@ -69,6 +69,8 @@ function stillBird(edit: (raw: ReturnType<typeof editableRawData>) => void = () 
     raw.archery.flocks = [
       { level: 1, birds: { min: 1, max: 1 }, mix: [{ bird: 'finch', weight: 1 }] },
     ];
+    // One flock: no Archery level changes it, so none has a level-up reveal.
+    raw.levelUps.unlocks.archery = [];
     const finch = raw.archery.birds.find((bird) => bird.id === 'finch');
     if (!finch) throw new Error('No finch');
     finch.speed = { min: 0.001, max: 0.001 };

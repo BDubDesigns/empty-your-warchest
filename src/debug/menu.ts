@@ -7,6 +7,7 @@ import type {
   SaveStore,
   WorkClock,
 } from '../core';
+import { skillUnlocks } from '../data';
 import type { ClearingPicker } from '../stations/woodcutting';
 import { canShareFile, downloadFile, shareFile } from './exportFile';
 import { sendLogs } from './sendLogs';
@@ -31,6 +32,8 @@ export interface DebugDeps {
   castlePreview?: () => void;
   /** Opens Debug → Character preview (the siege’s guards and captain, playing their clips). */
   characterPreview?: () => void;
+  /** Debug → Preview level-up reveal: the cards for a skill's levels `from` to `to`. */
+  levelRevealPreview?: (skill: string, from: number, to: number) => void;
 }
 
 const MINUTE = 60_000;
@@ -492,6 +495,38 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
     closeButton.click();
     characterPreview?.();
   });
+  // Level-up reveal: see a skill's reveal cards without grinding to them. From and To pick a
+  // level each (the levels with unlocks); a To past From shows a card for each, as a big round would.
+  const revealPreview = deps.levelRevealPreview;
+  const revealSkills = data.skills.filter((skill) => skillUnlocks(data, skill.id).size > 0);
+  const revealSkill = el(
+    'select',
+    { ariaLabel: 'Reveal skill' },
+    revealSkills.map((skill) => el('option', { value: skill.id, textContent: skill.name })),
+  );
+  const revealFrom = el('select', { ariaLabel: 'Reveal from level' });
+  const revealTo = el('select', { ariaLabel: 'Reveal to level' });
+  const showRevealLevels = (): void => {
+    const levels = [...skillUnlocks(data, revealSkill.value).keys()];
+    const options = () =>
+      levels.map((level) => el('option', { value: String(level), textContent: `Lv ${level}` }));
+    revealFrom.replaceChildren(...options());
+    revealTo.replaceChildren(...options());
+  };
+  revealSkill.addEventListener('change', showRevealLevels);
+  revealFrom.addEventListener('change', () => {
+    if (Number(revealTo.value) < Number(revealFrom.value)) revealTo.value = revealFrom.value;
+  });
+  showRevealLevels();
+  const revealButton = el('button', { type: 'button', textContent: 'Preview level-up reveal' });
+  revealButton.addEventListener('click', () => {
+    const from = Number(revealFrom.value);
+    const to = Math.max(Number(revealTo.value), from);
+    logger.log('debug.levelReveal', { skill: revealSkill.value, from, to });
+    closeButton.click();
+    revealPreview?.(revealSkill.value, from, to);
+  });
+
   const panel = el(
     'div',
     { className: 'debug-panel', hidden: true, role: 'dialog', ariaLabel: 'Debug menu' },
@@ -515,6 +550,20 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
         warchestList,
       ),
       section('Skills', ...skillRows.map((skill) => skill.row)),
+      ...(revealPreview && revealSkills.length > 0
+        ? [
+            section(
+              'Level-up reveal',
+              el('p', {
+                className: 'debug-note',
+                textContent:
+                  'The card a round shows for a level with unlocks. The save is not touched.',
+              }),
+              el('div', { className: 'debug-row' }, [revealSkill, revealFrom, revealTo]),
+              revealButton,
+            ),
+          ]
+        : []),
       ...(choiceRows.length > 0 ? [section('Options', ...choiceRows)] : []),
       section(
         'Woodcutting clearing',

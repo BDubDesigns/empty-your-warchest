@@ -44,7 +44,9 @@ export function logUnlocks(
   to: number,
 ): void {
   for (const unlock of unlocksBetween(woodcutting, from, to)) {
-    logger.log('woodcutting.unlock', { level: unlock.level, text: unlock.text });
+    // What it unlocks, by its rule's fields (its words are the level-up reveal's).
+    const what = Object.keys(unlock).filter((key) => key !== 'level');
+    logger.log('woodcutting.unlock', { level: unlock.level, unlocks: what.join(',') });
   }
 }
 
