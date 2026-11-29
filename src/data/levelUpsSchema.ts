@@ -42,18 +42,20 @@ export const levelUpsSchema = z.object({
   /**
    * The reveal card, after a round, for each level gained with unlocks. Seconds throughout: it
    * waits `delay` after the round's card shows, then the title bursts in over `burst`; the first
-   * unlock drips in `firstDrip` after that and each next one `drip` after the last, and the
-   * confirm button shows `confirm` after the last. A tap finishes it at once; taps in the
-   * `tapGuard` after a card shows, or after a skip, are ignored, so a stray or double tap can't
-   * skip it unread.
+   * unlock drips in `firstDrip` after that and each next one `drip` after the last (closer, if
+   * that would end past `cooldown.most`), each taking `dripIn` to land. Every tap, on the button or
+   * off the card, does nothing until the cooldown ends: when the last unlock has landed, but at
+   * least `cooldown.least` and at most `cooldown.most` after the card shows. The button fills
+   * over the cooldown, then a shine sweeps it over `shine` (not with reduced motion).
    */
   reveal: z.object({
     delay: nonNegative,
     burst: positive,
     firstDrip: nonNegative,
     drip: positive,
-    confirm: nonNegative,
-    tapGuard: nonNegative,
+    dripIn: positive,
+    cooldown: z.object({ least: positive, most: positive }),
+    shine: positive,
     /** The line over the skill and level ("Level up!"). */
     kicker: z.string().min(1),
     /** The confirm button, picked by level (level mod length), so it varies but replays. */

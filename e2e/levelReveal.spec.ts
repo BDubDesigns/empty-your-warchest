@@ -118,7 +118,7 @@ const previews = [
 ];
 
 for (const { tier, skill, from, to } of previews) {
-  test(`Debug previews a two-level jump: a tap skips, a second confirms (${tier})`, async ({
+  test(`Debug previews a two-level jump: taps wait out each card's cooldown (${tier})`, async ({
     page,
   }) => {
     test.setTimeout(90_000);
@@ -127,10 +127,9 @@ for (const { tier, skill, from, to } of previews) {
     await page.getByRole('combobox', { name: 'Reveal skill' }).selectOption(skill);
     await page.getByRole('combobox', { name: 'Reveal from level' }).selectOption(String(from));
     await page.getByRole('combobox', { name: 'Reveal to level' }).selectOption(String(to));
-    // The first card: a tap just past the tap guard, mid-burst, skips it. Timed in the page,
-    // from the moment it shows, so a slow machine can't let the card finish first.
-    const skipAfter = (levelUps.reveal.tapGuard + 0.15) * 1000;
-    const skipped = page.evaluate(
+    // Taps on the button and off the card, early in the first card's cooldown, do nothing. Timed
+    // in the page, from the moment it shows, so a slow machine can't let the cooldown end first.
+    const tapped = page.evaluate(
       (ms) =>
         new Promise<string>((resolve) => {
           const layer = document.querySelector<HTMLElement>('.lr-layer');
@@ -140,41 +139,49 @@ for (const { tier, skill, from, to } of previews) {
             watch.disconnect();
             window.setTimeout(() => {
               const state = layer.dataset.state ?? '';
+              layer.querySelector<HTMLElement>('.lr-confirm')?.click();
               layer.click();
               resolve(state);
             }, ms);
           });
           watch.observe(layer, { attributes: true });
         }),
-      skipAfter,
+      levelUps.reveal.burst * 1000,
     );
     await page.getByRole('button', { name: 'Preview level-up reveal' }).tap();
     const reveal = page.locator('.lr-layer');
-    expect(await skipped).not.toBe('ready');
+    const button = reveal.locator('.lr-confirm');
+    expect(await tapped).not.toBe('ready');
+    await expect(reveal).toHaveAttribute('data-level', String(from));
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
     await expect(reveal).toHaveAttribute('data-tier', tier);
     await expect(reveal.locator('.lr-rays')).toBeVisible({ visible: tier === 'high' });
-    await expect(reveal).toHaveAttribute('data-state', 'ready');
     await expect(reveal.locator('.lr-page')).toHaveText('1 of 2');
+    // The cooldown ends as the last unlock lands.
+    await expect(reveal).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
+    await expect(button).toHaveAttribute('aria-disabled', 'false');
     await expect(reveal.locator('.lr-unlock.lr-in')).toHaveCount(
       await reveal.locator('.lr-unlock').count(),
     );
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(levelUps.reveal.shine * 500);
     await shot(page, `${tier}-3-ready`);
-    // The second tap confirms it; the second card plays out in full.
-    await reveal.getByRole('button').tap();
+    await button.tap();
+    // The second card has its own cooldown: a tap in it does nothing.
     await expect(reveal).toHaveAttribute('data-level', String(to));
     await expect(reveal.locator('.lr-page')).toHaveText('2 of 2');
-    await page.waitForTimeout(220);
-    await shot(page, `${tier}-1-burst`);
-    if (tier === 'high') {
-      // The first unlock in (the second may follow at once on a slow machine).
-      await expect(reveal.locator('.lr-unlock.lr-in').first()).toBeAttached({ timeout: 3_000 });
-      await shot(page, `${tier}-2-mid-drip`);
-    }
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await page.waitForTimeout(levelUps.reveal.cooldown.least * 400);
+    await shot(page, `${tier}-2-cooling`);
+    // Clicked in the page only while it's still cooling, so a slow machine can't confirm it.
+    await reveal.evaluate((layer) => {
+      if (layer.dataset.state !== 'ready') layer.querySelector<HTMLElement>('.lr-confirm')?.click();
+    });
+    await expect(reveal).toBeVisible();
+    await expect(reveal).toHaveAttribute('data-level', String(to));
     await expect(reveal).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
     await page.waitForTimeout(500);
     await shot(page, `${tier}-4-second-card`);
-    await reveal.getByRole('button').tap();
+    await button.tap();
     await expect(reveal).toBeHidden();
   });
 }

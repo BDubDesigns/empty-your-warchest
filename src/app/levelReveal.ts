@@ -1,5 +1,6 @@
 import {
   Rng,
+  revealTimes,
   revealsBetween,
   type EventLogger,
   type Game,
@@ -24,7 +25,10 @@ export interface LevelRevealDeps {
   graphics: { readonly tier: GraphicsTier };
 }
 
-/** Where a card is: the title bursting in, the unlocks dripping in, or waiting to be confirmed. */
+/**
+ * Where a card is: the title bursting in, the unlocks dripping in (both in its cooldown, when taps
+ * do nothing), or ready to be confirmed.
+ */
 type RevealState = 'burst' | 'drip' | 'ready';
 
 /** What a real reveal marks revealed once every card's confirmed (a preview marks nothing). */
@@ -33,9 +37,11 @@ type RevealTarget = { skill: string; level: number } | undefined;
 /**
  * The level-up reveal, shared by every station: after a round, a card for each level gained that
  * unlocks something. "Woodcutting 10!" bursts in with a flash, sparkles (and rays, on High), a
- * ding and a buzz; then each unlock drips in, one at a time; then a confirm button. A tap
- * finishes the animation and a second confirms. Built once, over every screen; never shown
- * mid-round, since stations call `afterRound` from their end card.
+ * ding and a buzz; then each unlock drips in, one at a time. Its confirm button starts dull and
+ * fills like a progress bar over a cooldown that ends as the last unlock lands; until then every
+ * tap does nothing, so the card can't be tapped away by accident. Then the button shines and a
+ * tap anywhere confirms. Built once, over every screen; never shown mid-round, since stations
+ * call `afterRound` from their end card.
  */
 export class LevelReveal {
   readonly #deps: LevelRevealDeps;
@@ -54,9 +60,8 @@ export class LevelReveal {
   #timers: number[] = [];
   /** Cards still to show after this one, and what to mark revealed once they're all confirmed. */
   #queue: RevealCard[] = [];
-  #current: { card: RevealCard; shownAt: number; skipped: boolean } | undefined;
+  #current: { card: RevealCard; shownAt: number } | undefined;
   #state: RevealState = 'ready';
-  #readyAt = 0;
   #pages = { at: 0, of: 0 };
   #after: RevealTarget;
   /** The wait before the first card (the round's card reads first). */
@@ -95,7 +100,7 @@ export class LevelReveal {
     burst.append(this.#rays, this.#sparkles);
     this.#card.append(burst, this.#page, kicker, title, this.#list, this.#button);
     this.#root.append(this.#flash, this.#card);
-    // The whole layer takes the taps: the first finishes the animation, the next confirms.
+    // The whole layer takes the taps: once the cooldown's over, any of them confirms.
     this.#root.addEventListener('click', () => {
       this.#tap();
     });
@@ -108,6 +113,8 @@ export class LevelReveal {
     const style = this.#root.style;
     style.setProperty('--lr-burst', `${String(this.#feel.burst)}s`);
     style.setProperty('--lr-sparkle', `${String(this.#feel.sparkleSeconds)}s`);
+    style.setProperty('--lr-shine', `${String(this.#feel.shine)}s`);
+    style.setProperty('--lr-drip', `${String(this.#feel.dripIn)}s`);
     parent.append(this.#root);
     this.#sfx.load(SOUNDS);
     // Browsers start audio only from a touch: any touch in the game will do.
@@ -201,7 +208,8 @@ export class LevelReveal {
     const { game, logger, haptics } = this.#deps;
     const feel = this.#feel;
     const tier = this.#deps.graphics.tier;
-    this.#current = { card, shownAt: performance.now(), skipped: false };
+    this.#current = { card, shownAt: performance.now() };
+    const times = revealTimes(feel, card.unlocks.length);
     // Once shown it's seen, even if the player leaves before confirming it.
     if (this.#after) game.markRevealed(card.skill, card.level);
     logger.log('levelReveal.show', {
@@ -225,6 +233,8 @@ export class LevelReveal {
       .replace('{of}', String(this.#pages.of));
     this.#page.hidden = this.#pages.of < 2;
     this.#button.textContent = feel.buttons[card.level % feel.buttons.length] ?? '';
+    // The button fills over this card's own cooldown.
+    this.#root.style.setProperty('--lr-cooldown', `${String(times.cooldown)}s`);
 
     this.#list.replaceChildren(
       ...card.unlocks.map((unlock) => {
@@ -256,9 +266,8 @@ export class LevelReveal {
     haptics.pulse(feel.buzz.burstMs);
 
     const items = [...this.#list.children];
-    const firstAt = feel.burst + feel.firstDrip;
     items.forEach((item, index) => {
-      this.#at(firstAt + index * feel.drip, () => {
+      this.#at(times.drips[index] ?? 0, () => {
         if (index === 0) this.#setState('drip');
         item.classList.add('lr-in');
         const drip = feel.sounds.drip;
@@ -266,9 +275,8 @@ export class LevelReveal {
         haptics.pulse(feel.buzz.dripMs);
       });
     });
-    const lastAt = firstAt + Math.max(items.length - 1, 0) * feel.drip;
-    this.#at(lastAt + feel.confirm, () => {
-      this.#ready();
+    this.#at(times.cooldown, () => {
+      this.#setState('ready');
     });
   }
 
@@ -292,24 +300,9 @@ export class LevelReveal {
   #tap(): void {
     const current = this.#current;
     if (!current || this.#root.hidden) return;
-    // The tap that brought it up (a button's click lands on the layer once it's there) or one
-    // already on its way doesn't skip it.
-    if (performance.now() - current.shownAt < this.#feel.tapGuard * 1000) return;
-    if (this.#state !== 'ready') {
-      // Skip: everything in at once.
-      current.skipped = true;
-      this.#clearTimers();
-      for (const item of this.#list.children) item.classList.add('lr-in');
-      this.#ready();
-      return;
-    }
-    if (performance.now() - this.#readyAt < this.#feel.tapGuard * 1000) return;
+    // In the cooldown every tap does nothing: the one that brought it up, a stray, a double.
+    if (this.#state !== 'ready') return;
     this.#confirm();
-  }
-
-  #ready(): void {
-    this.#setState('ready');
-    this.#readyAt = performance.now();
   }
 
   #confirm(): void {
@@ -318,7 +311,6 @@ export class LevelReveal {
     this.#deps.logger.log('levelReveal.confirm', {
       skill: current.card.skill,
       level: current.card.level,
-      skipped: current.skipped,
       seconds: Math.round((performance.now() - current.shownAt) / 100) / 10,
       preview: this.#after === undefined,
     });
@@ -330,6 +322,7 @@ export class LevelReveal {
   #setState(state: RevealState): void {
     this.#state = state;
     this.#root.dataset.state = state;
+    this.#button.setAttribute('aria-disabled', String(state !== 'ready'));
   }
 
   #play(cues: readonly RevealCue[]): void {

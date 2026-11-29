@@ -63,8 +63,11 @@ export const levelUps = {
     firstDrip: 0.55,
     // Brandon's "drip reveal": about 0.4 s apart.
     drip: 0.4,
-    confirm: 0.35,
-    tapGuard: 0.3,
+    dripIn: 0.38,
+    // Brandon's, Nov 28: taps do nothing until the last unlock is in, about 2 s, never past 3, so
+    // the card can't be tapped away by accident. The button fills as it counts down, then shines.
+    cooldown: { least: 1.8, most: 3 },
+    shine: 0.7,
     kicker: 'Level up!',
     buttons: ['Huzzah!', 'Onward!', 'Splendid!', 'Hurrah!'],
     page: '{n} of {of}',

@@ -299,6 +299,14 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   checkFarming(data, itemIds, issue);
   // Every level where a station's content changes has a level-up reveal entry, and back.
   for (const problem of levelUpProblems(data)) issue(problem.path, problem.message);
+  // The reveal's cooldown has room for its first unlock to land.
+  const reveal = data.levelUps.reveal;
+  if (reveal.cooldown.least > reveal.cooldown.most) {
+    issue(['levelUps', 'reveal', 'cooldown'], 'least must not be more than most');
+  }
+  if (reveal.burst + reveal.firstDrip + reveal.dripIn > reveal.cooldown.most) {
+    issue(['levelUps', 'reveal', 'cooldown', 'most'], 'The first unlock must land before it');
+  }
   // The castle holds together: its wall closes round the courtyard, its anchors are where they say.
   for (const problem of castleProblems(data.castle)) issue(problem.path, problem.message);
 

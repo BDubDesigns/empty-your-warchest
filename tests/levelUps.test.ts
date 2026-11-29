@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Game, newGameState, revealsBetween } from '../src/core';
+import { Game, newGameState, revealTimes, revealsBetween } from '../src/core';
 import { contentLevels, levelUpProblems, skillUnlocks } from '../src/data';
 import { data, dataWith, testLogger } from './helpers';
 
@@ -130,5 +130,32 @@ describe('which levels to reveal after a round', () => {
     game.setLevel('splitting', 4);
     game.addXp('splitting', xpAt(5) - xpAt(4));
     expect(game.pendingReveals('splitting').map((card) => card.level)).toEqual([5]);
+  });
+});
+
+describe('the reveal card timing', () => {
+  const feel = data.levelUps.reveal;
+
+  it('ends the cooldown as the last unlock lands, about 2 s, never past its most', () => {
+    const { cooldown } = feel;
+    for (let count = 0; count <= 12; count++) {
+      const times = revealTimes(feel, count);
+      expect(times.drips).toHaveLength(count);
+      expect(times.cooldown).toBeGreaterThanOrEqual(cooldown.least);
+      expect(times.cooldown).toBeLessThanOrEqual(cooldown.most);
+      const last = times.drips.at(-1);
+      if (last !== undefined) expect(last + feel.dripIn).toBeLessThanOrEqual(times.cooldown + 1e-9);
+    }
+    // Two unlocks (Command's): the second lands just past 1.8 s.
+    const two = revealTimes(feel, 2);
+    expect(two.drips[1]).toBeCloseTo(feel.burst + feel.firstDrip + feel.drip);
+    expect(two.cooldown).toBeCloseTo(feel.burst + feel.firstDrip + feel.drip + feel.dripIn);
+    expect(two.cooldown).toBeLessThanOrEqual(3);
+  });
+
+  it('packs many unlocks closer so the last still lands by the most', () => {
+    const times = revealTimes(feel, 12);
+    expect(times.cooldown).toBeCloseTo(feel.cooldown.most);
+    expect((times.drips[1] ?? 0) - (times.drips[0] ?? 0)).toBeLessThan(feel.drip);
   });
 });

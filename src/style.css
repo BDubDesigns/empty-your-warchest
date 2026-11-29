@@ -3601,8 +3601,9 @@ body:not([data-view='camp']) #build-label {
 }
 
 /* The level-up reveal (src/app/levelReveal.ts): over the round's card, under the leave card (9)
- * and the debug menu (10). The layer dims the screen and takes every tap: the first finishes the
- * animation, the next confirms. Timings come from data (--lr-burst, --lr-sparkle). */
+ * and the debug menu (10). The layer dims the screen and takes every tap: none counts until the
+ * card's cooldown ends (its button fills over it, then shines), then any confirms. Timings come
+ * from data (--lr-burst, --lr-sparkle, --lr-drip, --lr-cooldown, --lr-shine). */
 .lr-layer {
   position: absolute;
   inset: 0;
@@ -3855,7 +3856,7 @@ body:not([data-view='camp']) #build-label {
 }
 
 .lr-unlock.lr-in {
-  animation: lr-drip 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: lr-drip var(--lr-drip) cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
 @keyframes lr-drip {
@@ -3872,33 +3873,85 @@ body:not([data-view='camp']) #build-label {
 }
 
 .lr-confirm {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   min-width: 150px;
   min-height: 56px;
   padding: 0 24px;
   border: 0;
   border-radius: 14px;
-  background: linear-gradient(180deg, #e7a548, var(--accent));
-  box-shadow: 0 4px 0 #7a4f1c;
-  color: var(--bg);
+  /* Dull until the cooldown ends: the colour fills in left to right over it (::before). */
+  background: #4d4436;
+  box-shadow: 0 4px 0 #2e281f;
+  color: rgb(27 31 26 / 0.75);
   font:
     900 22px system-ui,
     sans-serif;
   touch-action: manipulation;
-  opacity: 0;
-  transform: scale(0.8);
+  transition:
+    color 0.2s,
+    box-shadow 0.2s;
+}
+
+.lr-confirm::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #e7a548, var(--accent));
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.lr-go .lr-confirm::before {
+  animation: lr-fill var(--lr-cooldown) linear forwards;
+}
+
+@keyframes lr-fill {
+  to {
+    transform: none;
+  }
+}
+
+/* Ready: full colour, a glow, and one shine sweeping across. */
+.lr-layer[data-state='ready'] .lr-confirm {
+  box-shadow:
+    0 4px 0 #7a4f1c,
+    0 0 18px rgb(255 200 110 / 0.55);
+  color: var(--bg);
+}
+
+.lr-layer[data-state='ready'] .lr-confirm::before {
+  animation: none;
+  transform: none;
+}
+
+.lr-confirm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgb(255 250 230 / 0.75) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
   pointer-events: none;
 }
 
-.lr-layer[data-state='ready'] .lr-confirm {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity 0.2s,
-    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-  pointer-events: auto;
+.lr-layer[data-state='ready'] .lr-confirm::after {
+  animation: lr-shine var(--lr-shine) ease-out forwards;
 }
 
-.lr-confirm:active {
+@keyframes lr-shine {
+  to {
+    transform: translateX(120%);
+  }
+}
+
+.lr-layer[data-state='ready'] .lr-confirm:active {
   transform: translateY(2px);
   box-shadow: 0 2px 0 #7a4f1c;
 }
@@ -3910,6 +3963,11 @@ body:not([data-view='camp']) #build-label {
 
   .lr-go .lr-card,
   .lr-go .lr-number {
+    animation: none;
+  }
+
+  /* No shine; the fill still counts the cooldown down. */
+  .lr-layer[data-state='ready'] .lr-confirm::after {
     animation: none;
   }
 }
