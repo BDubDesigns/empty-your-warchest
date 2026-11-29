@@ -179,6 +179,12 @@
     0 1px 0 rgb(0 0 0 / 0.3);
 }
 
+/* On and busy (a potion working): it stays lit rather than dull. */
+.ui-btn[aria-pressed='true']:disabled {
+  filter: none;
+  opacity: 1;
+}
+
 /*
  * Hold to fill: wood until its time is up, the brass filling in left to right over
  * --ui-hold-ms (data-hold='filling'), then a full primary (data-hold='ready').

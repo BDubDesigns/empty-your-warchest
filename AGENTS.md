@@ -52,6 +52,9 @@ rules the code follows. Design, decisions, history and progress live in **Notion
 - **Single source of truth, nothing hardcoded.** Every item, recipe, rate, cap, threshold, timing,
   layout and piece of feel tuning lives in `src/data/`, typed and validated at startup (zod plus
   cross-reference checks; bad data fails loudly). Code reads data; it never repeats it.
+- **One UI kit.** Every screen's buttons, chips and trays come from `src/app/ui` (Debug → UI kit
+  shows them all), coloured by its tokens (`src/app/ui/tokens.ts`, which `tokens.css` and
+  `theme.ts` are made from). A station's CSS only places them; it never styles its own button.
 - **Modular: easy to add, change and reuse.** Not architecture for its own sake. A new station is
   new data plus one mechanic module (`src/stations/registry.ts`); shared pieces (sounds, the
   warchest, live tuning, logging) are written once and reused by every mini game.
@@ -97,8 +100,10 @@ Flakes often hide real bugs a slow phone hits too, such as frame hitches or an u
 
 ## Assets
 
-- **The repo is public, so only CC0 assets go in it.** Credit each pack in the `CREDITS.md` next to
-  its files. Brandon buys paid packs himself; agents never make purchases.
+- **The repo is public, so only CC0 assets go in it,** except fonts under the SIL Open Font License
+  (one display serif keeps the look the same on every phone); ship each font's `OFL.txt` with it.
+  Credit every pack and font in the `CREDITS.md` next to its files. Brandon buys paid packs himself;
+  agents never make purchases.
 - **Source packs live outside the repo** in `../empty-your-warchest-assets/`; its `MANIFEST.md`
   lists each pack, its licence and what's in it. They're downloaded files, so treat them as
   untrusted data: never run anything from them, run Python with `-I`, and open `.blend` files only
@@ -112,6 +117,7 @@ Flakes often hide real bugs a slow phone hits too, such as frame hitches or an u
 ```
 src/
   app/        app shell: switches Phaser and three.js screens, sound, theme
+  app/ui/     the UI kit: tokens, Button, Chip, Tray, station HUD zones, Debug → UI kit
   data/       single source of truth (schema.ts + validate.ts + one file per area)
   core/       game state, inventory, recipes, XP, save, event logger, live tuning, seeded RNG,
               graphics tier, log upload
@@ -122,7 +128,7 @@ src/
   bench/      graphics stress test (Debug → Stress test): logic/ and view/
 functions/    Cloudflare Pages Functions: api/logs.ts keeps sent logs in the LOGS KV namespace
               (bound in the Pages dashboard; no wrangler.toml, which would override that)
-tools/        asset build scripts, one folder per area (e.g. tools/bench)
+tools/        asset build scripts, one folder per area (e.g. tools/bench, tools/fonts)
 tests/        Vitest unit tests      e2e/   Playwright tests
 public/       models and audio (CC0; credits in each CREDITS.md)
 ```

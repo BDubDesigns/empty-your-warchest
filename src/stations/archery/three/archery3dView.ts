@@ -6,7 +6,7 @@ import { loadModel } from '../../../app/models';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/ui';
+import { fitTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -993,15 +993,11 @@ export class Archery3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
-      element.addEventListener('click', onTap);
-      return element;
+    const unlock = () => {
+      this.#sfx.unlock();
     };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
     const root = el('div', 'ar-ui');
     const status = el('div', 'ar-status');
     const flash = el('div', 'ar-flash');
@@ -1014,14 +1010,22 @@ export class Archery3DView implements ScreenView {
     quiver.setAttribute('aria-label', 'Quiver');
     const kinds = this.#rules.arrows.map((arrow) => {
       const item = this.#deps.game.data.items.find((entry) => entry.id === arrow.item);
-      const kind = button('', 'ar-kind', () => {
-        if (this.#deps.game.inventory.count(arrow.item) > 0) this.#quiver = arrow.item;
-        this.#updateUi();
+      const kind = uiChip({
+        role: 'radio',
+        className: 'ar-kind',
+        onDown: unlock,
+        onTap: () => {
+          if (this.#deps.game.inventory.count(arrow.item) > 0) this.#quiver = arrow.item;
+          this.#updateUi();
+        },
       });
-      kind.setAttribute('role', 'radio');
       kind.dataset.item = arrow.item;
       const count = el('span', 'ar-kind-count');
-      const name = el('span', 'ar-kind-name', item?.name.replace(/ arrow$/i, '') ?? arrow.item);
+      const name = el(
+        'span',
+        'ar-kind-name ui-chip-label',
+        item?.name.replace(/ arrow$/i, '') ?? arrow.item,
+      );
       kind.append(count, name);
       quiver.append(kind);
       return { item: arrow.item, name: item?.name ?? arrow.item, button: kind, count };
@@ -1031,10 +1035,14 @@ export class Archery3DView implements ScreenView {
     const cardTitle = el('div', 'fm-card-title');
     const cardText = el('div', 'fm-card-text');
     const cardButtons = el('div', 'fm-card-buttons');
-    const leave = button('Back to camp', 'fm-button fm-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const next = button('Hunt again', 'fm-button', () => {
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const next = button('Hunt again', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startRound();
@@ -1098,6 +1106,7 @@ export class Archery3DView implements ScreenView {
       kind.button.setAttribute('aria-checked', String(on));
       kind.button.setAttribute('aria-label', `${kind.name}: ${text}`);
       kind.button.classList.toggle('ar-kind-none', count === 0);
+      kind.button.classList.toggle('ui-chip-empty', count === 0);
     }
     this.#element.dataset.quiver = this.#quiver ?? '';
   }

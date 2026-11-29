@@ -24,6 +24,7 @@ import {
   type TrackGates,
 } from '../sim';
 import { capturePointer } from '../../app/pointer';
+import { uiButton } from '../../app/ui';
 
 export interface RunnerViewDeps {
   game: Game;
@@ -810,15 +811,15 @@ export class RunnerView implements ScreenView {
     const results = make('runner-results');
     results.hidden = true;
     // A real pause for interruptions: everything stops until you tap to resume.
-    const pause = document.createElement('button');
-    pause.type = 'button';
-    pause.className = 'runner-pause';
-    pause.setAttribute('aria-label', 'Pause');
-    pause.textContent = '❚❚';
-    pause.hidden = true;
-    pause.addEventListener('click', () => {
-      this.#setPaused(true);
+    const pause = uiButton('❚❚', {
+      variant: 'icon',
+      className: 'runner-pause',
+      ariaLabel: 'Pause',
+      onTap: () => {
+        this.#setPaused(true);
+      },
     });
+    pause.hidden = true;
     this.#element.append(pause);
     const paused = make('runner-paused');
     paused.textContent = 'Paused · tap to resume';
@@ -852,14 +853,14 @@ export class RunnerView implements ScreenView {
       line('Spears in the warchest', String(left));
     }
     line('Bandits beaten', String(result.enemiesBeaten));
-    const again = document.createElement('button');
-    again.type = 'button';
-    again.className = 'runner-again';
-    again.textContent = 'Run again';
-    again.addEventListener('click', () => {
-      this.#sfx.unlock();
-      this.#deps.logger.log('runner.again', { seed: this.#seed });
-      this.#newRun(true);
+    const again = uiButton('Run again', {
+      size: 'lg',
+      className: 'runner-again',
+      onTap: () => {
+        this.#sfx.unlock();
+        this.#deps.logger.log('runner.again', { seed: this.#seed });
+        this.#newRun(true);
+      },
     });
     results.append(again);
     results.hidden = false;

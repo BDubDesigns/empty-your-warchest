@@ -5,6 +5,8 @@ export interface ChipOptions {
   className?: string;
   /** 'radio' for one pick out of a tray (use aria-checked), or a plain button (aria-pressed). */
   role?: 'radio';
+  /** 'sm' for a one-line word chip. */
+  size?: 'sm';
   ariaLabel?: string;
   onTap?: () => void;
   onDown?: () => void;
@@ -12,8 +14,11 @@ export interface ChipOptions {
 
 /** A kit chip (chip.css): a parchment card for a tray. Fill it with its icon and label. */
 export function uiChip(options: ChipOptions = {}): HTMLButtonElement {
-  const { className, role, ariaLabel, onTap, onDown } = options;
-  const chip = el('button', `ui-chip${className ? ` ${className}` : ''}`);
+  const { className, role, size, ariaLabel, onTap, onDown } = options;
+  const classes = ['ui-chip'];
+  if (size) classes.push(`ui-chip-${size}`);
+  if (className) classes.push(className);
+  const chip = el('button', classes.join(' '));
   chip.type = 'button';
   if (role) chip.setAttribute('role', role);
   if (ariaLabel) chip.setAttribute('aria-label', ariaLabel);

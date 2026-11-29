@@ -4,7 +4,7 @@ import type { Haptics } from '../../../app/haptics';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/ui';
+import { fitTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { stickerOutline } from '../../../app/sticker';
@@ -1002,15 +1002,13 @@ export class Brewing3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
-      element.addEventListener('click', onTap);
-      return element;
+    const unlock = () => {
+      this.#sfx.unlock();
     };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
+    // A jar on the shelf: a kit chip you drag from (a tap does nothing).
+    const jar = () => uiChip({ className: 'br-jar', onDown: unlock });
     const root = el('div', 'br-ui');
     // The recipe card: the potion's name and a bottle whose label is the colour to match, beside
     // the pot's colour as it stands (stirred).
@@ -1052,15 +1050,22 @@ export class Brewing3DView implements ScreenView {
     const fillBar = el('div', 'br-fill-bar');
     const fillText = el('span', 'br-fill-text');
     fill.append(fillBar, fillText);
-    const ladleButton = button('', 'fm-button fm-secondary br-ladle-button', () => {
-      this.#round?.ladle();
-    });
-    ladleButton.setAttribute('aria-label', 'Ladle some out');
+    const ladleButton = button(
+      '',
+      () => {
+        this.#round?.ladle();
+      },
+      { variant: 'secondary', className: 'br-ladle-button', ariaLabel: 'Ladle some out' },
+    );
     const ladleCount = el('span', 'br-ladle-count');
     ladleButton.append('Ladle', ladleCount);
-    const bottleButton = button('Bottle it', 'fm-button br-bottle-button', () => {
-      this.#round?.bottle();
-    });
+    const bottleButton = button(
+      'Bottle it',
+      () => {
+        this.#round?.bottle();
+      },
+      { className: 'br-bottle-button' },
+    );
     controls.append(fill, ladleButton, bottleButton);
     const card = el('div', 'fm-card br-card');
     const cardStars = el('div', 'w3d-stars fm-card-stars');
@@ -1068,10 +1073,14 @@ export class Brewing3DView implements ScreenView {
     const cardSwatches = el('div', 'br-card-swatches');
     const cardText = el('div', 'fm-card-text');
     const cardButtons = el('div', 'fm-card-buttons');
-    const leave = button('Back to camp', 'fm-button fm-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const next = button('Brew again', 'fm-button', () => {
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const next = button('Brew again', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startBrew();
@@ -1082,7 +1091,7 @@ export class Brewing3DView implements ScreenView {
     root.append(recipe, zone, hint, fitTray(shelf, 'br-dock'), controls, card);
     this.#element.append(root);
     return {
-      button,
+      jar,
       root,
       cardName,
       target,
@@ -1124,8 +1133,9 @@ export class Brewing3DView implements ScreenView {
     ui.shelf.replaceChildren(
       ...round.shelf.map((entry) => {
         const name = this.#name(entry.id);
-        const element = ui.button('', 'br-jar', () => undefined);
-        element.style.background = entry.hex;
+        const element = ui.jar();
+        // What it adds to the pot: the colour behind its icon.
+        element.style.setProperty('--br-jar-colour', entry.hex);
         element.dataset.ingredient = entry.id;
         element.setAttribute('aria-label', `Add ${name.toLowerCase()}`);
         const icon = document.createElement('img');
@@ -1134,10 +1144,10 @@ export class Brewing3DView implements ScreenView {
         icon.draggable = false;
         icon.src = this.#iconFor(entry);
         const label = document.createElement('span');
-        label.className = 'br-jar-name';
+        label.className = 'br-jar-name ui-chip-label';
         label.textContent = name;
         const count = document.createElement('span');
-        count.className = 'br-jar-count';
+        count.className = 'br-jar-count ui-chip-count';
         element.append(icon, label, count);
         const tile: Tile = { element, icon, count, key: '' };
         this.#tiles.set(entry.id, tile);
@@ -1158,6 +1168,7 @@ export class Brewing3DView implements ScreenView {
       tile.element.dataset.left = Number.isFinite(left) ? String(left) : 'free';
       tile.count.textContent = Number.isFinite(left) ? `×${String(left)}` : '∞';
       tile.element.classList.toggle('br-jar-empty', left < 1);
+      tile.element.classList.toggle('ui-chip-empty', left < 1);
     }
   }
 

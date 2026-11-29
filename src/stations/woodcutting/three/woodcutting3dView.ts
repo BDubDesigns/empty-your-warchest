@@ -58,6 +58,7 @@ import {
 } from '../treeStyle';
 import { capturePointer } from '../../../app/pointer';
 import type { LevelReveal } from '../../../app/levelReveal';
+import { uiButton, type ButtonOptions } from '../../../app/ui';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface Woodcutting3DDeps {
@@ -3535,30 +3536,35 @@ export class Woodcutting3DView implements ScreenView {
     const hint = el('div', 'w3d-hint hud-text-panel');
     const panel = el('div', 'w3d-panel');
     const aim = el('div', 'w3d-aim');
-    const button = (label: string, action: () => void, wide = false) => {
-      const element = el('button', `w3d-button${wide ? ' w3d-wide' : ''}`, label);
-      element.type = 'button';
-      element.addEventListener('click', () => {
-        this.#sfx.unlock();
-        action();
+    const button = (label: string, action: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, {
+        ...options,
+        onTap: () => {
+          this.#sfx.unlock();
+          action();
+        },
       });
-      return element;
-    };
-    const left = button('↺', () => {
-      this.#round.nudge(-1);
-    });
-    left.setAttribute('aria-label', 'Turn aim counter-clockwise');
+    const left = button(
+      '↺',
+      () => {
+        this.#round.nudge(-1);
+      },
+      { variant: 'icon', size: 'lg', ariaLabel: 'Turn aim counter-clockwise' },
+    );
     const chop = button(
       'Chop',
       () => {
         this.#round.chop();
       },
-      true,
+      { size: 'lg', wide: true },
     );
-    const right = button('↻', () => {
-      this.#round.nudge(1);
-    });
-    right.setAttribute('aria-label', 'Turn aim clockwise');
+    const right = button(
+      '↻',
+      () => {
+        this.#round.nudge(1);
+      },
+      { variant: 'icon', size: 'lg', ariaLabel: 'Turn aim clockwise' },
+    );
     aim.append(left, chop, right);
     const chopPanel = el('div', 'w3d-chop');
     const bar = el('div', 'w3d-bar');
@@ -3570,12 +3576,15 @@ export class Woodcutting3DView implements ScreenView {
     const power = el('div', 'w3d-power');
     chopPanel.append(bar, pips, power);
     panel.append(aim, chopPanel);
-    const fast = button('', () => {
-      const { fastFall } = this.#deps;
-      fastFall.set(fastFall.value === 'on' ? 'off' : 'on');
-      this.#deps.logger.log('woodcutting3d.fastFall', { value: fastFall.value });
-    });
-    fast.classList.add('w3d-fast');
+    const fast = button(
+      '',
+      () => {
+        const { fastFall } = this.#deps;
+        fastFall.set(fastFall.value === 'on' ? 'off' : 'on');
+        this.#deps.logger.log('woodcutting3d.fastFall', { value: fastFall.value });
+      },
+      { variant: 'secondary', size: 'sm', className: 'w3d-fast' },
+    );
     const levelUp = el('div', 'w3d-levelup');
     const levelUpTitle = el('div', 'w3d-levelup-title');
     const levelUpText = el('div', 'w3d-levelup-text');
@@ -3589,12 +3598,15 @@ export class Woodcutting3DView implements ScreenView {
     starRow.append(...stars);
     const summaryText = el('div', 'w3d-summary-text');
     const summarySeed = el('div', 'w3d-summary-seed');
-    const leave = button('Back to camp', () => {
-      this.#leaveSummary(() => {
-        this.#deps.onLeave();
-      });
-    });
-    leave.classList.add('w3d-secondary');
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#leaveSummary(() => {
+          this.#deps.onLeave();
+        });
+      },
+      { variant: 'secondary' },
+    );
     const next = button('Next clearing', () => {
       this.#leaveSummary(() => {
         this.#endClearing();
@@ -3613,18 +3625,24 @@ export class Woodcutting3DView implements ScreenView {
       () => {
         this.#resume();
       },
-      true,
+      { wide: true, className: 'w3d-keep' },
     );
     // Fell the rest: on the round-so-far summary, and under the live stars during the round.
-    const summaryFellRest = button('', () => {
-      this.#fellRest();
-    });
-    summaryFellRest.classList.add('w3d-fell-rest-summary');
+    const summaryFellRest = button(
+      '',
+      () => {
+        this.#fellRest();
+      },
+      { variant: 'secondary', className: 'w3d-fell-rest-summary' },
+    );
     summaryFellRest.hidden = true;
-    const fellRest = button('', () => {
-      this.#fellRest();
-    });
-    fellRest.classList.add('w3d-fell-rest');
+    const fellRest = button(
+      '',
+      () => {
+        this.#fellRest();
+      },
+      { size: 'sm', className: 'w3d-fell-rest' },
+    );
     fellRest.hidden = true;
     const summaryButtons = el('div', 'w3d-summary-buttons');
     summaryButtons.append(leave, next);

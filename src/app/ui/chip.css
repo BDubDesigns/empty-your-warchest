@@ -3,6 +3,7 @@
  * seed). Ink on paper. Picked (aria-checked or aria-pressed 'true', or .ui-chip-on) it lifts and
  * gets a gold ring; locked (.ui-chip-locked, "Lv 3") or empty (.ui-chip-empty) it greys out but
  * still takes a tap (to say why). Inside: .ui-chip-label under the icon, .ui-chip-count as a badge.
+ * .ui-chip-sm is a one-line word chip.
  */
 .ui-chip {
   position: relative;
@@ -74,6 +75,14 @@
 
 .ui-chip:disabled {
   cursor: default;
+}
+
+/* A word chip (a place, a shot): one line, the small button's height. */
+.ui-chip-sm {
+  min-height: var(--size-button-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
 /* A short word under the chip's icon or number. */

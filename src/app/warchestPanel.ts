@@ -1,5 +1,6 @@
 import type { WarchestRow } from '../camp/warchestRows';
 import type { ScreenPoint } from './warchestHud';
+import { uiButton } from './ui';
 
 /** How long the panel takes to fold back into the chest, in ms (matches the CSS). */
 export const PANEL_CLOSE_MS = 180;
@@ -47,8 +48,7 @@ export class WarchestPanel {
     this.#panel.setAttribute('role', 'dialog');
     this.#panel.setAttribute('aria-label', 'Warchest');
     this.#list = el('ul', 'warchest-rows');
-    const close = el('button', 'warchest-close', 'Close');
-    close.type = 'button';
+    const close = uiButton('Close', { variant: 'secondary', className: 'warchest-close' });
     this.#panel.append(el('h2', 'warchest-title', 'Warchest'), this.#list, close);
     this.#overlay.append(backdrop, this.#burst, this.#panel);
     parent.append(this.#overlay);

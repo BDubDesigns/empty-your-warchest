@@ -5,7 +5,7 @@ import type { Haptics } from '../../../app/haptics';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/ui';
+import { fitTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -828,15 +828,13 @@ export class Fletching3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
-      element.addEventListener('click', onTap);
-      return element;
+    const unlock = () => {
+      this.#sfx.unlock();
     };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
+    const chip = (className: string, onTap: () => void) =>
+      uiChip({ role: 'radio', className, onTap, onDown: unlock });
     const root = el('div', 'fl-ui');
     const status = el('div', 'fl-status');
     const streak = el('div', 'fl-streak');
@@ -854,25 +852,37 @@ export class Fletching3DView implements ScreenView {
     const hint = el('div', 'fl-hint hud-text-panel');
     hint.hidden = true;
     const tools = el('div', 'fl-tools');
-    const bare = button('Bare', 'fl-tool fl-bare', () => {
-      this.#round?.bare();
-    });
-    const bucket = button('🪣 Bucket', 'fl-tool fl-bucket', () => {
-      const round = this.#round;
-      if (round && !round.bucket() && !round.canBucket) {
-        this.#flash(`The bucket takes ${String(round.bucketFeathers)} 🪶`, 'bad');
-      }
-    });
+    const bare = button(
+      'Bare',
+      () => {
+        this.#round?.bare();
+      },
+      { variant: 'secondary', className: 'fl-tool fl-bare' },
+    );
+    const bucket = button(
+      '🪣 Bucket',
+      () => {
+        const round = this.#round;
+        if (round && !round.bucket() && !round.canBucket) {
+          this.#flash(`The bucket takes ${String(round.bucketFeathers)} 🪶`, 'bad');
+        }
+      },
+      { variant: 'secondary', className: 'fl-tool fl-bucket' },
+    );
     tools.append(bare, bucket);
     const card = el('div', 'fm-card fl-card');
     const cardStars = el('div', 'w3d-stars fm-card-stars');
     const cardTitle = el('div', 'fm-card-title');
     const cardText = el('div', 'fm-card-text');
     const cardButtons = el('div', 'fm-card-buttons');
-    const leave = button('Back to camp', 'fm-button fm-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const next = button('Fletch again', 'fm-button', () => {
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const next = button('Fletch again', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startRound();
@@ -893,7 +903,7 @@ export class Fletching3DView implements ScreenView {
     );
     this.#element.append(root);
     return {
-      button,
+      chip,
       root,
       status,
       streak,
@@ -930,7 +940,7 @@ export class Fletching3DView implements ScreenView {
     ui.sizes.replaceChildren(
       ...entries.map(({ batch, needs }) => {
         const chosen = needs === undefined && batch.size === picked.size;
-        const element = ui.button('', 'fm-size fl-size', () => {
+        const element = ui.chip('fm-size fl-size', () => {
           if (needs !== undefined) {
             this.#flash(
               `${String(batch.size)} at a time opens at Fletching ${String(needs)}`,
@@ -945,7 +955,6 @@ export class Fletching3DView implements ScreenView {
           this.#deps.haptics.pulse(6);
           this.#startRound();
         });
-        element.setAttribute('role', 'radio');
         element.setAttribute('aria-checked', String(chosen));
         element.dataset.size = String(batch.size);
         const label =
@@ -962,12 +971,12 @@ export class Fletching3DView implements ScreenView {
             ? `${String(batch.size)} arrows, opens at level ${String(needs)}`
             : `${String(batch.size)} × ${String(batch.streak)}: ${String(batch.arrows)} arrows`,
         );
-        if (needs !== undefined) element.classList.add('fm-size-locked');
+        if (needs !== undefined) element.classList.add('fm-size-locked', 'ui-chip-locked');
         const sizeCount = document.createElement('span');
         sizeCount.className = 'fm-size-count';
         sizeCount.textContent = String(batch.size);
         const sizeLabel = document.createElement('span');
-        sizeLabel.className = 'fm-size-label';
+        sizeLabel.className = 'fm-size-label ui-chip-label';
         sizeLabel.textContent = label;
         element.append(sizeCount, sizeLabel);
         return element;
