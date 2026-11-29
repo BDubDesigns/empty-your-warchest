@@ -18,6 +18,7 @@ import {
   type Planting,
 } from './farm';
 import { Inventory, type Stack } from './inventory';
+import { revealsBetween, type RevealCard } from './levelUps';
 import type { EventLogger } from './logger';
 import { craft, type CraftOutcome, type CraftResult } from './recipes';
 import type { GameState } from './state';
@@ -36,6 +37,7 @@ export class Game {
   #done: Set<string>;
   #work: WorkState;
   #farm: FarmState;
+  #revealed: Map<string, number>;
 
   constructor(data: GameData, state: GameState, logger: EventLogger) {
     this.data = data;
@@ -47,6 +49,7 @@ export class Game {
     this.#done = new Set(state.done);
     this.#farm = copyFarm(state.farm);
     this.#work = fitCrew(data, state.work, this.workers, this.#farm, this.plots);
+    this.#revealed = this.#revealedFrom(state.revealed);
   }
 
   get inventory(): Inventory {
@@ -92,10 +95,38 @@ export class Game {
     this.#changed();
   }
 
-  /** Sets a skill to exactly the start of a level. For the debug menu. */
+  /**
+   * Sets a skill to exactly the start of a level. For the debug menu: the level counts as
+   * revealed, so a jump doesn't queue a reveal for every level it skipped (Debug → Preview
+   * level-up reveal shows them), and setting it lower lets the levels above be revealed again.
+   */
   setLevel(skillId: string, level: number): void {
     byId(this.data.skills, skillId);
     this.#xp.set(skillId, this.xpCurve.xpForLevel(level));
+    this.#revealed.set(skillId, level);
+    this.#changed();
+  }
+
+  // The level-up reveal
+
+  /** The highest level of `skillId` whose reveal has been shown (or had nothing to show). */
+  revealedLevel(skillId: string): number {
+    byId(this.data.skills, skillId);
+    return this.#revealed.get(skillId) ?? this.level(skillId);
+  }
+
+  /**
+   * The reveal cards owed for `skillId`: every level reached since the last reveal that unlocks
+   * something, in level order (several after a big round, or after workers' XP at the camp).
+   */
+  pendingReveals(skillId: string): RevealCard[] {
+    return revealsBetween(this.data, skillId, this.revealedLevel(skillId), this.level(skillId));
+  }
+
+  /** Marks `skillId` revealed up to `level`, so those levels' cards never show again. */
+  markRevealed(skillId: string, level: number): void {
+    if (level <= this.revealedLevel(skillId)) return;
+    this.#revealed.set(skillId, level);
     this.#changed();
   }
 
@@ -428,6 +459,7 @@ export class Game {
     this.#done = new Set(state.done);
     this.#farm = copyFarm(state.farm);
     this.#work = fitCrew(this.data, state.work, this.workers, this.#farm, this.plots);
+    this.#revealed = this.#revealedFrom(state.revealed);
     this.#changed();
   }
 
@@ -451,6 +483,9 @@ export class Game {
       },
       farm: copyFarm(this.#farm),
       done: [...this.#done],
+      revealed: Object.fromEntries(
+        this.data.skills.map((skill) => [skill.id, this.revealedLevel(skill.id)]),
+      ),
     };
   }
 
@@ -458,6 +493,16 @@ export class Game {
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** Every skill's revealed level: as saved, or (missing) up to its level now. */
+  #revealedFrom(saved: Record<string, number>): Map<string, number> {
+    return new Map(
+      this.data.skills.map((skill) => [
+        skill.id,
+        saved[skill.id] ?? this.xpCurve.levelForXp(this.#xp.get(skill.id) ?? 0),
+      ]),
+    );
   }
 
   #changed(): void {

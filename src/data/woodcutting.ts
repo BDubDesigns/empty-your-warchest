@@ -276,16 +276,16 @@ export const woodcutting = {
   starBonus: { two: 0.1, three: 0.25 },
   unlocks: [
     // Below 5 clearings are bare trees (Brandon, Nov 28): the moss tutorial teaches foraging.
-    { level: 5, text: 'Moss and mushrooms', forage: true },
+    { level: 5, forage: true },
     // Below 10, no cabin or boulders either (Brandon, Nov 28): the cabin tutorial teaches them.
-    { level: 10, text: 'Cabins and boulders', hazards: true },
-    { level: 10, text: 'Bigger clearings: up to 20 trees', trees: { min: 16, max: 20 } },
+    { level: 10, hazards: true },
+    { level: 10, trees: { min: 16, max: 20 } },
     // Forked trees are their own later mechanic (Brandon, Nov 28: with cabins they're frustrating
     // before you can aim well). When tree tiers come, this moves to the second wood.
-    { level: 15, text: 'Forked trees', forks: true },
-    { level: 20, text: 'Fast fall: a switch for faster falling trees', fastFall: true },
-    { level: 30, text: 'More forked trees', forkedShare: 0.2 },
-    { level: 40, text: 'Denser clearings: up to 22 trees', trees: { min: 18, max: 22 } },
+    { level: 15, forks: true },
+    { level: 20, fastFall: true },
+    { level: 30, forkedShare: 0.2 },
+    { level: 40, trees: { min: 18, max: 22 } },
   ],
   fastFall: { fallSeconds: 0.9, chainDelay: 0.12 },
   // Fell the rest (Brandon, Nov 28): at 3 stars, knock down what's left for 1 log a tree and end

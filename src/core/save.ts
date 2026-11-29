@@ -64,6 +64,8 @@ const saveFileSchema = z.object({
       .optional(),
     // Added with the farm, the same way: a save without it gets empty plots.
     farm: farmSchema.optional(),
+    // Added with the level-up reveal: a save without it has seen every level it's reached.
+    revealed: z.record(z.string(), z.number().int().positive()).default({}),
   }),
 });
 
@@ -151,6 +153,7 @@ export class SaveStore {
       },
       farm,
       done: [...new Set(file.state.done)],
+      revealed: file.state.revealed,
     };
   }
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { charactersSchema } from './characterSchema';
 import { farmingSchema } from './farmingSchema';
+import { levelUpsSchema } from './levelUpsSchema';
 
 /** lower_snake_case id used to reference one piece of data from another. */
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'Use a lower_snake_case id');
@@ -612,9 +613,8 @@ export const woodcuttingSchema = z.object({
    */
   unlocks: z.array(
     z.object({
+      /** Its text and icon for the level-up reveal are in levelUps.ts. */
       level: positiveInt,
-      /** Shown when the level is reached. */
-      text: z.string().min(1),
       trees: z.object({ min: positiveInt, max: positiveInt }).optional(),
       forkedShare: fraction.optional(),
       /** Unlocks the fast-fall switch (see `fastFall`). */
@@ -2432,6 +2432,7 @@ export const gameDataShape = z.object({
   graphics: graphicsSchema,
   castle: castleSchema,
   characters: charactersSchema,
+  levelUps: levelUpsSchema,
 });
 
 export type GameDataInput = z.input<typeof gameDataShape>;
