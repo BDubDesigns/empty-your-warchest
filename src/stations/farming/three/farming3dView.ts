@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clockText } from '../../../app/clockText';
 import { gpuOf } from '../../../app/deviceHints';
 import { groundMesh } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
@@ -6,6 +7,7 @@ import { itemText } from '../../../app/itemText';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
+import { fitTray } from '../../../app/scrollTray';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -13,10 +15,13 @@ import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
 import type { LevelReveal } from '../../../app/levelReveal';
 import { textureBytes } from '../../../bench/logic/stats';
 import {
+  canRewater,
   cropById,
   cropsOpen,
   farmStation,
+  growMinutes,
   growth,
+  growSpeed,
   isRipe,
   ripeAt,
   stageOf,
@@ -32,16 +37,23 @@ import {
 } from '../../../core';
 import type { Crop, Farming, FarmingFeel } from '../../../data';
 import { TreeLine } from '../../archery/three/scenery';
-import { plotLayout, plotsCrossed, type PlotSpot } from '../logic/layout';
+import type { PlotPoint } from '../logic/cover';
+import type { DigTool } from '../logic/dig';
+import { plotAt, plotLayout, plotsCrossed, type PlotSpot } from '../logic/layout';
 import {
-  canCapacity,
-  soilState,
-  WateringRound,
-  type WateringEvent,
-  type WateringResult,
-} from '../logic/watering';
+  PlotRound,
+  RewaterRound,
+  type PlotRoundResult,
+  type RewaterResult,
+  type RoundEvent,
+} from '../logic/round';
+import type { SweepEvent } from '../logic/sweep';
 import { WateringCan } from './can';
+import { Clods, Seeds } from './clods';
+import { FarmMenu, PinPicker } from './farmMenu';
 import { COLORS, Field, type PlotLook } from './field';
+import { FLAT, type SoilShape } from './soil';
+import { DigTools } from './tools';
 import './farming.css';
 
 export interface Farming3DDeps {
@@ -51,7 +63,7 @@ export interface Farming3DDeps {
   clock: Clock;
   work: WorkClock;
   feel: LiveTuning<FarmingFeel>;
-  /** The graphics tier: how sharp, shadows, furrows, trees and drops. Calm frames feed it. */
+  /** The graphics tier: how sharp, shadows, soil detail, trees and clods. Calm frames feed it. */
   graphics: GraphicsSettings;
   haptics: Haptics;
   /** The level-up reveal, shown from the round's end card. */
@@ -66,32 +78,45 @@ const TREES = [
   'models/kenney/tree_oak.glb',
   'models/kenney/tree_fat.glb',
 ];
+const SOIL_MAP = 'textures/ground/farm_soil.jpg';
 const SOUNDS: Record<string, string> = {
-  plant: 'audio/splitting/press-click.mp3',
+  seed: 'audio/splitting/press-click.mp3',
   pour: 'audio/firemaking/steam-2.mp3',
   band: 'audio/woodcutting/chop-perfect.mp3',
-  mud: 'audio/woodcutting/land-2.mp3',
+  thud: 'audio/woodcutting/land-1.mp3',
+  splat: 'audio/woodcutting/land-2.mp3',
   harvest: 'audio/warchest/log-in-1.mp3',
   star: 'audio/woodcutting/star.mp3',
 };
-/** Each crop's mark on its seed button and plot tags. */
-const ICONS: Record<string, string> = { woad: '🌿', sunflower: '🌻' };
 /** The can's rose is this high over the soil while watering (m). */
-const CAN_HEIGHT = 0.75;
+const CAN_HEIGHT = 0.55;
 /** A plant's pop as it goes in or comes out lasts this long (seconds). */
 const POP_SECONDS = 0.3;
-/** The card waits this long after the watering ends, so the last pour is seen to land. */
-const CARD_DELAY = 0.5;
+/** The card waits this long after a round ends, so its last moment is seen. */
+const CARD_DELAY = 0.6;
+/** The mound rises over this long once covered (seconds). */
+const MOUND_SECONDS = 0.35;
+/** A finger that moves less than this (CSS px) between down and up is a tap. */
+const TAP_PX = 14;
+/** Puddle warnings and pushes' sounds come at most this often (seconds). */
+const NAG_SECONDS = 1.2;
+const PUSH_SOUND_SECONDS = 0.12;
+const TOOLS: readonly { tool: DigTool; label: string }[] = [
+  { tool: 'shovel', label: '🪏 Shovel' },
+  { tool: 'spade', label: '🥄 Spade' },
+  { tool: 'boot', label: '🥾 Boot' },
+];
 
-type Mode = 'farm' | 'water' | 'card';
+type Mode = 'farm' | 'round' | 'rewater' | 'card';
 
 /**
- * The farm in 3D: raised beds of tilled soil seen from above. Pick a seed and drag across empty
- * plots to plant it; swipe across ripe ones to harvest them into the chest. Once a planting,
- * water it: the mini game, a soil gauge over each plot with its crop's band, the can following
- * the finger and pouring while it's held down. Crops grow on the workers' clock (playing, and
- * away up to the cap), shown live. The rules (core/farm.ts, WateringRound) decide everything;
- * this draws them and feeds them the player's moves.
+ * The farm in 3D (Farming 2.0): raised beds of real-looking soil seen from above, a signpost at
+ * each. Tap an empty plot for a round at it (the camera comes down to it): hold to dig its hole to
+ * the ring (shovel, hand spade, or the boot to kick dirt back), tap to drop the seeds in, swipe the
+ * dug dirt back over them, and sweep the can over the mound. Or Skip to plant it at once. Crops
+ * grow on the workers' clock (playing, and away up to the cap), shown live; swipe across ripe ones
+ * to harvest. The rules (core/farm.ts, PlotRound) decide everything; this draws them and feeds
+ * them the player's moves.
  */
 export class Farming3DView implements ScreenView {
   readonly #element: HTMLElement;
@@ -99,7 +124,7 @@ export class Farming3DView implements ScreenView {
   readonly #rules: Farming;
   readonly #renderer: THREE.WebGLRenderer;
   readonly #scene = new THREE.Scene();
-  readonly #camera = new THREE.PerspectiveCamera(40, 1, 0.1, 120);
+  readonly #camera = new THREE.PerspectiveCamera(40, 1, 0.05, 120);
   readonly #timer = new THREE.Timer();
   /** Frozen behind the leave card: the loop skips the round and the drawing. */
   #held = false;
@@ -109,9 +134,16 @@ export class Farming3DView implements ScreenView {
   readonly #skillBar: SkillBar;
   readonly #skill: string;
   readonly #ui: ReturnType<Farming3DView['buildUi']>;
+  readonly #menu: FarmMenu;
+  readonly #pins: PinPicker;
+  readonly #soilMap: THREE.Texture;
   #field: Field;
   #fence: THREE.Group;
   readonly #can: WateringCan;
+  readonly #tools: DigTools;
+  readonly #clods: Clods;
+  readonly #seeds: Seeds;
+  readonly #rings: ReturnType<typeof rings>;
   readonly #sun: THREE.DirectionalLight;
   readonly #ground: THREE.Mesh;
   readonly #groundLooks: { high: THREE.Material; low: THREE.Material };
@@ -124,28 +156,44 @@ export class Farming3DView implements ScreenView {
   #mode: Mode = 'farm';
   /** The seed picked to plant. */
   #crop: string | undefined;
-  #round: WateringRound | undefined;
-  /** The finger: where it was on the field (for swipes), and where on the screen. */
+  #round: PlotRound | undefined;
+  #rewater: RewaterRound | undefined;
+  /** The plot the camera is on (a round's or a re-watering's). */
+  #active: number | undefined;
+  /** How far the camera is down to the active plot (0 the field, 1 the plot), eased. */
+  #zoom = 0;
+  /** The finger: where it went down and is now (CSS px), and on the field (for swipes). */
   #pointer:
     | {
         id: number;
-        last: THREE.Vector3 | undefined;
+        downX: number;
+        downY: number;
         x: number;
         y: number;
-        /** What this swipe does, set by the first plot it reaches: one job a gesture. */
-        job: 'harvest' | 'plant' | undefined;
+        last: THREE.Vector3 | undefined;
+        harvested: boolean;
       }
     | undefined;
-  /** Where the can's stream lands, on the field, and whether it's over the field at all. */
+  /** Where the can's stream lands, on the field. */
   #aim: THREE.Vector3 | undefined;
+  /** The digging tool's angle round the hole (follows the finger). */
+  #toolAngle = Math.PI * 0.3;
+  /** When the current scoop or kick started (round seconds), for the tool's swing. */
+  #scoopAt: number | undefined;
+  /** When the mound appeared (clock seconds), to rise. */
+  #moundAt = 0;
   /** When each plot last had something go in or come out (a little pop), by plot. */
-  readonly #pops = new Map<number, { at: number; crop: Crop | undefined; growth: number }>();
+  readonly #pops = new Map<number, { at: number; crop: Crop | undefined }>();
   #clock = 0;
   #shake = 0;
   #endedAt: number | undefined;
+  #nagAt = -10;
+  #pushSoundAt = -10;
   #statsAt = 0;
   #ripeAt = 0;
   #perf = { frames: 0, seconds: 0, worst: 0, calls: 0, triangles: 0 };
+  #flashTimer: number | undefined;
+  #shown = '';
 
   private constructor(
     element: HTMLElement,
@@ -169,6 +217,25 @@ export class Farming3DView implements ScreenView {
     element.dataset.graphics = this.#tier;
     element.append(this.#renderer.domElement);
     this.#ui = this.buildUi();
+    const tap = () => {
+      this.#sfx.unlock();
+      this.#sfx.play('seed', 0.25, 600);
+    };
+    this.#menu = new FarmMenu(
+      this.#ui.root,
+      {
+        game: deps.game,
+        now: () => this.#now(),
+        pick: (plot) => {
+          this.#pins.show(plot);
+        },
+        tap,
+      },
+      () => {
+        this.#menu.show(false);
+      },
+    );
+    this.#pins = new PinPicker(this.#ui.root, deps.game, tap);
     this.#sfx.load(SOUNDS);
     this.#pourSound = this.#sfx.loop('pour');
 
@@ -204,13 +271,33 @@ export class Farming3DView implements ScreenView {
       height: looks.treeHeight,
     });
     this.#scene.add(this.#trees.group);
+    // The soil photo, shared by every plot (CC0, public/textures/CREDITS.md).
+    this.#soilMap = new THREE.TextureLoader().load(SOIL_MAP);
+    this.#soilMap.wrapS = this.#soilMap.wrapT = THREE.RepeatWrapping;
+    this.#soilMap.colorSpace = THREE.SRGBColorSpace;
+    this.#soilMap.anisotropy = 4;
     const built = this.#build(deps.game.plots);
     this.#spots = built.spots;
     this.#field = built.field;
     this.#fence = built.fence;
     this.#can = new WateringCan(Math.max(high.drops, low.drops));
     this.#can.group.visible = false;
-    this.#scene.add(this.#can.group, this.#can.drops);
+    this.#tools = new DigTools();
+    this.#tools.group.visible = false;
+    this.#clods = new Clods(Math.max(high.clods, low.clods), looks.soil.wet, looks.soil.dug);
+    this.#seeds = new Seeds('#d8c48a');
+    this.#rings = rings();
+    this.#scene.add(
+      this.#can.group,
+      this.#can.drops,
+      this.#tools.group,
+      this.#clods.mesh,
+      this.#seeds.mesh,
+      this.#rings.band,
+      this.#rings.low,
+      this.#rings.high,
+      this.#rings.edge,
+    );
 
     this.#applyTier(this.#tier, true);
     deps.graphics.onTier(({ tier }) => {
@@ -226,15 +313,14 @@ export class Farming3DView implements ScreenView {
   #build(count: number): { spots: PlotSpot[]; field: Field; fence: THREE.Group } {
     const looks = this.#rules.looks;
     const layout = plotLayout(looks, count);
-    for (const old of [this.#field as Field | undefined, this.#fence as THREE.Group | undefined]) {
-      const group = old instanceof Field ? old.group : old;
-      if (!group) continue;
-      this.#scene.remove(group);
-      group.traverse((child) => {
-        if (child instanceof THREE.Mesh) (child.geometry as THREE.BufferGeometry).dispose();
-      });
+    const old = this.#field as Field | undefined;
+    if (old) {
+      this.#scene.remove(old.group);
+      old.dispose();
     }
-    const field = new Field(looks, layout.spots, this.#rules.crops);
+    const oldFence = this.#fence as THREE.Group | undefined;
+    if (oldFence) this.#scene.remove(oldFence);
+    const field = new Field(this.#rules, layout.spots, this.#look.soilSegments, this.#soilMap);
     const around = fence(layout, looks.margin * 0.7);
     this.#scene.add(field.group, around);
     return { spots: layout.spots, field, fence: around };
@@ -277,6 +363,8 @@ export class Farming3DView implements ScreenView {
     this.#hud.wake();
     this.#resize();
     this.#mode = 'farm';
+    this.#zoom = 0;
+    this.#active = undefined;
     this.#ui.card.hidden = true;
     this.#perf = { frames: 0, seconds: 0, worst: 0, calls: 0, triangles: 0 };
     const { game, logger } = this.#deps;
@@ -293,6 +381,7 @@ export class Farming3DView implements ScreenView {
       level: game.level(this.#skill),
       plots: game.plots,
       at: round2(now),
+      tended: game.crew(farmStation(game.data).id),
       seeds: Object.fromEntries(
         this.#rules.crops.map((crop) => [crop.seed, game.inventory.count(crop.seed)]),
       ),
@@ -302,8 +391,10 @@ export class Farming3DView implements ScreenView {
               {
                 plot: index,
                 crop: plot.planting.crop,
+                seeds: plot.planting.seeds,
+                stars: plot.planting.stars,
+                by: plot.planting.by,
                 grown: round2(growth(this.#rules, plot.planting, now)),
-                watered: plot.planting.water?.by ?? null,
               },
             ]
           : [],
@@ -321,18 +412,31 @@ export class Farming3DView implements ScreenView {
   pause(paused: boolean): void {
     if (this.#held === paused) return;
     this.#held = paused;
-    if (paused) this.#pourSound.setVolume(0);
+    if (paused) {
+      this.#pourSound.setVolume(0);
+      // A finger held down to dig or pour lets go: nothing digs or soaks while the card's up.
+      this.#pointer = undefined;
+      this.#round?.hold(false);
+      this.#aim = undefined;
+    }
     // The first frame back shouldn't count the time spent paused.
     if (!paused) this.#timer.reset();
   }
 
   stop(): void {
     this.#renderer.setAnimationLoop(null);
-    if (this.#round?.phase === 'water') this.#round.exit();
+    this.#round?.exit();
+    this.#rewater?.exit();
     this.#round = undefined;
+    this.#rewater = undefined;
+    this.#active = undefined;
     this.#pointer = undefined;
+    this.#menu.show(false);
+    this.#pins.hide();
     this.#pourSound.setVolume(0);
     this.#can.stopStream();
+    this.#clods.clear();
+    this.#seeds.clear();
     this.#hud.sleep();
     this.#hud.settle();
     this.#skillBar.settle();
@@ -341,10 +445,22 @@ export class Farming3DView implements ScreenView {
     releaseContext(this.#renderer, this.#deps.logger, 'farming3d');
   }
 
+  leaveCost(): string | undefined {
+    const round = this.#round;
+    if (this.#mode === 'round' && round) {
+      if (round.phase === 'dig' || (round.phase === 'sow' && round.sown === 0)) {
+        return 'Your dig so far is lost.';
+      }
+      return 'The plot is planted as it stands, without the watering star.';
+    }
+    if (this.#mode === 'rewater') return "The re-watering only counts once it's done.";
+    return undefined;
+  }
+
   /** The farm's clock now (minutes): what's banked, plus what the work clock owes, live. */
   #now(): number {
-    const { game, work, clock } = this.#deps;
-    return game.farm.minutes + work.owedAt(clock.now());
+    const { work, clock } = this.#deps;
+    return work.farmAt(clock.now());
   }
 
   // Planting and harvesting
@@ -359,48 +475,39 @@ export class Farming3DView implements ScreenView {
     this.#crop = open.find(has)?.id ?? picked?.id;
   }
 
-  /**
-   * A swipe reached a plot: harvest it if it's ripe, else plant the picked seed if it's empty. A
-   * swipe does one or the other, whichever its first plot was: harvesting a row never replants it.
-   */
+  /** The crop a plot gets: its pinned crop if there are seeds for it, else the picked seed. */
+  #cropFor(plot: number): Crop | undefined {
+    const { game } = this.#deps;
+    const pin = game.farm.plots[plot]?.pin;
+    if (pin !== undefined && game.seedsFor(pin) > 0) return cropById(this.#rules, pin);
+    return this.#crop === undefined ? undefined : cropById(this.#rules, this.#crop);
+  }
+
+  /** Says there are no seeds for a plot (and where they come from). */
+  #noSeeds(crop: Crop | undefined): void {
+    const { game } = this.#deps;
+    if (!crop) {
+      this.#flash('No seeds: birds drop them at the Hunting stand', 'bad');
+      return;
+    }
+    this.#flash(`Out of ${itemText(game.data, crop.seed, 2).replace(/^2 /, '')}`, 'bad');
+    this.#pickCrop();
+  }
+
+  /** A swipe reached a plot: harvest it if it's ripe. */
   #touchPlot(plot: number): void {
     const { game, haptics } = this.#deps;
-    const feel = this.#deps.feel.values;
-    const pointer = this.#pointer;
     if (plot >= game.plots) return;
     const now = this.#now();
     const planting = game.farm.plots[plot]?.planting;
-    if (planting) {
-      if (!isRipe(this.#rules, planting, now) || pointer?.job === 'plant') return;
-      if (pointer) pointer.job = 'harvest';
-      const crop = cropById(this.#rules, planting.crop);
-      const harvest = game.harvest(plot, now);
-      if (!harvest) return;
-      this.#pops.set(plot, { at: this.#clock, crop, growth: 1 });
-      haptics.pulse(feel.buzzHarvestMs);
-      this.#pourHarvest(harvest);
-      return;
-    }
-    if (pointer?.job === 'harvest') return;
-    if (pointer) pointer.job = 'plant';
-    const crop = this.#crop;
-    if (!crop) {
-      this.#flash('No seeds: hunt birds at the Hunting stand', 'bad');
-      return;
-    }
-    if (!game.plant(plot, crop, now)) {
-      const entry = cropById(this.#rules, crop);
-      if (game.inventory.count(entry.seed) === 0) {
-        this.#flash(`Out of ${itemText(game.data, entry.seed, 2).replace(/^2 /, '')}`, 'bad');
-        this.#pickCrop();
-      }
-      return;
-    }
-    this.#pops.set(plot, { at: this.#clock, crop: undefined, growth: 0 });
-    haptics.pulse(feel.buzzPlantMs);
-    this.#sfx.play('plant', 0.4, 300 + plot * 60);
-    if (!game.hasDone('tutorial.farming')) game.markDone('tutorial.farming');
-    this.#pickCrop();
+    if (!planting || !isRipe(this.#rules, planting, now)) return;
+    const crop = cropById(this.#rules, planting.crop);
+    const harvest = game.harvest(plot, now);
+    if (!harvest) return;
+    if (this.#pointer) this.#pointer.harvested = true;
+    this.#pops.set(plot, { at: this.#clock, crop });
+    haptics.pulse(this.#deps.feel.values.buzzHarvestMs);
+    this.#pourHarvest(harvest);
   }
 
   /** Pours a harvest into the chest from its plot, its XP ticking in as the pieces land. */
@@ -417,96 +524,266 @@ export class Farming3DView implements ScreenView {
     );
     const at = this.#plotOnScreen(harvest.plot);
     held.pour(
-      Array.from({ length: Math.min(harvest.count, 4) }, (_, index) => ({
-        x: at.x + (index - 1.5) * 12,
+      Array.from({ length: Math.min(harvest.count, 5) }, (_, index) => ({
+        x: at.x + (index - 2) * 12,
         y: at.y - index * 4,
       })),
     );
     this.#sfx.play('harvest', 0.5, harvest.plot * 80);
   }
 
-  // Watering
-
-  /** Plots planted, not yet watered and still growing: what a watering waters. */
-  #thirsty(): { plot: number; crop: string }[] {
-    const { game } = this.#deps;
-    const now = this.#now();
-    return game.farm.plots.flatMap((entry, plot) => {
-      const planting = entry.planting;
-      if (!planting || planting.water || plot >= game.plots) return [];
-      return isRipe(this.#rules, planting, now) ? [] : [{ plot, crop: planting.crop }];
-    });
+  /** Skip: plants a plot at once at 1 star with the most seeds. */
+  #skip(plot: number): void {
+    const { game, haptics } = this.#deps;
+    const crop = this.#cropFor(plot);
+    if (!crop || game.seedsFor(crop.id) < 1) {
+      this.#noSeeds(crop);
+      return;
+    }
+    const planting = game.skip(plot, crop.id, this.#now());
+    if (!planting) return;
+    this.#pops.set(plot, { at: this.#clock, crop: undefined });
+    haptics.pulse(this.#deps.feel.values.buzzSeedMs);
+    this.#sfx.play('seed', 0.4, 300 + plot * 60);
+    this.#flash(`${crop.icon} Planted ${String(planting.seeds)} · ★`, 'meh');
+    this.#pickCrop();
   }
 
-  #startWatering(): void {
+  // A round at a plot
+
+  #startRound(plot: number): void {
     const { game, logger } = this.#deps;
-    const plots = this.#thirsty();
-    if (plots.length === 0) return;
-    // Seeded by the plantings, so the same plots start as dry on a replay.
-    const seed = plots
-      .map(({ plot }) => `${String(plot)}@${String(game.farm.plots[plot]?.planting?.plantedAt)}`)
-      .join(',');
-    this.#round = new WateringRound(
+    const crop = this.#cropFor(plot);
+    const seeds = crop ? game.seedsFor(crop.id) : 0;
+    if (!crop || seeds < 1) {
+      this.#noSeeds(crop);
+      return;
+    }
+    // Seeded by the plot and the farm's clock, so a replay digs to the same ring.
+    const seed = `plot:${String(plot)}@${this.#now().toFixed(3)}`;
+    this.#round = new PlotRound(this.#rules, this.#deps.feel.values, { plot, crop, seeds }, seed, {
+      logger,
+      level: game.level(this.#skill),
+      record: (result) => {
+        this.#record(result);
+      },
+      onEvent: (event) => {
+        this.#onRound(event);
+      },
+    });
+    this.#beginFocus(plot, 'round');
+    this.#tools.use('shovel');
+  }
+
+  /** A round's result: the plot is planted with its stars. */
+  #record(result: PlotRoundResult): void {
+    const { game } = this.#deps;
+    const planting = game.plant(result.plot, result.crop, this.#now(), {
+      stars: result.stars,
+      by: 'player',
+      seeds: result.seeds,
+    });
+    if (planting && !game.hasDone('tutorial.farming')) game.markDone('tutorial.farming');
+    this.#pickCrop();
+  }
+
+  #startRewater(plot: number): void {
+    const { game, logger } = this.#deps;
+    const planting = game.farm.plots[plot]?.planting;
+    if (!planting || !canRewater(this.#rules, planting, this.#now())) return;
+    this.#rewater = new RewaterRound(
       this.#rules,
       this.#deps.feel.values,
-      plots,
-      canCapacity(this.#rules, game.plots),
-      `water:${seed}`,
+      { plot, crop: planting.crop, radius: this.#plantedMound() },
       {
         logger,
         level: game.level(this.#skill),
-        record: (plot, water) => {
-          game.water(plot, water);
-        },
-        bank: (seeds) => {
-          for (const stack of seeds) game.addItems(stack.item, stack.count);
+        record: (result) => {
+          game.rewater(result.plot, this.#now(), {
+            share: round2(result.water.share),
+            good: result.water.good,
+          });
         },
         onEvent: (event) => {
-          this.#onWater(event);
+          if (event.type === 'end') this.#onRewaterEnd(event);
+          else this.#onSweep(event);
         },
       },
     );
-    this.#mode = 'water';
-    this.#endedAt = undefined;
-    this.#perf = { frames: 0, seconds: 0, worst: 0, calls: 0, triangles: 0 };
-    this.#can.group.visible = true;
-    this.#aim = undefined;
+    this.#beginFocus(plot, 'rewater');
   }
 
-  #onWater(event: WateringEvent): void {
+  /** The camera goes down to a plot for a round or a re-watering. */
+  #beginFocus(plot: number, mode: 'round' | 'rewater'): void {
+    this.#mode = mode;
+    this.#active = plot;
+    this.#endedAt = undefined;
+    this.#aim = undefined;
+    this.#scoopAt = undefined;
+    this.#clods.clear();
+    this.#seeds.clear();
+    this.#menu.show(false);
+    this.#pins.hide();
+    this.#perf = { frames: 0, seconds: 0, worst: 0, calls: 0, triangles: 0 };
+    this.#shown = '';
+  }
+
+  /** The mound a planted plot shows (m): the middle of the hole sizes, heaped by the data. */
+  #plantedMound(): number {
+    const { dig, water } = this.#rules;
+    return ((dig.target.min + dig.target.max) / 2) * water.moundScale;
+  }
+
+  #onRound(event: RoundEvent): void {
     const feel = this.#deps.feel.values;
     const { haptics } = this.#deps;
-    if (event.type === 'band') {
-      haptics.pulse(feel.buzzBandMs);
-      this.#sfx.play('band', 0.35, 400);
-      return;
-    }
-    if (event.type === 'mud') {
-      haptics.pulse(feel.buzzMudMs);
-      this.#sfx.play('mud', 0.6, -300);
-      this.#shake = Math.max(this.#shake, 0.05 * feel.shakeStrength);
-      this.#flash('Too much: mud!', 'bad');
-      return;
-    }
-    if (event.type === 'stop') {
-      const { gauge } = event;
-      if (gauge.state === 'good') this.#flash(`✓ ${gauge.crop.name}: just right`, 'good');
-      return;
-    }
-    if (event.type === 'empty') {
-      this.#flash('The can is empty', 'meh');
-      return;
-    }
-    if (event.type === 'end') {
-      this.#endedAt = this.#clock;
-      this.#pourSound.setVolume(0);
-      if (event.bonus.length > 0) {
-        for (const stack of event.bonus) {
-          this.#hud.hold(stack.count, undefined, stack.item).pour([this.#cardPoint()]);
-        }
+    const round = this.#round;
+    if (!round) return;
+    switch (event.type) {
+      case 'scoop': {
+        this.#scoopAt = round.now;
+        haptics.pulse(feel.buzzScoopMs);
+        this.#sfx.whoosh(event.tool === 'shovel' ? 0.32 : 0.2, 0.16, 1100, 260);
+        this.#sfx.play('thud', event.tool === 'shovel' ? 0.12 : 0.07, -1100);
+        this.#throwScoop(event.tool === 'shovel' ? 7 : 4);
+        return;
       }
-      this.#logPerf('water');
+      case 'kick': {
+        this.#scoopAt = round.now;
+        haptics.pulse(feel.buzzKickMs);
+        this.#sfx.whoosh(0.35, 0.2, 700, 180);
+        this.#sfx.play('thud', 0.18, -700);
+        this.#throwKick();
+        return;
+      }
+      case 'state': {
+        if (event.state === 'band') {
+          haptics.pulse(feel.buzzBandMs);
+          this.#sfx.play('band', 0.35, 300);
+          this.#flash('✓ Just right', 'good');
+        } else if (event.state === 'over') {
+          haptics.pulse(feel.buzzKickMs * 2);
+          this.#sfx.play('splat', 0.4, -400);
+          this.#shake = Math.max(this.#shake, 0.02 * feel.shakeStrength);
+          this.#flash('Too deep: kick some back with the boot', 'bad');
+        }
+        return;
+      }
+      case 'floor':
+        return;
+      case 'phase': {
+        this.#shown = '';
+        if (event.phase === 'water') {
+          this.#moundAt = this.#clock;
+          this.#seeds.clear();
+          this.#sfx.play('thud', 0.25, -500);
+        }
+        if (event.phase === 'sow') this.#tools.group.visible = false;
+        if (event.phase === 'cover' || event.phase === 'water') this.#tools.group.visible = false;
+        return;
+      }
+      case 'seed': {
+        haptics.pulse(feel.buzzSeedMs);
+        this.#sfx.play('seed', 0.35, 500 + event.index * 120);
+        this.#dropSeed(event.index);
+        return;
+      }
+      case 'push': {
+        haptics.pulse(feel.buzzPushMs);
+        if (this.#clock - this.#pushSoundAt > PUSH_SOUND_SECONDS) {
+          this.#pushSoundAt = this.#clock;
+          this.#sfx.whoosh(0.18, 0.12, 700, 280);
+        }
+        this.#throwPush(event.heap);
+        return;
+      }
+      case 'end': {
+        this.#endedAt = this.#clock;
+        this.#pourSound.setVolume(0);
+        this.#logPerf('round');
+        return;
+      }
+      default:
+        this.#onSweep(event);
     }
+  }
+
+  #onSweep(event: SweepEvent): void {
+    const feel = this.#deps.feel.values;
+    if (event.type === 'puddle') {
+      if (this.#clock - this.#nagAt < NAG_SECONDS) return;
+      this.#nagAt = this.#clock;
+      this.#deps.haptics.pulse(feel.buzzPuddleMs);
+      this.#sfx.play('splat', 0.25, -200);
+      this.#flash('A puddle: keep the can moving', 'bad');
+      return;
+    }
+    if (event.type === 'ready') this.#shown = '';
+  }
+
+  #onRewaterEnd(result: RewaterResult): void {
+    this.#endedAt = this.#clock;
+    this.#pourSound.setVolume(0);
+    if (result.reason === 'done') this.#logPerf('rewater');
+  }
+
+  // Effects
+
+  /** The active plot's middle, on the field. */
+  #activeSpot(): PlotSpot | undefined {
+    return this.#active === undefined ? undefined : this.#spots[this.#active];
+  }
+
+  /** A point on the active plot (from its middle, m) on the field, at the soil's height. */
+  #onPlot(x: number, z: number, lift = 0): THREE.Vector3 {
+    const spot = this.#activeSpot();
+    const soil = this.#active === undefined ? undefined : this.#field.soil(this.#active);
+    const y = (soil?.heightAt(x, z) ?? this.#rules.looks.bedHeight) + lift;
+    return new THREE.Vector3((spot?.x ?? 0) + x, y, (spot?.z ?? 0) + z);
+  }
+
+  #throwScoop(count: number): void {
+    const round = this.#round;
+    if (!round) return;
+    const hole = round.dig.size;
+    const out = { x: Math.cos(this.#toolAngle), z: Math.sin(this.#toolAngle) };
+    const from = this.#onPlot(out.x * hole * 0.5, out.z * hole * 0.5, 0.02);
+    const pile = hole + Math.max(hole * 0.45, 0.06) * 0.9;
+    const to = this.#onPlot(out.x * pile, out.z * pile, 0.02);
+    this.#clods.throw(from, to, count, hole * 0.35, 0.18, to.y);
+  }
+
+  #throwKick(): void {
+    const round = this.#round;
+    if (!round) return;
+    const hole = round.dig.size;
+    const out = { x: Math.cos(this.#toolAngle), z: Math.sin(this.#toolAngle) };
+    const from = this.#onPlot(out.x * (hole + 0.08), out.z * (hole + 0.08), 0.04);
+    const to = this.#onPlot(0, 0, 0);
+    this.#clods.throw(from, to, 7, hole * 0.5, 0.08, to.y);
+  }
+
+  #throwPush(heap: number): void {
+    const round = this.#round;
+    const cover = round?.cover;
+    if (!round || !cover) return;
+    const angle = cover.angleOf(heap);
+    const hole = cover.hole;
+    const from = this.#onPlot(Math.cos(angle) * hole * 1.3, Math.sin(angle) * hole * 1.3, 0.03);
+    const to = this.#onPlot(Math.cos(angle) * hole * 0.3, Math.sin(angle) * hole * 0.3, 0);
+    this.#clods.throw(from, to, 2, hole * 0.2, 0.03, to.y);
+  }
+
+  #dropSeed(index: number): void {
+    const round = this.#round;
+    if (!round) return;
+    const hole = round.dig.size;
+    const turn = (index / Math.max(round.seeds, 1)) * Math.PI * 2 + 0.6;
+    const spread = index === 0 && round.seeds === 1 ? 0 : hole * 0.4;
+    const x = Math.cos(turn) * spread;
+    const z = Math.sin(turn) * spread;
+    const floor = this.#onPlot(x, z).y + 0.012;
+    this.#seeds.drop(this.#onPlot(x, z, 0.45), floor, turn);
   }
 
   // The loop
@@ -516,32 +793,18 @@ export class Farming3DView implements ScreenView {
     this.#timer.update(time);
     const dt = Math.min(this.#timer.getDelta(), 0.1);
     this.#clock += dt;
-    const round = this.#round;
     const feel = this.#deps.feel.values;
-    if (round && this.#mode === 'water') {
-      const plot = this.#aim ? this.#plotAtPoint(this.#aim) : undefined;
-      round.aim(plot, Boolean(this.#pointer));
-      round.tick(dt);
-      const pouring = round.pouringOn !== undefined;
-      this.#pourSound.setVolume(pouring ? 0.25 : 0);
-      if (this.#aim) {
-        this.#can.place(this.#aim, CAN_HEIGHT, pouring, this.#look.drops, dt, this.#clock);
-      } else {
-        this.#restCan(dt);
-      }
-      if (round.phase === 'done' && this.#endedAt !== undefined) {
-        if (this.#clock - this.#endedAt >= CARD_DELAY && round.result) this.#showCard(round.result);
-      }
-      this.#deps.graphics.sample(dt * 1000);
-    } else {
-      this.#can.group.visible = false;
-      this.#can.stopStream();
-    }
+    const focused = this.#mode === 'round' || this.#mode === 'rewater';
+    this.#zoom += ((focused ? 1 : 0) - this.#zoom) * (1 - Math.exp(-dt * 5));
+    this.#tickRound(dt);
+    this.#clods.update(dt);
+    this.#seeds.update(dt);
     // Growth end is logged as it's seen (once a second is plenty).
     if (this.#clock - this.#ripeAt > 1) {
       this.#ripeAt = this.#clock;
       this.#deps.game.noteRipe(this.#now());
       if (this.#mode === 'farm') this.#fitField();
+      this.#menu.refresh();
     }
     // The farm's XP comes in at harvest, not at a round's end: once a swipe's harvest has all
     // landed, levels it gained that unlock something get their reveal.
@@ -549,9 +812,11 @@ export class Farming3DView implements ScreenView {
       this.#deps.levelReveal.afterRound(this.#skill);
     }
     this.#field.update(this.#plotLooks(), this.#clock);
+    this.#drawRings();
     this.#drawCamera(dt, feel);
     this.#updateUi();
     this.#renderer.render(this.#scene, this.#camera);
+    if (focused) this.#deps.graphics.sample(dt * 1000);
     const perf = this.#perf;
     perf.frames++;
     perf.seconds += dt;
@@ -566,121 +831,266 @@ export class Farming3DView implements ScreenView {
     }
   }
 
-  /** The can waits at the near right corner of the field until the finger picks it up. */
-  #restCan(dt: number): void {
-    const spots = this.#openSpots();
-    const last = spots[spots.length - 1];
-    const size = this.#rules.looks.plotSize;
-    const at = new THREE.Vector3(
-      (last?.x ?? 0) + size * 0.7,
-      this.#field.top,
-      (last?.z ?? 0) + size * 0.75,
-    );
-    this.#can.place(at, 0.45, false, 0, dt, this.#clock);
+  /** Runs a round or re-watering on: its rules, the tool or can, and the card when it's done. */
+  #tickRound(dt: number): void {
+    const round = this.#round;
+    const rewater = this.#rewater;
+    const sweep = this.#mode === 'round' ? round?.sweep : rewater?.sweep;
+    if (this.#mode === 'round' && round) {
+      if (round.phase === 'water') round.aim(this.#spout(), Boolean(this.#pointer));
+      round.tick(dt);
+      this.#drawTool(round, dt);
+      if (round.phase === 'done' && this.#endedAt !== undefined && round.result) {
+        if (this.#clock - this.#endedAt >= CARD_DELAY) this.#showCard(round.result);
+      }
+    } else if (this.#mode === 'rewater' && rewater) {
+      rewater.aim(this.#spout(), Boolean(this.#pointer));
+      rewater.tick(dt);
+      if (rewater.result && this.#endedAt !== undefined) {
+        if (this.#clock - this.#endedAt >= CARD_DELAY) this.#showRewaterCard(rewater.result);
+      }
+    } else {
+      this.#tools.group.visible = false;
+    }
+    const watering = sweep !== undefined && !sweep.result;
+    this.#can.group.visible = watering;
+    if (watering && this.#aim) {
+      const pouring = sweep.isPouring;
+      this.#pourSound.setVolume(pouring ? 0.25 : 0);
+      this.#can.place(this.#aim, CAN_HEIGHT, pouring, this.#look.drops, dt, this.#clock);
+    } else if (watering) {
+      this.#pourSound.setVolume(0);
+      const rest = this.#onPlot(
+        this.#rules.looks.plotSize * 0.32,
+        this.#rules.looks.plotSize * 0.3,
+      );
+      this.#can.place(rest, 0.35, false, 0, dt, this.#clock);
+    } else {
+      this.#can.stopStream();
+    }
   }
 
-  /** What each plot shows: its soil (the round's gauge while watering) and its crop's growth. */
+  /** Where the can's spout is over the active mound (m from its middle), or undefined. */
+  #spout(): PlotPoint | undefined {
+    const spot = this.#activeSpot();
+    if (!this.#aim || !spot) return undefined;
+    return { x: this.#aim.x - spot.x, z: this.#aim.z - spot.z };
+  }
+
+  #drawTool(round: PlotRound, dt: number): void {
+    const digging = round.phase === 'dig';
+    this.#tools.group.visible = digging;
+    if (!digging) return;
+    this.#tools.use(round.dig.tool);
+    const hole = Math.max(round.dig.size, 0.06);
+    const scoop = this.#scoopAt;
+    const phase =
+      round.dig.holding && scoop !== undefined
+        ? Math.min((round.now - scoop) / Math.max(round.feel.scoopSeconds, 0.05), 1)
+        : -1;
+    this.#tools.pose(this.#onPlot(0, 0, 0), hole, this.#toolAngle, phase, dt);
+    this.#tools.group.position.y = 0;
+  }
+
+  /** The ring the hole is dug to (its band, edged both sides) and the hole's edge, while digging. */
+  #drawRings(): void {
+    const round = this.#round;
+    const on = this.#mode === 'round' && round?.phase === 'dig';
+    const { band, low, high, edge } = this.#rings;
+    const all = [band, low, high, edge];
+    for (const ring of all) ring.visible = on;
+    if (!on) return;
+    const dig = round.dig;
+    const centre = this.#onPlot(0, 0);
+    centre.y = this.#rules.looks.bedHeight + 0.012;
+    for (const ring of all) ring.position.copy(centre);
+    // Built to the rules' radii once a round (the band is fixed; the edge is scaled as it grows).
+    const key = `${dig.low.toFixed(4)}:${dig.high.toFixed(4)}`;
+    if (band.userData.key !== key) {
+      band.userData.key = key;
+      const line = 0.007;
+      const flat = (inner: number, outer: number) =>
+        new THREE.RingGeometry(inner, outer, 72, 1).rotateX(-Math.PI / 2);
+      for (const [mesh, geometry] of [
+        [band, flat(dig.low, dig.high)],
+        [low, flat(dig.low - line, dig.low + line)],
+        [high, flat(dig.high - line, dig.high + line)],
+      ] as const) {
+        mesh.geometry.dispose();
+        mesh.geometry = geometry;
+      }
+    }
+    edge.scale.setScalar(Math.max(dig.size, 0.001));
+    const state = dig.state;
+    const color = state === 'band' ? 0x8affa0 : state === 'over' ? 0xff8a6a : 0x5fe070;
+    for (const mesh of [band, low, high]) {
+      (mesh.material as THREE.MeshBasicMaterial).color.set(color);
+    }
+    (band.material as THREE.MeshBasicMaterial).opacity = state === 'band' ? 0.3 : 0.14;
+  }
+
+  /** What each plot shows: its soil (the round's, live) and its crop's growth. */
   #plotLooks(): (PlotLook | undefined)[] {
     const { game } = this.#deps;
     const now = this.#now();
-    const round = this.#mode === 'water' || this.#mode === 'card' ? this.#round : undefined;
     return this.#spots.map((spot) => {
       if (spot.plot >= game.plots) return undefined;
       const planting = game.farm.plots[spot.plot]?.planting;
       const pop = this.#pops.get(spot.plot);
       const popping = pop && this.#clock - pop.at < POP_SECONDS;
       const share = popping ? (this.#clock - pop.at) / POP_SECONDS : 1;
-      const gauge = round?.gauge(spot.plot);
-      const crop = planting ? cropById(this.#rules, planting.crop) : undefined;
-      if (gauge) {
-        return this.#lookFor(
-          crop,
-          planting,
-          now,
-          gauge.moisture,
-          gauge.band.high,
-          gauge.state,
-          share,
-        );
+      if (this.#active === spot.plot) {
+        const live = this.#liveLook(planting, now, share);
+        if (live) return live;
       }
       if (!planting) {
         // Just harvested: the crop shrinks away as it comes out.
         if (popping && pop.crop) {
           return {
-            moisture: 0.1,
-            soil: 'none',
-            wetAt: 1,
+            soil: this.#plantedSoil(0.2),
+            live: false,
+            key: 'harvested',
             crop: pop.crop,
+            seeds: 1,
             growth: 1,
             stage: 'ripe',
             pop: 1 - share,
           };
         }
         return {
-          moisture: 0.1,
-          soil: 'none',
-          wetAt: 1,
+          soil: FLAT,
+          live: false,
+          key: 'flat',
           crop: undefined,
+          seeds: 0,
           growth: 0,
           stage: 'seed',
           pop: 1,
         };
       }
-      const water = planting.water;
-      const band = crop?.band ?? { low: 0.5, high: 0.7 };
-      const moisture = water?.moisture ?? 0.12;
-      return this.#lookFor(
-        crop,
-        planting,
-        now,
-        moisture,
-        band.high,
-        soilState(moisture, band),
-        share,
-      );
+      const grown = growth(this.#rules, planting, now);
+      // Wet when planted, drying as it grows; a re-watering wets it again.
+      const fresh = planting.rewatered ? Math.max(1 - (grown - 0.5) * 2, 0) : 1 - grown;
+      const wet = Math.round(Math.min(0.15 + fresh * 0.75, 1) * 20) / 20;
+      return {
+        soil: this.#plantedSoil(wet),
+        live: false,
+        key: `planted:${String(wet)}`,
+        crop: cropById(this.#rules, planting.crop),
+        seeds: planting.seeds,
+        growth: grown,
+        stage: stageOf(this.#rules.looks.stages, grown),
+        pop: share,
+      };
     });
   }
 
-  #lookFor(
-    crop: Crop | undefined,
-    planting: Planting | undefined,
-    now: number,
-    moisture: number,
-    wetAt: number,
-    soil: PlotLook['soil'],
-    pop: number,
-  ): PlotLook {
-    const grown = planting ? growth(this.#rules, planting, now) : 0;
+  #plantedSoil(wet: number): SoilShape {
+    return { ...FLAT, mound: this.#plantedMound(), rise: 1, wetAll: wet };
+  }
+
+  /** The active plot in a round or re-watering, drawn from the rules as they stand. */
+  #liveLook(planting: Planting | undefined, now: number, pop: number): PlotLook | undefined {
+    const rewater = this.#mode === 'rewater' || this.#mode === 'card' ? this.#rewater : undefined;
+    if (rewater && planting) {
+      const grown = growth(this.#rules, planting, now);
+      const grid = rewater.sweep.grid;
+      return {
+        soil: {
+          ...this.#plantedSoil(0),
+          wet: (x, z) => grid.sample(x, z),
+        },
+        live: true,
+        key: '',
+        crop: cropById(this.#rules, planting.crop),
+        seeds: planting.seeds,
+        growth: grown,
+        stage: stageOf(this.#rules.looks.stages, grown),
+        pop,
+      };
+    }
+    const round = this.#mode === 'round' || this.#mode === 'card' ? this.#round : undefined;
+    if (!round) return undefined;
+    const { dig, cover, sweep } = round;
+    const sectors = this.#rules.cover.sectors;
+    const base = { live: true, key: '', crop: undefined, seeds: 0, growth: 0, pop: 1 } as const;
+    if (round.phase === 'dig' || round.phase === 'sow') {
+      return {
+        ...base,
+        stage: 'seed',
+        soil: {
+          ...FLAT,
+          hole: dig.size,
+          open: 1,
+          pile: dig.pile,
+          heaps: Array.from({ length: sectors }, () => 1),
+        },
+      };
+    }
+    if (round.phase === 'cover' && cover) {
+      const filled = Math.min(cover.filled / Math.max(this.#rules.cover.need, 0.01), 1);
+      return {
+        ...base,
+        stage: 'seed',
+        soil: { ...FLAT, hole: dig.size, open: 1 - filled, pile: dig.pile, heaps: cover.heaps },
+      };
+    }
+    // Watering, and the card after: the mound, wet as the grid has it.
+    const rise = Math.min((this.#clock - this.#moundAt) / MOUND_SECONDS, 1);
+    const grid = sweep?.grid;
     return {
-      moisture,
-      soil,
-      wetAt,
-      crop,
-      growth: grown,
-      stage: stageOf(this.#rules.looks.stages, grown),
-      pop,
+      ...base,
+      stage: 'seed',
+      soil: {
+        ...FLAT,
+        mound: round.moundRadius,
+        rise: 0.4 + 0.6 * rise,
+        wetAll: 0,
+        ...(grid && { wet: (x: number, z: number) => grid.sample(x, z) }),
+      },
     };
   }
 
   // Camera
 
   /**
-   * Looks down `pitch` degrees at the open plots, from far enough back that the field and a
-   * margin round it fit the screen's width, and its depth fits between the HUD and the buttons.
+   * Looks down at the open plots, from far enough back that the field and a margin round it fit
+   * the screen's width, and its depth fits between the HUD and the buttons; in a round, down at the
+   * one plot the same way. Eased between the two.
    */
   #drawCamera(dt: number, feel: FarmingFeel): void {
     const looks = this.#rules.looks;
     const layout = plotLayout(looks, Math.max(this.#deps.game.plots, 1));
     const aspect = Math.max(this.#camera.aspect, 0.1);
-    const pitch = looks.pitch * DEG;
     const half = Math.tan((looks.fov * DEG) / 2);
-    const across = (layout.width / 2 + looks.margin) / (half * aspect);
-    // The middle 60% of the screen's height is for the field (the HUD above, buttons below).
-    const deep = ((layout.depth / 2 + looks.margin) * Math.sin(pitch)) / (half * 0.6);
-    const distance = Math.max(across, deep);
-    // The field's middle row of the open plots, a touch above the screen's middle.
-    const middle = (layout.spots[0]?.z ?? 0) + (layout.depth - looks.plotSize) / 2;
-    const target = new THREE.Vector3(0, 0, middle + distance * 0.02);
+    const fit = (width: number, depth: number, margin: number, pitch: number) => {
+      const across = (width / 2 + margin) / (half * aspect);
+      // The middle 60% of the screen's height is for the field (the HUD above, buttons below).
+      const deep = ((depth / 2 + margin) * Math.sin(pitch)) / (half * 0.6);
+      return Math.max(across, deep);
+    };
+    const fieldPitch = looks.pitch * DEG;
+    const field = {
+      pitch: fieldPitch,
+      distance: fit(layout.width, layout.depth, looks.margin, fieldPitch),
+      target: new THREE.Vector3(
+        0,
+        0,
+        (layout.spots[0]?.z ?? 0) + (layout.depth - looks.plotSize) / 2,
+      ),
+    };
+    field.target.z += field.distance * 0.02;
+    const spot = this.#activeSpot();
+    const plotPitch = looks.roundPitch * DEG;
+    const plot = spot && {
+      pitch: plotPitch,
+      distance: fit(looks.roundView, looks.roundView, 0, plotPitch),
+      target: new THREE.Vector3(spot.x, looks.bedHeight, spot.z + looks.roundView * 0.06),
+    };
+    const t = plot ? this.#zoom : 0;
+    const pitch = field.pitch + ((plot?.pitch ?? field.pitch) - field.pitch) * t;
+    const distance = field.distance + ((plot?.distance ?? field.distance) - field.distance) * t;
+    const target = field.target.clone().lerp(plot?.target ?? field.target, t);
     this.#camera.fov = looks.fov;
     this.#camera.position
       .copy(target)
@@ -701,28 +1111,58 @@ export class Farming3DView implements ScreenView {
     const canvas = this.#renderer.domElement;
     canvas.addEventListener('pointerdown', (event) => {
       this.#sfx.unlock();
-      if (this.#pointer || this.#mode === 'card') return;
+      if (this.#held || this.#pointer || this.#mode === 'card') return;
+      if (this.#menu.open || this.#pins.open) return;
       if (!capturePointer(canvas, event.pointerId)) return;
       this.#pointer = {
         id: event.pointerId,
-        last: undefined,
+        downX: event.clientX,
+        downY: event.clientY,
         x: event.clientX,
         y: event.clientY,
-        job: undefined,
+        last: undefined,
+        harvested: false,
       };
+      if (this.#mode === 'round' && this.#round?.phase === 'sow') this.#round.dropSeed();
       this.#moved(event);
+      if (this.#mode === 'round' && this.#round?.phase === 'dig') this.#round.hold(true);
     });
     canvas.addEventListener('pointermove', (event) => {
       if (this.#pointer?.id !== event.pointerId) return;
       this.#moved(event);
     });
     const release = (event: PointerEvent) => {
-      if (this.#pointer?.id !== event.pointerId) return;
+      const pointer = this.#pointer;
+      if (pointer?.id !== event.pointerId) return;
       this.#pointer = undefined;
-      this.#round?.aim(this.#aim ? this.#plotAtPoint(this.#aim) : undefined, false);
+      this.#round?.hold(false);
+      this.#aim = undefined;
+      const moved = Math.hypot(event.clientX - pointer.downX, event.clientY - pointer.downY);
+      if (this.#mode === 'farm' && !pointer.harvested && moved < TAP_PX) this.#tapField(event);
     };
     canvas.addEventListener('pointerup', release);
-    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('pointercancel', (event) => {
+      if (this.#pointer?.id !== event.pointerId) return;
+      this.#pointer = undefined;
+      this.#round?.hold(false);
+      this.#aim = undefined;
+    });
+  }
+
+  /** A tap on the field: an empty plot starts a round there. */
+  #tapField(event: PointerEvent): void {
+    const point = this.#screenToField(event.clientX, event.clientY);
+    if (!point) return;
+    const plot = plotAt(this.#openSpots(), this.#rules.looks.plotSize, point.x, point.z);
+    if (plot === undefined) return;
+    const { game } = this.#deps;
+    if (game.farm.plots[plot]?.planting) return;
+    this.#startRound(plot);
+  }
+
+  #screenToField(clientX: number, clientY: number, lift = 0): THREE.Vector3 | undefined {
+    const box = this.#renderer.domElement.getBoundingClientRect();
+    return this.#fieldPoint(clientX - box.left, clientY - box.top - lift);
   }
 
   #moved(event: PointerEvent): void {
@@ -730,19 +1170,36 @@ export class Farming3DView implements ScreenView {
     if (!pointer) return;
     pointer.x = event.clientX;
     pointer.y = event.clientY;
-    const box = this.#renderer.domElement.getBoundingClientRect();
-    if (this.#mode === 'water') {
+    const watering =
+      this.#mode === 'rewater' || (this.#mode === 'round' && this.#round?.phase === 'water');
+    if (watering) {
       // The stream lands a little above the finger, so it can be seen.
-      const lift = this.#deps.feel.values.liftPx;
-      this.#aim = this.#fieldPoint(event.clientX - box.left, event.clientY - box.top - lift);
+      this.#aim = this.#screenToField(event.clientX, event.clientY, this.#deps.feel.values.liftPx);
       return;
     }
-    const point = this.#fieldPoint(event.clientX - box.left, event.clientY - box.top);
+    const point = this.#screenToField(event.clientX, event.clientY);
     if (!point) return;
     const from = pointer.last ?? point;
     pointer.last = point;
-    const size = this.#rules.looks.plotSize;
-    for (const plot of plotsCrossed(this.#openSpots(), size, from, point)) this.#touchPlot(plot);
+    if (this.#mode === 'farm') {
+      const size = this.#rules.looks.plotSize;
+      for (const plot of plotsCrossed(this.#openSpots(), size, from, point)) this.#touchPlot(plot);
+      return;
+    }
+    const round = this.#round;
+    const spot = this.#activeSpot();
+    if (this.#mode !== 'round' || !round || !spot) return;
+    const at = { x: point.x - spot.x, z: point.z - spot.z };
+    if (round.phase === 'dig') {
+      // The tool works the rim nearest the finger.
+      if (Math.hypot(at.x, at.z) > round.dig.size * 0.4 + 0.02) {
+        this.#toolAngle = Math.atan2(at.z, at.x);
+      }
+      return;
+    }
+    if (round.phase === 'cover') {
+      round.push({ x: from.x - spot.x, z: from.z - spot.z }, at);
+    }
   }
 
   /** Where a screen point (CSS px in the canvas) lands on the soil's top. */
@@ -751,15 +1208,9 @@ export class Farming3DView implements ScreenView {
     if (width === 0 || height === 0) return undefined;
     const ndc = new THREE.Vector2((x / width) * 2 - 1, -(y / height) * 2 + 1);
     this.#raycaster.setFromCamera(ndc, this.#camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.#field.top);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.#rules.looks.bedHeight);
     const hit = new THREE.Vector3();
     return this.#raycaster.ray.intersectPlane(plane, hit) ? hit : undefined;
-  }
-
-  #plotAtPoint(point: THREE.Vector3): number | undefined {
-    const size = this.#rules.looks.plotSize;
-    const crossed = plotsCrossed(this.#openSpots(), size, point, point);
-    return crossed[0];
   }
 
   #openSpots(): PlotSpot[] {
@@ -778,9 +1229,13 @@ export class Farming3DView implements ScreenView {
   }
 
   /** Where a plot's middle is on the screen, in CSS pixels. */
-  #plotOnScreen(plot: number, lift = 0): ScreenPoint {
+  #plotOnScreen(plot: number, x = 0, z = 0): ScreenPoint {
     const spot = this.#spots[plot];
-    const point = new THREE.Vector3(spot?.x ?? 0, this.#field.top + lift, spot?.z ?? 0);
+    const point = new THREE.Vector3(
+      (spot?.x ?? 0) + x,
+      this.#rules.looks.bedHeight,
+      (spot?.z ?? 0) + z,
+    );
     return this.#project(point);
   }
 
@@ -790,16 +1245,9 @@ export class Farming3DView implements ScreenView {
     return { x: ((projected.x + 1) / 2) * width, y: ((1 - projected.y) / 2) * height };
   }
 
-  #cardPoint(): ScreenPoint {
-    const box = this.#ui.card.getBoundingClientRect();
-    const root = this.#element.getBoundingClientRect();
-    if (box.width === 0) return { x: root.width / 2, y: root.height / 2 };
-    return { x: box.left - root.left + box.width / 2, y: box.top - root.top + 40 };
-  }
-
   // Graphics tiers
 
-  /** Draws at `tier` from now on: only looks (how sharp, shadows, furrows, trees, drops, ground). */
+  /** Draws at `tier` from now on: only looks (how sharp, shadows, soil detail, trees, clods). */
   #applyTier(tier: GraphicsTier, first = false): void {
     if (tier === this.#tier && !first) return;
     this.#tier = tier;
@@ -808,12 +1256,12 @@ export class Farming3DView implements ScreenView {
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.#look.pixelRatio));
     this.#renderer.shadowMap.enabled = this.#look.shadows;
     this.#sun.castShadow = this.#look.shadows;
-    this.#field.setFurrows(this.#look.furrows);
-    this.#field.setSoilMap(this.#look.furrows);
+    this.#field.setSegments(this.#look.soilSegments);
     this.#fence.traverse((child) => {
       child.castShadow = this.#look.shadows;
     });
     this.#field.setShadows(this.#look.shadows);
+    this.#clods.setMost(this.#look.clods);
     this.#trees.show(this.#look.trees);
     this.#ground.material = this.#look.grass ? this.#groundLooks.high : this.#groundLooks.low;
     // Shadow maps are made when a material first compiles: compile again with or without them.
@@ -851,7 +1299,7 @@ export class Farming3DView implements ScreenView {
     this.#element.dataset.textureMb = (bytes / 1024 / 1024).toFixed(1);
   }
 
-  #logPerf(when: 'water' | 'leave'): void {
+  #logPerf(when: 'round' | 'rewater' | 'leave'): void {
     const perf = this.#perf;
     this.#deps.logger.log('farming.perf', {
       when,
@@ -886,31 +1334,65 @@ export class Farming3DView implements ScreenView {
     };
     const root = el('div', 'fa-ui');
     const status = el('div', 'fa-status');
-    const can = el('div', 'fa-can');
-    const canFill = el('div', 'fa-can-fill');
-    can.append(canFill);
+    const meter = el('div', 'fa-meter');
+    const meterFill = el('div', 'fa-meter-fill');
+    const meterMark = el('div', 'fa-meter-mark');
+    meter.append(meterFill, meterMark);
     const flash = el('div', 'fa-flash');
     flash.hidden = true;
     const tags = el('div', 'fa-tags');
-    const hint = el('div', 'fa-hint');
+    const hint = el('div', 'fa-hint hud-text-panel');
+    // The round's buttons: the tools on a tray, and Sow or Done over it.
     const tools = el('div', 'fa-tools');
+    const toolRow = el('div', 'fa-tool-row');
+    const goRow = el('div', 'fa-go-row');
+    const toolButtons = TOOLS.map(({ tool, label }) => {
+      const pick = button(label, 'fa-tool fa-dig-tool', () => {
+        this.#round?.setTool(tool);
+        this.#sfx.play('seed', 0.2, tool === 'boot' ? -300 : 200);
+        this.#shown = '';
+      });
+      pick.dataset.tool = tool;
+      return pick;
+    });
+    const plant = button('🌱 Sow ▶', 'fa-tool fa-go', () => {
+      if (this.#round?.finishDig()) this.#shown = '';
+    });
+    const done = button('Done ✓', 'fa-tool fa-go', () => {
+      if (this.#mode === 'round') this.#round?.finishWater();
+      else this.#rewater?.finish();
+    });
+    // Tapped the wrong plot: back out before any seed goes in (nothing is spent).
+    const cancel = button('✕', 'fa-tool fa-cancel', () => {
+      const round = this.#round;
+      if (!round || round.sown > 0 || round.phase === 'done') return;
+      round.exit();
+      this.#round = undefined;
+      this.#active = undefined;
+      this.#mode = 'farm';
+      this.#shown = '';
+    });
+    cancel.setAttribute('aria-label', 'Cancel this plot');
+    toolRow.append(cancel, ...toolButtons);
+    const toolTray = fitTray(toolRow, 'fa-tool-dock');
+    goRow.append(plant, done);
+    tools.append(goRow, toolTray);
+    const menuButton = button('📋 Plots', 'fa-menu-button', () => {
+      this.#menu.show(!this.#menu.open);
+    });
+    // The seeds to plant, on a tray that scrolls sideways when more crops open.
     const seeds = el('div', 'fa-seeds');
+    const seedRow = el('div', 'fa-seed-row');
+    seeds.append(fitTray(seedRow, 'fa-seed-dock'));
     const seedButtons = this.#rules.crops.map((crop) => {
       const seed = button('', 'fa-seed', () => {
         this.#crop = crop.id;
         this.#shown = '';
       });
       seed.dataset.crop = crop.id;
-      seeds.append(seed);
+      seedRow.append(seed);
       return { crop, button: seed };
     });
-    const water = button('', 'fa-tool fa-water', () => {
-      this.#startWatering();
-    });
-    const done = button('Done', 'fa-tool fa-done', () => {
-      this.#round?.finish();
-    });
-    tools.append(water, done);
     const card = el('div', 'fm-card fa-card');
     const cardStars = el('div', 'w3d-stars fm-card-stars');
     const cardTitle = el('div', 'fm-card-title');
@@ -924,28 +1406,40 @@ export class Farming3DView implements ScreenView {
       this.#skillBar.settle();
       this.#ui.card.hidden = true;
       this.#round = undefined;
+      this.#rewater = undefined;
+      this.#active = undefined;
       this.#mode = 'farm';
     });
     cardButtons.append(leave, back);
     card.append(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, can, flash, tags, hint, tools, seeds, card);
+    root.append(status, meter, flash, tags, hint, tools, seeds, menuButton, card);
     this.#element.append(root);
     return {
       root,
       status,
-      can,
-      canFill,
+      meter,
+      meterFill,
+      meterMark,
       flash,
       tags,
-      tagFor: new Map<
+      plots: new Map<
         number,
-        { tag: HTMLElement; gauge: HTMLElement; fill: HTMLElement; band: HTMLElement }
+        {
+          tag: HTMLElement;
+          sign: HTMLButtonElement;
+          skip: HTMLButtonElement;
+          rewater: HTMLButtonElement;
+        }
       >(),
       hint,
       tools,
-      water,
+      toolButtons,
+      toolTray,
+      cancel,
+      plant,
       done,
+      menuButton,
       seeds,
       seedButtons,
       card,
@@ -954,8 +1448,6 @@ export class Farming3DView implements ScreenView {
       cardText,
     };
   }
-
-  #flashTimer: number | undefined;
 
   #flash(text: string, tone: 'good' | 'bad' | 'meh'): void {
     const flash = this.#ui.flash;
@@ -971,17 +1463,20 @@ export class Farming3DView implements ScreenView {
     }, 1400);
   }
 
-  #shown = '';
-
   #updateUi(): void {
     const ui = this.#ui;
     const { game } = this.#deps;
     const mode = this.#mode;
+    const element = this.#element;
     if (document.body.dataset.farming !== mode) document.body.dataset.farming = mode;
-    this.#element.dataset.mode = mode;
-    this.#updateTags();
+    element.dataset.mode = mode;
+    this.#updatePlots();
     const round = this.#round;
-    const thirsty = mode === 'farm' ? this.#thirsty().length : 0;
+    const rewater = this.#rewater;
+    const phase = mode === 'round' ? (round?.phase ?? '') : mode === 'rewater' ? 'water' : '';
+    element.dataset.phase = phase;
+    if (this.#active === undefined) delete element.dataset.plot;
+    else element.dataset.plot = String(this.#active);
     const now = this.#now();
     const ripe = game.farm.plots.filter(
       (entry, plot) =>
@@ -992,156 +1487,318 @@ export class Farming3DView implements ScreenView {
     ).length;
     const open = cropsOpen(this.#rules, game.level(this.#skill));
     const seedsLeft = open.reduce((sum, crop) => sum + game.inventory.count(crop.seed), 0);
-    const status =
-      mode === 'water' && round
-        ? `⏱ ${String(Math.ceil(round.left))} s · ${String(round.inBand)}/${String(round.gauges.length)} in their band`
-        : '';
-    const hint =
-      mode === 'water'
-        ? 'Hold over a plot to pour · stop in the green band'
-        : ripe > 0
+    // The meter: the hole against its ring, the dirt back in, or the mound evenly wet.
+    let meter: { fill: number; mark: number | undefined; tone: string } | undefined;
+    let status = '';
+    let hint = '';
+    const sweep = mode === 'round' ? round?.sweep : mode === 'rewater' ? rewater?.sweep : undefined;
+    if (mode === 'round' && round) {
+      const dig = round.dig;
+      element.dataset.hole = dig.size.toFixed(4);
+      element.dataset.low = dig.low.toFixed(4);
+      element.dataset.high = dig.high.toFixed(4);
+      element.dataset.floor = dig.floor.toFixed(4);
+      element.dataset.tool = dig.tool;
+      this.#markActive();
+      if (round.phase === 'dig') {
+        status = `${round.crop.icon} Dig to the ring`;
+        hint =
+          dig.state === 'over'
+            ? 'Too deep: pick the boot and hold to kick dirt back'
+            : dig.state === 'band'
+              ? 'Just right: sow the seeds'
+              : 'Hold to dig · the spade is slower, for the last bit';
+        meter = {
+          fill: dig.size / dig.rules.most,
+          mark: dig.target / dig.rules.most,
+          tone: dig.state,
+        };
+      } else if (round.phase === 'sow') {
+        const left = round.seeds - round.sown;
+        status = `${round.crop.icon} Sow`;
+        hint = `Tap to drop a seed in · ${String(left)} to go`;
+      } else if (round.phase === 'cover') {
+        const filled = round.cover?.filled ?? 0;
+        element.dataset.cover = filled.toFixed(3);
+        status = `${round.crop.icon} Cover the seeds`;
+        hint = 'Swipe the dirt in from the sides';
+        meter = { fill: filled, mark: this.#rules.cover.need, tone: 'cover' };
+      } else if (round.phase === 'water') {
+        status = `${round.crop.icon} Water`;
+        hint = 'Sweep the can over the mound · soak it evenly';
+      }
+    } else if (mode === 'rewater' && rewater) {
+      this.#markActive();
+      const crop = cropById(this.#rules, game.farm.plots[rewater.plot]?.planting?.crop ?? '');
+      status = `${crop.icon} Re-water: +${String(this.#rules.rewater.bonus)} at harvest`;
+      hint = 'Sweep the can over the mound · soak it evenly';
+    } else if (mode === 'farm') {
+      // Every plot growing: no hint, the plots' countdowns say it all.
+      hint =
+        ripe > 0
           ? 'Swipe across the ripe crops to harvest'
           : empty > 0 && seedsLeft > 0
-            ? 'Pick a seed, then drag across empty plots'
+            ? 'Tap an empty plot to dig and plant it'
             : empty > 0
               ? 'No seeds: birds drop them at the Hunting stand'
-              : thirsty > 0
-                ? 'Water them for a bigger harvest'
-                : 'Growing…';
+              : '';
+    }
+    if (sweep && !sweep.result) {
+      const stats = sweep.grid.stats();
+      element.dataset.share = stats.share.toFixed(3);
+      element.dataset.coverage = stats.coverage.toFixed(3);
+      element.dataset.ready = String(sweep.ready);
+      meter = { fill: stats.share, mark: this.#rules.water.good, tone: 'water' };
+    }
+    if (meter) {
+      ui.meterFill.style.width = `${(Math.min(meter.fill, 1) * 100).toFixed(1)}%`;
+      ui.meterMark.hidden = meter.mark === undefined;
+      ui.meterMark.style.left = `${((meter.mark ?? 0) * 100).toFixed(1)}%`;
+      ui.meter.dataset.tone = meter.tone;
+    }
+    const ready = sweep?.ready === true && !sweep.result;
+    const digging = mode === 'round' && round?.phase === 'dig';
     const seedKey = open
       .map((crop) => `${crop.id}:${String(game.inventory.count(crop.seed))}`)
       .join(',');
-    const key = [mode, status, hint, thirsty, seedKey, this.#crop, ripe].join('|');
-    if (round && mode === 'water') {
-      ui.canFill.style.width = `${String(Math.round((round.water / Math.max(round.capacity, 1e-6)) * 100))}%`;
-      this.#element.dataset.water = round.water.toFixed(3);
-    }
+    const key = [
+      mode,
+      phase,
+      status,
+      hint,
+      seedKey,
+      this.#crop,
+      ripe,
+      empty,
+      ready,
+      round?.dig.tool,
+      round?.dig.canPlant,
+      round?.sown,
+      meter === undefined,
+    ].join('|');
     if (key === this.#shown) return;
     this.#shown = key;
     ui.status.textContent = status;
     ui.status.hidden = status === '';
-    ui.can.hidden = mode !== 'water';
+    ui.meter.hidden = meter === undefined;
     ui.hint.textContent = hint;
-    ui.hint.hidden = mode === 'card';
-    ui.water.textContent = `💧 Water ${String(thirsty)} plot${thirsty === 1 ? '' : 's'}`;
-    ui.water.hidden = mode !== 'farm' || thirsty === 0;
-    ui.done.hidden = mode !== 'water';
-    ui.seeds.hidden = mode !== 'farm';
+    ui.hint.hidden = mode === 'card' || hint === '';
+    for (const toolButton of ui.toolButtons) {
+      toolButton.hidden = !digging;
+      toolButton.classList.toggle('fa-tool-on', toolButton.dataset.tool === round?.dig.tool);
+    }
+    ui.cancel.hidden = !(mode === 'round' && round && round.sown === 0 && round.phase !== 'done');
+    ui.plant.hidden = !digging;
+    ui.plant.disabled = !round?.dig.canPlant;
+    ui.done.hidden = !ready;
+    ui.tools.hidden = mode !== 'round' && mode !== 'rewater';
+    ui.toolTray.hidden = !digging && ui.cancel.hidden;
+    ui.menuButton.hidden = mode !== 'farm';
+    // The seeds only while there's a plot free to plant.
+    ui.seeds.hidden = mode !== 'farm' || empty === 0;
     for (const { crop, button } of ui.seedButtons) {
-      const shown = open.includes(crop);
-      button.hidden = !shown;
+      button.hidden = !open.includes(crop);
       const count = game.inventory.count(crop.seed);
-      button.textContent = `${ICONS[crop.id] ?? '🌱'} ${crop.name} · ${String(count)}`;
+      button.textContent = `${crop.icon} ${crop.name} · ${String(count)}`;
       button.classList.toggle('fa-seed-on', crop.id === this.#crop);
       button.disabled = count === 0;
     }
-    this.#element.dataset.ripe = String(ripe);
-    this.#element.dataset.thirsty = String(thirsty);
+    element.dataset.ripe = String(ripe);
   }
 
-  /** Each plot's tag (what's growing, and how long it has to go) and, while watering, its gauge. */
-  #updateTags(): void {
+  /** The active plot's middle and the mound's edge on the screen, for tests and screenshots. */
+  #markActive(): void {
+    const element = this.#element;
+    const plot = this.#active;
+    if (plot === undefined) return;
+    const middle = this.#plotOnScreen(plot);
+    const radius = this.#round?.phase === 'water' ? this.#round.moundRadius : this.#plantedMound();
+    const edge = this.#plotOnScreen(plot, radius, 0);
+    element.dataset.holeX = middle.x.toFixed(1);
+    element.dataset.holeY = middle.y.toFixed(1);
+    element.dataset.moundPx = Math.abs(edge.x - middle.x).toFixed(1);
+  }
+
+  /** Each plot's tag (what's growing, how long to go), its signpost, and its Skip or Re-water. */
+  #updatePlots(): void {
     const ui = this.#ui;
     const { game } = this.#deps;
     const now = this.#now();
-    const round = this.#mode === 'water' ? this.#round : undefined;
+    const farm = this.#mode === 'farm' && this.#zoom < 0.05;
     for (const spot of this.#spots) {
-      let parts = ui.tagFor.get(spot.plot);
+      let parts = ui.plots.get(spot.plot);
       const open = spot.plot < game.plots;
       if (!parts) {
         if (!open) continue;
-        const tag = document.createElement('div');
-        tag.className = 'fa-tag';
-        tag.dataset.plot = String(spot.plot);
-        const gauge = document.createElement('div');
-        gauge.className = 'fa-gauge';
-        gauge.dataset.plot = String(spot.plot);
-        const band = document.createElement('div');
-        band.className = 'fa-gauge-band';
-        const fill = document.createElement('div');
-        fill.className = 'fa-gauge-fill';
-        gauge.append(fill, band);
-        ui.tags.append(tag, gauge);
-        parts = { tag, gauge, fill, band };
-        ui.tagFor.set(spot.plot, parts);
+        parts = this.#plotUi(spot.plot);
+        ui.plots.set(spot.plot, parts);
       }
-      const { tag, gauge, fill, band } = parts;
-      tag.hidden = !open;
-      if (!open) {
-        gauge.hidden = true;
+      const { tag, sign, skip, rewater } = parts;
+      // The board's words are painted on it in the scene; the button over it only takes the tap.
+      const entry = game.farm.plots[spot.plot];
+      const pin = entry?.pin === undefined ? undefined : cropById(this.#rules, entry.pin);
+      const seeds = pin ? String(game.inventory.count(pin.seed)) : '';
+      this.#field.signText(spot.plot, pin ? { icon: pin.icon, count: seeds } : undefined);
+      const signText = pin ? `${pin.icon}${seeds}` : '';
+      if (sign.dataset.text !== signText) {
+        sign.dataset.text = signText;
+        const what = pin ? `: ${pin.name}, ${seeds} seeds` : '';
+        sign.setAttribute('aria-label', `Signpost of plot ${String(spot.plot + 1)}${what}`);
+      }
+      const shown = open && farm;
+      tag.hidden = sign.hidden = !shown;
+      if (!shown) {
+        skip.hidden = rewater.hidden = true;
         continue;
       }
       const middle = this.#plotOnScreen(spot.plot);
-      const front = this.#project(
-        new THREE.Vector3(spot.x, this.#field.top, spot.z + this.#rules.looks.plotSize * 0.5),
-      );
-      const side = this.#project(
-        new THREE.Vector3(spot.x + this.#rules.looks.plotSize * 0.42, this.#field.top, spot.z),
-      );
+      const size = this.#rules.looks.plotSize;
+      const front = this.#plotOnScreen(spot.plot, 0, size * 0.5);
+      const corner = this.#plotOnScreen(spot.plot, size * 0.3, size * 0.3);
       tag.style.transform = `translate(${px(front.x)}, ${px(front.y)}) translate(-50%, -60%)`;
       tag.dataset.x = String(Math.round(middle.x));
       tag.dataset.y = String(Math.round(middle.y));
-      const planting = game.farm.plots[spot.plot]?.planting;
+      // The tap target covers the board as the camera sees it.
+      const board = this.#project(this.#field.signBoard(spot.plot));
+      const left = this.#project(this.#field.signBoard(spot.plot, -1));
+      const right = this.#project(this.#field.signBoard(spot.plot, 1));
+      const { board: boardSize } = this.#rules.looks.sign;
+      const width = Math.hypot(right.x - left.x, right.y - left.y);
+      const height = (width * boardSize.h) / boardSize.w;
+      sign.style.width = px(width);
+      sign.style.height = px(height);
+      sign.style.transform = `translate(${px(board.x)}, ${px(board.y)}) translate(-50%, -50%)`;
+      sign.dataset.pin = pin?.id ?? '';
+      sign.classList.toggle('fa-sign-worker', entry?.worker === true);
+      const planting = entry?.planting;
       let text = '';
       if (planting) {
         const crop = cropById(this.#rules, planting.crop);
-        const icon = ICONS[crop.id] ?? '🌱';
         const ripe = isRipe(this.#rules, planting, now);
-        const drop = planting.water
-          ? planting.water.inBand
-            ? '💧'
-            : planting.water.moisture > crop.band.high
-              ? '🟫'
-              : ''
-          : '';
+        const stars = '★'.repeat(planting.stars);
         text = ripe
-          ? `${icon} Ready!`
-          : `${icon}${drop} ${clockText(ripeAt(this.#rules, planting) - now)}`;
+          ? `${crop.icon} Ready!`
+          : `${crop.icon} ${stars} ${clockText(ripeAt(this.#rules, planting) - now)}`;
         tag.dataset.crop = crop.id;
         tag.dataset.stage = stageOf(this.#rules.looks.stages, growth(this.#rules, planting, now));
         tag.dataset.ripe = String(ripe);
-        tag.dataset.watered = planting.water?.by ?? '';
+        tag.dataset.stars = String(planting.stars);
+        tag.dataset.seeds = String(planting.seeds);
       } else {
         delete tag.dataset.crop;
         tag.dataset.stage = 'empty';
         tag.dataset.ripe = 'false';
-        tag.dataset.watered = '';
       }
       if (tag.textContent !== text) tag.textContent = text;
       tag.classList.toggle('fa-tag-ripe', tag.dataset.ripe === 'true');
-      const g = round?.gauge(spot.plot);
-      gauge.hidden = !g;
-      if (g) {
-        gauge.style.transform = `translate(${px(side.x)}, ${px(side.y)}) translate(-50%, -100%)`;
-        fill.style.height = `${(g.moisture * 100).toFixed(1)}%`;
-        band.style.bottom = `${(g.band.low * 100).toFixed(1)}%`;
-        band.style.height = `${((g.band.high - g.band.low) * 100).toFixed(1)}%`;
-        gauge.dataset.state = g.state;
-        gauge.dataset.moisture = g.moisture.toFixed(3);
-        gauge.dataset.low = String(g.band.low);
-        gauge.dataset.high = String(g.band.high);
-        gauge.classList.toggle('fa-gauge-pouring', round?.pouringOn === spot.plot);
-      }
+      skip.hidden = planting !== undefined;
+      skip.style.transform = `translate(${px(corner.x)}, ${px(corner.y)}) translate(-50%, -50%)`;
+      const can = planting !== undefined && canRewater(this.#rules, planting, now);
+      rewater.hidden = !can;
+      rewater.style.transform = `translate(${px(corner.x)}, ${px(corner.y)}) translate(-50%, -50%)`;
     }
   }
 
-  /** The watering's card: stars, how many plots made their band, and what that's worth. */
-  #showCard(result: WateringResult): void {
-    this.#mode = 'card';
-    this.#aim = undefined;
-    const ui = this.#ui;
-    const rules = this.#rules;
+  #plotUi(plot: number) {
+    const tag = document.createElement('div');
+    tag.className = 'fa-tag';
+    tag.dataset.plot = String(plot);
+    const sign = document.createElement('button');
+    sign.type = 'button';
+    sign.className = 'fa-sign';
+    sign.dataset.plot = String(plot);
+    sign.setAttribute('aria-label', `Signpost of plot ${String(plot + 1)}`);
+    sign.addEventListener('click', () => {
+      this.#sfx.unlock();
+      this.#pins.show(plot);
+    });
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.className = 'fa-plot-button fa-skip';
+    skip.textContent = '⏩ Skip';
+    skip.dataset.plot = String(plot);
+    skip.setAttribute('aria-label', `Skip: plant plot ${String(plot + 1)} now`);
+    skip.addEventListener('click', () => {
+      this.#sfx.unlock();
+      this.#skip(plot);
+    });
+    const rewater = document.createElement('button');
+    rewater.type = 'button';
+    rewater.className = 'fa-plot-button fa-rewater';
+    rewater.textContent = `💧 +${String(this.#rules.rewater.bonus)}`;
+    rewater.dataset.plot = String(plot);
+    rewater.setAttribute('aria-label', `Re-water plot ${String(plot + 1)}`);
+    rewater.addEventListener('click', () => {
+      this.#sfx.unlock();
+      this.#startRewater(plot);
+    });
+    this.#ui.tags.append(tag, sign, skip, rewater);
+    return { tag, sign, skip, rewater };
+  }
+
+  /** A round's card: its stars, what earned them, and how fast it grows for them. */
+  #showCard(result: PlotRoundResult): void {
     const { game } = this.#deps;
-    ui.cardStars.replaceChildren(
+    this.#mode = 'card';
+    this.#endedAt = undefined;
+    this.#aim = undefined;
+    const rules = this.#rules;
+    const crop = cropById(rules, result.crop);
+    this.#stars(result.stars);
+    const lines: string[] = [];
+    const hole = result.hole;
+    lines.push(
+      hole.inBand
+        ? '✓ The hole was just right'
+        : `✗ The hole was too ${hole.size > hole.target ? 'deep' : 'shallow'}`,
+    );
+    const water = result.water;
+    if (water) {
+      const even = `${String(Math.round(water.share * 100))}% evenly wet`;
+      lines.push(water.good ? `✓ Watered well · ${even}` : `✗ Patchy watering · ${even}`);
+    }
+    const speed = growSpeed(rules, result.stars);
+    const minutes = growMinutes(rules, { crop: crop.id, stars: result.stars });
+    lines.push(
+      speed > 1
+        ? `Grows ${String(Math.round((speed - 1) * 100))}% faster · ripe in ${clockText(minutes)}`
+        : `Ripe in ${clockText(minutes)}`,
+    );
+    lines.push(
+      `${String(result.seeds)} seed${result.seeds === 1 ? '' : 's'} → ${itemText(game.data, crop.item, result.seeds * crop.yield)}`,
+    );
+    this.#ui.cardTitle.textContent = `${crop.icon} ${crop.name} planted`;
+    this.#ui.cardText.textContent = lines.join('\n');
+    this.#ui.card.hidden = false;
+    this.#element.dataset.stars = String(result.stars);
+    this.#shown = '';
+  }
+
+  #showRewaterCard(result: RewaterResult): void {
+    this.#mode = 'card';
+    this.#endedAt = undefined;
+    this.#aim = undefined;
+    const { game } = this.#deps;
+    const crop = cropById(this.#rules, game.farm.plots[result.plot]?.planting?.crop ?? '');
+    this.#ui.cardStars.replaceChildren();
+    this.#ui.cardTitle.textContent = `${crop.icon} Re-watered`;
+    this.#ui.cardText.textContent = `+${itemText(game.data, crop.item, this.#rules.rewater.bonus)} at harvest\n${String(Math.round(result.water.share * 100))}% evenly wet`;
+    this.#ui.card.hidden = false;
+    this.#sfx.play('band', 0.4, 200);
+    this.#shown = '';
+  }
+
+  #stars(stars: number): void {
+    this.#ui.cardStars.replaceChildren(
       ...[0, 1, 2].map((index) => {
         const star = document.createElement('span');
-        star.className = `w3d-star ${index < result.stars ? 'w3d-star-on' : 'w3d-star-off'}`;
+        star.className = `w3d-star ${index < stars ? 'w3d-star-on' : 'w3d-star-off'}`;
         star.textContent = '★';
         star.style.animationDelay = `${String(index * 0.18)}s`;
         return star;
       }),
     );
-    for (let index = 0; index < result.stars; index++) {
+    for (let index = 0; index < stars; index++) {
       window.setTimeout(
         () => {
           this.#sfx.play('star', 0.6, index * 250);
@@ -1149,49 +1806,35 @@ export class Farming3DView implements ScreenView {
         50 + index * 180,
       );
     }
-    const plural = (count: number, word: string) =>
-      `${String(count)} ${word}${count === 1 ? '' : 's'}`;
-    const lines: string[] = [];
-    const multiplier =
-      result.stars >= 3
-        ? rules.watering.multiplier.three
-        : result.stars === 2
-          ? rules.watering.multiplier.two
-          : rules.watering.multiplier.one;
-    if (result.stars > 0 && result.inBand > 0) {
-      lines.push(
-        `${result.inBand === result.plots ? 'They' : 'Those'} give ×${String(multiplier)} at harvest`,
-      );
-    } else {
-      lines.push('They still give their usual harvest');
-    }
-    const misses: string[] = [];
-    if (result.dry > 0) misses.push(`${String(result.dry)} too dry`);
-    if (result.mud > 0) misses.push(`${String(result.mud)} muddy`);
-    if (misses.length > 0) lines.push(misses.join(' · '));
-    for (const stack of result.bonus) {
-      lines.push(`★★★ bonus +${itemText(game.data, stack.item, stack.count)}`);
-    }
-    const thresholds = [
-      rules.watering.stars.one,
-      rules.watering.stars.two,
-      rules.watering.stars.three,
-    ];
-    const need = thresholds[result.stars];
-    if (need !== undefined) {
-      const plots = Math.ceil(need * result.plots - 1e-9);
-      lines.push(
-        `${plural(Math.max(plots - result.inBand, 1), 'more plot')} in the band for ${'★'.repeat(result.stars + 1)}`,
-      );
-    }
-    ui.cardTitle.textContent = `${String(result.inBand)} of ${plural(result.plots, 'plot')} in their band`;
-    ui.cardText.textContent = lines.join('\n');
-    ui.card.hidden = false;
-    this.#element.dataset.stars = String(result.stars);
-    this.#can.group.visible = false;
-    this.#can.stopStream();
-    this.#shown = '';
   }
+}
+
+/**
+ * The dig's rings, flat, drawn over the soil so they always show: the band (a faint fill, a line
+ * each side; built to the radii by `drawRings`), and the hole's edge (unit sized, scaled).
+ */
+function rings(): { band: THREE.Mesh; low: THREE.Mesh; high: THREE.Mesh; edge: THREE.Mesh } {
+  const flat = (inner: number, color: number, opacity: number) => {
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(inner, 1, 72, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    mesh.renderOrder = 3;
+    mesh.visible = false;
+    return mesh;
+  };
+  return {
+    band: flat(0.8, 0x5fe070, 0.14),
+    low: flat(0.98, 0x5fe070, 0.95),
+    high: flat(0.98, 0x5fe070, 0.95),
+    edge: flat(0.95, 0xfff4e0, 0.7),
+  };
 }
 
 /**
@@ -1247,12 +1890,6 @@ function fence(layout: { width: number; depth: number }, gap: number): THREE.Gro
   const group = new THREE.Group();
   group.add(post, rail);
   return group;
-}
-
-/** Minutes left as "4:05" (or "0:12"). */
-function clockText(minutes: number): string {
-  const seconds = Math.max(Math.ceil(minutes * 60), 0);
-  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function px(value: number): string {

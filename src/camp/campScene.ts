@@ -5,12 +5,15 @@ import { onResize, onTap, text } from '../app/phaserUi';
 import { Sfx } from '../app/sfx';
 import { theme } from '../app/theme';
 import { splitDeposit } from '../app/warchestPour';
-import { hasJob, plotRate, workerRate, type Game, type Stack } from '../core';
+import { clockText } from '../app/clockText';
+import { hasJob, nextRipe, tendsPlots, workerRate, type Game, type Stack } from '../core';
 import { campSpots, type CampSpot } from './layout';
 
 export interface CampDeps {
   game: Game;
   haptics: Haptics;
+  /** The farm's clock now (minutes), for its tile's countdown. */
+  farmNow: () => number;
   onStationTap: (stationId: string) => void;
   onChestTap: () => void;
 }
@@ -22,6 +25,8 @@ const COLLECT_HEIGHT = 30;
 /** The level bar under each station's skill and level: its height, and its gap to the edges. */
 const LEVEL_BAR_HEIGHT = 4;
 const LEVEL_BAR_INSET = 22;
+/** How often the farm tile's countdown is redrawn while the camp is open (ms). */
+const RIPE_TICK_MS = 250;
 /** How high a poured piece arcs over the straight line to the chest, in pixels. */
 const POUR_ARC = 110;
 const SOUNDS = Object.fromEntries(
@@ -67,6 +72,14 @@ export class CampScene extends Phaser.Scene {
     };
     refresh();
     const unsubscribe = game.onChange(refresh);
+    // The farm's countdown runs on its own clock; Phaser stops this while the camp sleeps.
+    this.time.addEvent({
+      delay: RIPE_TICK_MS,
+      loop: true,
+      callback: () => {
+        for (const tile of this.#tiles) tile.tick();
+      },
+    });
     this.events.on(Phaser.Scenes.Events.WAKE, refresh);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
 
@@ -101,13 +114,25 @@ export class CampScene extends Phaser.Scene {
     let levelWidth = 10;
     let levelShare = 0;
     const drawLevel = () => levelFill.setSize(levelWidth * levelShare, LEVEL_BAR_HEIGHT);
-    // The station's workers: what they make a minute (the farm's, how often they tend a plot),
-    // − / + to move them on and off, and a Collect button for what they've made.
+    // The station's workers: what they make a minute, − / + to move them on and off, and a
+    // Collect button for what they've made. The farm's go on its plots one by one, at the farm:
+    // its tile says how many plots they tend, with no − / +.
     const rate = spot.kind === 'station' ? workerRate(game.data, spot.id) : undefined;
-    const tends = spot.kind === 'station' ? plotRate(game.data, spot.id) : undefined;
+    const plots = spot.kind === 'station' && tendsPlots(game.data, spot.id);
     const working = spot.kind === 'station' && hasJob(game.data, spot.id);
     const output = text(this, '', { fontSize: '12px', color: theme.fg });
     const crew = text(this, '', { fontSize: '16px', fontStyle: 'bold' });
+    // The farm's tile: when its next crop is ripe, in the crew's place (its plots line says how
+    // many workers it has). Nothing planted, nothing shown.
+    const ripe = text(this, '', { fontSize: '14px', fontStyle: 'bold' });
+    ripe.setVisible(false);
+    const tickRipe = () => {
+      if (!plots) return;
+      const left = nextRipe(game.data.farming, game.farm, game.plots, this.#deps.farmNow());
+      const shown = left === undefined ? '' : left <= 0 ? '🌾 Ripe!' : `Ripe in ${clockText(left)}`;
+      if (ripe.text !== shown) ripe.setText(shown);
+      ripe.setVisible(shown !== '');
+    };
     const button = (label: string, change: 1 | -1) => {
       const plateButton = this.add
         .rectangle(0, 0, WORKER_BUTTON, 34, theme.gridHex)
@@ -139,8 +164,14 @@ export class CampScene extends Phaser.Scene {
       ...workerParts,
       collectPlate,
       collectLabel,
+      ripe,
     ]);
     if (!working) for (const part of workerParts) part.setVisible(false);
+    if (plots) {
+      crew.setVisible(false);
+      for (const part of [less.glyph, more.glyph]) part.setVisible(false);
+      for (const part of [less.plate, more.plate]) part.setVisible(false).disableInteractive();
+    }
     if (isChest) {
       levelTrack.setVisible(false);
       levelFill.setVisible(false);
@@ -157,6 +188,7 @@ export class CampScene extends Phaser.Scene {
     return {
       container,
       plate,
+      tick: tickRipe,
       resize: (width: number) => {
         plate.setSize(width, TILE_HEIGHT);
         // The tap area was sized when the tile was made; grow it with the tile.
@@ -177,6 +209,7 @@ export class CampScene extends Phaser.Scene {
         );
         collectLabel.setPosition(0, 12);
         crew.setPosition(0, 47);
+        ripe.setPosition(0, 47);
         const side = width / 2 - WORKER_BUTTON / 2 - 6;
         for (const [part, x] of [
           [less, -side],
@@ -205,9 +238,13 @@ export class CampScene extends Phaser.Scene {
         if (!working) return;
         const workers = game.crew(spot.id);
         crew.setText(`👷 ${String(workers)}`);
-        const made = rate
-          ? `${itemText(game.data, rate.item, rate.count * workers)}/min`
-          : `a plot every ${String(Math.round(1 / ((tends ?? 1) * workers)))} min`;
+        if (plots) {
+          tickRipe();
+          output.setText(`${String(workers)} of ${String(game.plots)} plots tended`);
+          output.setColor(workers > 0 ? theme.fg : theme.muted);
+          return;
+        }
+        const made = rate ? `${itemText(game.data, rate.item, rate.count * workers)}/min` : '';
         output.setText(workers > 0 ? made : 'No workers');
         output.setColor(workers > 0 ? theme.fg : theme.muted);
         less.plate.setAlpha(workers > 0 ? 1 : 0.4);

@@ -36,14 +36,8 @@ const state: GameState = {
   farm: {
     minutes: 42,
     plots: [
-      {
-        planting: {
-          crop: 'woad',
-          plantedAt: 40,
-          water: { stars: 2, inBand: true, moisture: 0.7, by: 'player' },
-        },
-      },
-      { last: 'sunflower' },
+      { planting: { crop: 'woad', plantedAt: 40, seeds: 2, stars: 2, by: 'player' } },
+      { pin: 'sunflower', worker: true },
     ],
   },
   done: ['tutorial.woodcutting'],
@@ -97,7 +91,6 @@ describe('save/load', () => {
           fire_pit: 1,
           hunting_stand: 0,
           fletchers_bench: 0,
-          farm: 0,
         },
         carry: {},
         minimums: {},

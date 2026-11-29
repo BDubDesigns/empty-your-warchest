@@ -36,7 +36,7 @@ export function skillUnlocks(
 /**
  * Every level where a station's content changes, by skill: woodcutting's unlocks, the splitting
  * heads, the fire pit's racks, the bird hunt's flocks, the fletcher's batch sizes, the farm's
- * plots and crops, and Command's workers and ballista volley. Each level says what changes there,
+ * plots, seeds a hole and crops, and Command's workers and ballista volley. Each level says what changes there,
  * for the startup check's messages. Level 1 is where everything starts, so it's never one.
  * Smooth scaling (the siege's rolls growing with Command level) isn't an unlock.
  */
@@ -76,6 +76,9 @@ export function contentLevels(data: GameData): Map<string, Map<number, string[]>
   for (const flock of data.archery.flocks) add(archery, flock.level, 'archery.flocks');
   const farming = mechanicSkill('farming');
   for (const plots of data.farming.plots) add(farming, plots.level, `${String(plots.count)} plots`);
+  for (const hole of data.farming.seedsPerHole) {
+    add(farming, hole.level, `${String(hole.count)} seeds a hole`);
+  }
   for (const crop of data.farming.crops) add(farming, crop.level, `the ${crop.name} crop`);
   // Formulas: one more every `everyLevels` levels.
   const every = (skill: string, step: number, what: string) => {

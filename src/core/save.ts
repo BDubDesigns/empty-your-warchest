@@ -14,12 +14,8 @@ import type { KeyValueStore } from './storage';
 export const SAVE_VERSION = 1;
 const SAVE_KEY = 'warchest.save';
 
-const wateringSchema = z.object({
-  stars: z.number().int().min(0).max(3),
-  inBand: z.boolean(),
-  moisture: z.number(),
-  by: z.enum(['player', 'worker']),
-});
+// Farming 2.0 changed a planting's shape (seeds, stars, who planted it): an older farm with a crop
+// in the ground doesn't fit, so that save is discarded (no migrations before launch).
 const farmSchema = z.object({
   minutes: z.number().nonnegative(),
   plots: z.array(
@@ -28,11 +24,15 @@ const farmSchema = z.object({
         .object({
           crop: z.string(),
           plantedAt: z.number(),
-          water: wateringSchema.optional(),
+          seeds: z.number().int().positive(),
+          stars: z.number().int().min(1).max(3),
+          by: z.enum(['player', 'skip', 'worker']),
+          rewatered: z.boolean().optional(),
           ripe: z.boolean().optional(),
         })
         .optional(),
-      last: z.string().optional(),
+      pin: z.string().optional(),
+      worker: z.boolean().optional(),
     }),
   ),
 });

@@ -1,5 +1,5 @@
 import { byId, type GameData, type WorkerJob } from '../data';
-import { plotCount, tendPlots, type FarmState, type FarmWork } from './farm';
+import { plotCount, tendPlots, tendedPlots, type FarmState, type FarmWork } from './farm';
 import type { Inventory, Stack } from './inventory';
 
 /** Where the workers are and what they're owed: saved with the game. */
@@ -58,18 +58,22 @@ export function hasJob(data: Pick<GameData, 'workers' | 'recipes'>, station: str
   return data.workers.jobs.some((job) => jobStation(data, job) === station);
 }
 
-/** Plots one worker tends a minute at a station, if its job is tending plots (the farm's). */
-export function plotRate(
-  data: Pick<GameData, 'workers' | 'recipes'>,
-  station: string,
-): number | undefined {
+/** Whether a station's workers tend plots one by one (the farm's), not run a recipe. */
+export function tendsPlots(data: Pick<GameData, 'workers' | 'recipes'>, station: string): boolean {
   const job = data.workers.jobs.find((entry) => jobStation(data, entry) === station);
-  return job && 'plots' in job ? job.perMinute : undefined;
+  return job !== undefined && 'plots' in job;
 }
 
-/** A new game's crew: each job's `start` workers. */
+/**
+ * A new game's crew: each recipe job's `start` workers. The farm's are on its plots (its state),
+ * not in the crew.
+ */
 export function startingCrew(data: Pick<GameData, 'workers' | 'recipes'>): Record<string, number> {
-  return Object.fromEntries(data.workers.jobs.map((job) => [jobStation(data, job), job.start]));
+  const crew: Record<string, number> = {};
+  for (const job of data.workers.jobs) {
+    if (!('plots' in job)) crew[jobStation(data, job)] = job.start;
+  }
+  return crew;
 }
 
 /** What one worker at a station makes a minute: the job's first output. */
@@ -107,7 +111,7 @@ export function workerInputs(data: Pick<GameData, 'workers' | 'recipes' | 'farmi
  * their own station's pile, and its XP waits with it. Whole jobs are done as they come due; the
  * fraction still owed carries over, but a job held up for want of inputs is dropped, not saved up.
  * With a `farm`, its clock moves on with the minutes (its crops grow on the workers' time), and
- * its workers tend its plots in their turn (src/core/farm.ts).
+ * its workers tend their plots in their turn, each minute (src/core/farm.ts).
  */
 export function doWork(
   data: GameData,
@@ -141,16 +145,17 @@ export function doWork(
   };
   const stations = data.workers.jobs.map((job): StationWork => {
     const station = byId(data.stations, jobStation(data, job));
+    const tended = farm ? tendedPlots(farm.state, plotCount(data.farming, farm.level)) : 0;
     return {
       station: station.id,
       skill: station.skill,
-      workers: state.crew[station.id] ?? 0,
+      workers: 'plots' in job ? tended : (state.crew[station.id] ?? 0),
       made: [],
       used: [],
       xp: 0,
     };
   });
-  const farmWork: FarmWork = { harvested: [], replanted: [] };
+  const farmWork: FarmWork = { harvested: [], planted: [] };
   let left = Math.max(minutes, 0);
   while (left > 1e-9) {
     const step = Math.min(left, 1);
@@ -159,15 +164,15 @@ export function doWork(
     data.workers.jobs.forEach((job, index) => {
       const work = stations[index];
       if (!work || work.workers <= 0) return;
-      const key = 'plots' in job ? `plots:${job.plots}` : job.recipe;
-      const owed = (state.carry[key] ?? 0) + job.perMinute * work.workers * step;
-      const due = Math.floor(owed + 1e-9);
-      state.carry[key] = Math.max(owed - due, 0);
-      if (due === 0) return;
+      // The farm's workers each tend their own plot, as it needs them.
       if ('plots' in job) {
-        if (farm) tendFarm(data, farm, due, state, work, farmWork, spare, take);
+        if (farm) tendFarm(data, farm, state, work, farmWork, spare, take);
         return;
       }
+      const owed = (state.carry[job.recipe] ?? 0) + job.perMinute * work.workers * step;
+      const due = Math.floor(owed + 1e-9);
+      state.carry[job.recipe] = Math.max(owed - due, 0);
+      if (due === 0) return;
       const recipe = byId(data.recipes, job.recipe);
       const needs = [
         ...recipe.inputs.map((input) => ({ item: input.item, count: input.count * job.batches })),
@@ -203,11 +208,10 @@ export function doWork(
   };
 }
 
-/** The farm's turn in a minute of work: `due` tends, the harvests going on its pile with their XP. */
+/** The farm's turn in a minute of work: its tended plots, the harvests going on its pile with their XP. */
 function tendFarm(
   data: GameData,
   farm: FarmWorkplace,
-  due: number,
   state: WorkState,
   work: StationWork,
   farmWork: FarmWork,
@@ -220,7 +224,7 @@ function tendFarm(
     data,
     farm.state,
     plotCount(data.farming, farm.level),
-    due,
+    farm.level,
     {
       spare: (item) => spare(item, work.station),
       take: (item, count) => {

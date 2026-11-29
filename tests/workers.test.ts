@@ -228,7 +228,6 @@ describe('saved workers', () => {
         fire_pit: 0,
         hunting_stand: 0,
         fletchers_bench: 0,
-        farm: 0,
       },
       carry: { fell_tree: 0.5, split_stave: 0.05 },
       minimums: { log: 10 },
@@ -244,7 +243,6 @@ describe('saved workers', () => {
       fire_pit: 1,
       hunting_stand: 0,
       fletchers_bench: 0,
-      farm: 0,
     });
   });
 });
