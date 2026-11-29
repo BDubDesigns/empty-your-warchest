@@ -59,6 +59,10 @@ export const brewing = {
   // then 6 px of white, about 2.5 px each on screen.
   icons: { px: 128, outline: 6, halo: 6 },
   yard: { radius: 2.4, wear: 0.65 },
+  // The camera fits the pot's rim (0.12 clear of it all round) between the recipe card and the
+  // hint, stepping back up to 2 times as far on a short phone, and settles at 4 a second. A band under
+  // 16 px is no room to fit anything.
+  frame: { rimMargin: 0.12, maxStepBack: 2, ease: 4, minBand: 16 },
   feel: {
     // About 3 turns of the spoon blend a drop in fully.
     stirPerTurn: 0.35,

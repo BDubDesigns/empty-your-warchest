@@ -1727,25 +1727,6 @@ body[data-debug-button='hidden'] {
   pointer-events: none;
 }
 
-/* The skill bar drops to the second row on narrow screens (see .skill-bar): the card goes below it. */
-@media (max-width: 400px) {
-  .br-recipe {
-    top: calc(var(--safe-top) + 122px);
-    left: 50%;
-    padding-top: 4px;
-  }
-
-  /* A smaller map, so the card clears the pot. */
-  .br-map {
-    width: 100px;
-    height: 100px;
-  }
-
-  .br-map-bar {
-    height: 76px;
-  }
-}
-
 /* Room for the bottle's cork under the name. */
 .br-recipe .br-swatches {
   gap: var(--space-3);
@@ -1841,6 +1822,47 @@ body[data-debug-button='hidden'] {
 .br-map-bar {
   width: 30px;
   height: 100px;
+}
+
+/* The skill bar drops to the second row on narrow screens (see .skill-bar): the card goes below it,
+ * with a smaller map. (After the map's own size, which these override.) */
+@media (max-width: 400px) {
+  .br-recipe {
+    top: calc(var(--safe-top) + 122px);
+    left: 50%;
+    padding-top: 4px;
+  }
+
+  .br-map {
+    width: 100px;
+    height: 100px;
+  }
+
+  .br-map-bar {
+    height: 76px;
+  }
+}
+
+/* A short phone: a still smaller map and bottle, so the card leaves the pot room to be framed
+ * between it and the hint. */
+@media (max-width: 400px) and (max-height: 700px) {
+  .br-map {
+    width: 76px;
+    height: 76px;
+  }
+
+  .br-map-bar {
+    height: 52px;
+  }
+
+  .br-bottle {
+    width: 38px;
+    height: 50px;
+  }
+
+  .br-recipe .br-swatches {
+    padding-top: 10px;
+  }
 }
 
 .br-map-ring {
