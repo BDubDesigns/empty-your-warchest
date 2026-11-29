@@ -81,7 +81,19 @@ async function swipe(session: CDPSession, page: Page, points: { x: number; y: nu
   await touch.up();
 }
 
-/** Holds a finger down beside the hole until the hole's size (data-hole) passes `until`. */
+/** The hole as the screen's data has it, read in one round trip. */
+function holeNow(page: Page) {
+  return screenOf(page).evaluate((screen) => {
+    const read = (name: string) => Number(screen.dataset[name]);
+    return { size: read('hole'), low: read('low'), high: read('high'), floor: read('floor') };
+  });
+}
+
+/**
+ * Holds a finger down beside the hole until the hole's size (data-hole) passes `until`. It digs
+ * on while the test reads, so use it only where running past the mark is harmless (the shovel
+ * past the band, the boot down to its floor).
+ */
 async function holdUntil(
   session: CDPSession,
   page: Page,
@@ -92,18 +104,37 @@ async function holdUntil(
   await touch.down(hole.x + 60, hole.y + 20);
   await touch.move(hole.x + 61, hole.y + 20);
   await expect
-    .poll(
-      async () =>
-        until({
-          size: await data(page, 'hole'),
-          low: await data(page, 'low'),
-          high: await data(page, 'high'),
-          floor: await data(page, 'floor'),
-        }),
-      { timeout: 30_000, intervals: [30] },
-    )
+    .poll(async () => until(await holeNow(page)), { timeout: 30_000, intervals: [30] })
     .toBe(true);
   await touch.up();
+}
+
+/**
+ * Digs in short presses until the hole passes `until`, reading it with the finger up, so the
+ * hole can only grow by one press (a frame or two) past the mark however slow the machine is. A
+ * hold read while digging overshot the spade's band on a loaded CI runner: each read takes long
+ * enough there for seconds of digging to go by before the finger lifts.
+ */
+async function pressUntil(
+  session: CDPSession,
+  page: Page,
+  until: (hole: { size: number; low: number; high: number; floor: number }) => boolean,
+) {
+  const touch = touches(session);
+  const point = await holePoint(page);
+  await expect
+    .poll(
+      async () => {
+        if (until(await holeNow(page))) return true;
+        await touch.down(point.x + 60, point.y + 20);
+        await touch.move(point.x + 61, point.y + 20);
+        await page.waitForTimeout(60);
+        await touch.up();
+        return until(await holeNow(page));
+      },
+      { timeout: 60_000, intervals: [0] },
+    )
+    .toBe(true);
 }
 
 test('plants a plot through the whole round, skips another, and harvests both', async ({
@@ -158,7 +189,11 @@ test('plants a plot through the whole round, skips another, and harvests both', 
   await holdUntil(session, page, (hole) => hole.size <= hole.floor + 0.001);
   expect(await data(page, 'hole')).toBeLessThan(await data(page, 'low'));
   await page.getByRole('button', { name: /Spade/ }).tap();
-  await holdUntil(session, page, (hole) => hole.size >= (hole.low + hole.high) / 2);
+  await expect(screen).toHaveAttribute('data-tool', 'spade');
+  // Into the band, a little past its near edge, in presses that can't run past it.
+  await pressUntil(session, page, (hole) => hole.size >= hole.low + (hole.high - hole.low) * 0.2);
+  const dug = await holeNow(page);
+  expect(dug.size).toBeLessThan(dug.high);
   await page.getByRole('button', { name: /Sow/ }).tap();
   await expect(screen).toHaveAttribute('data-phase', 'sow');
   // One seed a hole at level 1.
