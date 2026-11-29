@@ -1626,6 +1626,17 @@ export class Farming3DView implements ScreenView {
         ui.plots.set(spot.plot, parts);
       }
       const { tag, sign, skip, rewater } = parts;
+      // The board's words are painted on it in the scene; the button over it only takes the tap.
+      const entry = game.farm.plots[spot.plot];
+      const pin = entry?.pin === undefined ? undefined : cropById(this.#rules, entry.pin);
+      const seeds = pin ? String(game.inventory.count(pin.seed)) : '';
+      this.#field.signText(spot.plot, pin ? { icon: pin.icon, count: seeds } : undefined);
+      const signText = pin ? `${pin.icon}${seeds}` : '';
+      if (sign.dataset.text !== signText) {
+        sign.dataset.text = signText;
+        const what = pin ? `: ${pin.name}, ${seeds} seeds` : '';
+        sign.setAttribute('aria-label', `Signpost of plot ${String(spot.plot + 1)}${what}`);
+      }
       const shown = open && farm;
       tag.hidden = sign.hidden = !shown;
       if (!shown) {
@@ -1639,21 +1650,16 @@ export class Farming3DView implements ScreenView {
       tag.style.transform = `translate(${px(front.x)}, ${px(front.y)}) translate(-50%, -60%)`;
       tag.dataset.x = String(Math.round(middle.x));
       tag.dataset.y = String(Math.round(middle.y));
-      // The picture fills the board as the camera sees it, its text the data's share of it.
+      // The tap target covers the board as the camera sees it.
       const board = this.#project(this.#field.signBoard(spot.plot));
       const left = this.#project(this.#field.signBoard(spot.plot, -1));
       const right = this.#project(this.#field.signBoard(spot.plot, 1));
-      const { board: boardSize, text: textShare } = this.#rules.looks.sign;
+      const { board: boardSize } = this.#rules.looks.sign;
       const width = Math.hypot(right.x - left.x, right.y - left.y);
       const height = (width * boardSize.h) / boardSize.w;
       sign.style.width = px(width);
       sign.style.height = px(height);
-      sign.style.fontSize = px(height * textShare);
       sign.style.transform = `translate(${px(board.x)}, ${px(board.y)}) translate(-50%, -50%)`;
-      const entry = game.farm.plots[spot.plot];
-      const pin = entry?.pin === undefined ? undefined : cropById(this.#rules, entry.pin);
-      const signText = pin ? `${pin.icon}${String(game.inventory.count(pin.seed))}` : '';
-      if (sign.textContent !== signText) sign.textContent = signText;
       sign.dataset.pin = pin?.id ?? '';
       sign.classList.toggle('fa-sign-worker', entry?.worker === true);
       const planting = entry?.planting;

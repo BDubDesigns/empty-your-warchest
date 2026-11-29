@@ -195,14 +195,17 @@ export class Field {
     }
   }
 
+  /** What a plot's sign board says (its pinned crop's icon and seeds left), painted on it. */
+  signText(plot: number, words: SignWords | undefined): void {
+    this.#signs.write(plot, words);
+  }
+
   /** Whether the plants and signs cast shadows (the high tier). */
   setShadows(on: boolean): void {
     for (const mesh of [this.#leaves, this.#stems, this.#petals, this.#disks, this.#florets]) {
       mesh.castShadow = on;
     }
-    this.#signs.group.traverse((child) => {
-      child.castShadow = on;
-    });
+    this.#signs.setShadows(on);
     for (const plot of this.#plots) plot.soil.setShadows(on);
   }
 
@@ -380,13 +383,36 @@ export class Field {
 
   dispose(): void {
     for (const plot of this.#plots) plot.soil.dispose();
+    this.#signs.dispose();
     this.group.traverse((child) => {
       if (child instanceof THREE.Mesh) (child.geometry as THREE.BufferGeometry).dispose();
     });
   }
 }
 
-/** A wooden signpost at each base: a post and a board, one draw each (hidden ones squashed). */
+/** A sign's painted words: the canvas they're drawn on (at most this wide, px), as a texture. */
+const SIGN_CANVAS = 256;
+/** Dark paint soaked into the wood, with a pale lip under it so it reads as burnt in. */
+const SIGN_INK = { paint: 'rgb(48 24 8 / 0.88)', lip: 'rgb(255 228 180 / 0.35)', icon: 0.85 };
+
+/** A sign's words: its crop's icon and a count. */
+export interface SignWords {
+  icon: string;
+  count: string;
+}
+
+/** One board's words: a small canvas texture on a quad just in front of the board. */
+interface SignLabel {
+  canvas: HTMLCanvasElement;
+  texture: THREE.CanvasTexture;
+  mesh: THREE.Mesh;
+  text: string;
+}
+
+/**
+ * A wooden signpost at each base: a post and a board, one draw each (hidden ones squashed), and
+ * each board's words painted on it in the scene, so they take its tilt, perspective and light.
+ */
 class Signposts {
   readonly group = new THREE.Group();
   readonly #bases: readonly THREE.Vector3[];
@@ -398,6 +424,7 @@ class Signposts {
   readonly #lean = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, 0.12, 0.04));
 
   readonly #sign: Farming['looks']['sign'];
+  readonly #labels: SignLabel[];
 
   constructor(sign: Farming['looks']['sign'], bases: readonly THREE.Vector3[]) {
     this.#sign = sign;
@@ -414,6 +441,27 @@ class Signposts {
       bases.length,
     );
     this.group.add(this.#posts, this.#boards);
+    // The words cover most of the board's face, just in front of it.
+    const face = new THREE.PlaneGeometry(board.w * 0.94, board.h * 0.9);
+    this.#labels = bases.map((base) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = SIGN_CANVAS;
+      canvas.height = Math.round((SIGN_CANVAS * board.h * 0.9) / (board.w * 0.94));
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.LinearFilter;
+      const mesh = new THREE.Mesh(
+        face,
+        new THREE.MeshLambertMaterial({ map: texture, transparent: true, depthWrite: false }),
+      );
+      const middle = new THREE.Vector3(0, post - board.h / 2, 0.03 + board.d / 2 + 0.002);
+      mesh.position.copy(middle.applyQuaternion(this.#lean).add(base));
+      mesh.quaternion.copy(this.#lean);
+      mesh.visible = false;
+      this.group.add(mesh);
+      return { canvas, texture, mesh, text: '' };
+    });
     this.#shown = bases.map(() => false);
     bases.forEach((_, index) => {
       this.show(index, true);
@@ -435,6 +483,56 @@ class Signposts {
     this.#boards.setMatrixAt(index, this.#matrix);
     this.#posts.instanceMatrix.needsUpdate = true;
     this.#boards.instanceMatrix.needsUpdate = true;
+    const label = this.#labels[index];
+    if (label) label.mesh.visible = on && label.text !== '';
+  }
+
+  /** Paints a board's words (redrawn only when they change); none leaves it blank. */
+  write(index: number, words: SignWords | undefined): void {
+    const label = this.#labels[index];
+    const text = words ? `${words.icon}${words.count}` : '';
+    if (!label || label.text === text) return;
+    label.text = text;
+    label.mesh.visible = this.#shown[index] === true && text !== '';
+    const { canvas } = label;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (!words) return;
+    // The data's share of the board's height, on a canvas that's 0.9 of it.
+    const size = Math.round((canvas.height * this.#sign.text) / 0.9);
+    context.font = `900 ${String(size)}px system-ui, sans-serif`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    const { icon, count } = words;
+    const iconWidth = context.measureText(icon).width;
+    const countWidth = context.measureText(count).width;
+    const gap = size * 0.08;
+    let x = (canvas.width - iconWidth - gap - countWidth) / 2;
+    const y = canvas.height / 2 + size * 0.04;
+    // The icon a little faded into the wood, the count in dark paint with a pale lip under it.
+    context.globalAlpha = SIGN_INK.icon;
+    context.fillText(icon, x + iconWidth / 2, y);
+    context.globalAlpha = 1;
+    x += iconWidth + gap;
+    context.fillStyle = SIGN_INK.lip;
+    context.fillText(count, x + countWidth / 2, y + Math.max(size * 0.04, 1));
+    context.fillStyle = SIGN_INK.paint;
+    context.fillText(count, x + countWidth / 2, y);
+    label.texture.needsUpdate = true;
+  }
+
+  /** The posts and boards cast shadows on the high tier; the painted words never do. */
+  setShadows(on: boolean): void {
+    this.#posts.castShadow = on;
+    this.#boards.castShadow = on;
+  }
+
+  dispose(): void {
+    for (const label of this.#labels) {
+      label.texture.dispose();
+      (label.mesh.material as THREE.Material).dispose();
+    }
   }
 }
 

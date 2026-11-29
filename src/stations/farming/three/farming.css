@@ -130,22 +130,16 @@
   animation: ar-pulse 1.6s ease-in-out infinite;
 }
 
-/* Each plot's signpost picture (over the 3D board): its pinned crop and the seeds left for it. */
+/* Each plot's signpost tap target, over the 3D board (its words are painted on the board in the
+ * scene): sized from the board on screen, opening the pin picker. */
 .fa-sign {
   position: absolute;
   left: 0;
   top: 0;
-  /* Its size and font size are set from the board on screen. */
-  padding: 0 2px;
+  padding: 0;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #2a1a0e;
-  white-space: nowrap;
-  font:
-    800 14px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 0 rgb(255 240 210 / 0.6);
   touch-action: manipulation;
 }
 

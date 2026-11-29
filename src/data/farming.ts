@@ -125,7 +125,7 @@ export const farming = {
       postWidth: 0.05,
       inset: { x: 0.3, z: 0.12 },
       board: { w: 0.56, h: 0.3, d: 0.035 },
-      text: 0.45,
+      text: 0.55,
     },
     holeDepth: 0.6,
     pileHeight: 0.17,
