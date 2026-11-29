@@ -203,6 +203,47 @@ test('Debug → UI kit shows every component and closes', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the UI goes compact on a small phone, Debug → UI kit forces either, and touch areas stay 40 px', async ({
+  page,
+}) => {
+  const gap = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--hud-gap'));
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  expect(await gap()).toBe('8px');
+  await openDebug(page);
+  await page.getByRole('button', { name: 'UI kit', exact: true }).tap();
+  const kit = page.getByRole('dialog', { name: 'UI kit' });
+  await expect(kit).toContainText('Now compact');
+  // Every button's touch area: its own box, or a tag's frame round it, is never under 40 px.
+  const smallest = await kit.evaluate((root) =>
+    Math.min(
+      ...[...root.querySelectorAll<HTMLElement>('.ui-btn')]
+        .filter((button) => button.offsetParent !== null)
+        .map((button) => {
+          const { height } = button.getBoundingClientRect();
+          if (!button.classList.contains('ui-btn-tag')) return height;
+          return height - 2 * Number.parseFloat(getComputedStyle(button, '::before').top);
+        }),
+    ),
+  );
+  expect(smallest).toBeGreaterThanOrEqual(40);
+  // Forced regular on the small phone, then compact on a big one, then back to the screen's own.
+  await kit.getByRole('button', { name: 'Regular', exact: true }).tap();
+  expect(await gap()).toBe('12px');
+  await page.setViewportSize({ width: 412, height: 915 });
+  await kit.getByRole('button', { name: 'Compact', exact: true }).tap();
+  await expect(kit.getByRole('button', { name: 'Compact', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await gap()).toBe('8px');
+  await kit.getByRole('button', { name: 'Auto', exact: true }).tap();
+  expect(await gap()).toBe('12px');
+  await expect(kit).toContainText('Now regular');
+});
+
 test.describe('the Debug button gesture', () => {
   // The config's phone starts with the button shown; these start as a new phone does.
   test.use({ storageState: { cookies: [], origins: [] } });

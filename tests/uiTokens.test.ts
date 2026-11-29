@@ -2,7 +2,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { theme } from '../src/app/theme';
-import { hex, tokenCss, tokenProperties, tokens } from '../src/app/ui/tokens';
+import {
+  compact,
+  compactProperties,
+  compactQuery,
+  hex,
+  tokenCss,
+  tokenProperties,
+  tokens,
+} from '../src/app/ui/tokens';
 
 const cssFile = fileURLToPath(new URL('../src/app/ui/tokens.css', import.meta.url));
 
@@ -25,5 +33,30 @@ describe('UI kit tokens', () => {
     expect(theme.fgHex).toBe(hex(tokens.color.fg));
     expect(theme.accentHex).toBe(0xc8873a);
     expect(() => hex('#abc')).toThrow();
+  });
+
+  it('compact only shrinks tokens there are, and never past the touch floor', () => {
+    const regular = new Map(tokenProperties());
+    for (const [name, value] of compactProperties()) {
+      expect(regular.has(name), name).toBe(true);
+      expect(Number.parseFloat(value), name).toBeLessThanOrEqual(
+        Number.parseFloat(regular.get(name) ?? ''),
+      );
+    }
+    // Every control drawn smaller than a touch area is the tag, which keeps a touch frame round it.
+    const sizes = { ...tokens.size, ...compact.size };
+    for (const [name, value] of Object.entries(sizes)) {
+      if (name === 'tag' || name === 'levelBar' || name === 'star') continue;
+      expect(value, name).toBeGreaterThanOrEqual(tokens.size.touch);
+    }
+    expect(compact.size).not.toHaveProperty('touch');
+  });
+
+  it('puts compact under its media query, and lets the page force either density', () => {
+    const css = tokenCss();
+    expect(compactQuery()).toBe('(max-height: 719.98px), (max-width: 379.98px)');
+    expect(css).toContain(`@media ${compactQuery()} {`);
+    expect(css).toContain(":root:not([data-density='regular'])");
+    expect(css).toContain(":root[data-density='compact']");
   });
 });

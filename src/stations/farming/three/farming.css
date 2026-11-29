@@ -26,14 +26,14 @@
  * dirt back in, the mound evenly wet) with a mark where it's good. */
 .fa-status {
   position: absolute;
-  top: calc(var(--safe-top) + 70px);
+  top: calc(var(--safe-top) + var(--bar-clear));
   left: 50%;
   transform: translateX(-50%);
 }
 
 .fa-meter {
   position: absolute;
-  top: calc(var(--safe-top) + 102px);
+  top: calc(var(--safe-top) + var(--bar-clear) + var(--pill-height) + var(--space-2));
   left: 50%;
   width: 180px;
   height: 12px;
@@ -77,7 +77,10 @@
 /* The farm's flashes (the kit's), under the meter. */
 .fa-flash {
   position: absolute;
-  top: calc(var(--safe-top) + 126px);
+  /* Under the meter (12 px tall). */
+  top: calc(
+    var(--safe-top) + var(--bar-clear) + var(--pill-height) + var(--space-2) + 12px + var(--hud-gap)
+  );
   left: 0;
   right: 0;
 }
@@ -126,8 +129,9 @@
 /* The farm management menu and the pin picker: a kit card over the farm. */
 .fa-menu-button {
   position: absolute;
-  top: calc(var(--safe-top) + 70px);
-  right: calc(var(--safe-right) + 12px);
+  /* Under the chest, at the right. */
+  top: calc(var(--safe-top) + var(--chest-top) + var(--chest-size) + var(--space-1));
+  right: calc(var(--safe-right) + var(--hud-gap));
 }
 
 /* The card starts below the top buttons (Back to camp, Debug), so they never cover its title. */
@@ -137,7 +141,11 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: calc(var(--safe-top) + 124px) 16px calc(var(--safe-bottom) + 16px);
+  padding: calc(
+      var(--safe-top) + var(--chest-top) + var(--chest-size) + var(--space-1) +
+        var(--size-button-sm) + var(--hud-gap)
+    )
+    var(--space-4) calc(var(--safe-bottom) + var(--space-4));
   background: rgb(0 0 0 / 0.45);
   pointer-events: auto;
 }

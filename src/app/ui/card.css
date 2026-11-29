@@ -15,8 +15,8 @@
   box-sizing: border-box;
   display: grid;
   justify-items: center;
-  gap: 10px;
-  padding: var(--space-5) var(--space-4) var(--space-4);
+  gap: var(--pad-card-gap);
+  padding: var(--pad-card-top) var(--pad-card) var(--pad-card);
   border: 3px solid var(--gold-deep);
   border-radius: var(--radius-md);
   background:
@@ -92,8 +92,8 @@
 /* Stars pop in one by one: earned ones gold and big, missed ones small and pressed into the paper. */
 .ui-card-stars {
   display: flex;
-  gap: 10px;
-  height: 56px;
+  gap: var(--pad-card-gap);
+  height: calc(var(--size-star) + var(--space-2));
   align-items: center;
 }
 
@@ -102,7 +102,7 @@
 }
 
 .ui-star {
-  font-size: 48px;
+  font-size: var(--size-star);
   line-height: 1;
   color: rgb(59 40 23 / 0.14);
   transform: scale(0);

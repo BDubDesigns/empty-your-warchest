@@ -16,7 +16,7 @@
   min-width: var(--size-chip);
   min-height: var(--size-chip);
   margin: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--pad-chip-y) var(--pad-chip-x);
   border: 1px solid var(--parchment-edge);
   border-radius: var(--radius-md);
   background: radial-gradient(ellipse at 50% 30%, var(--parchment) 40%, var(--parchment-shade));
@@ -80,7 +80,7 @@
 /* A word chip (a place, a shot): one line, the small button's height. */
 .ui-chip-sm {
   min-height: var(--size-button-sm);
-  padding: 0 var(--space-3);
+  padding: 0 var(--pad-button-sm);
   font-size: var(--text-sm);
   white-space: nowrap;
 }
@@ -94,8 +94,9 @@
 /* A count badge on the chip's top right corner (jars left, arrows in the quiver). */
 .ui-chip-count {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  /* Out over the corner, but never past a tray's padding (the tray would clip it). */
+  top: max(-6px, calc(-1 * var(--pad-tray)));
+  right: max(-6px, calc(-1 * var(--pad-tray)));
   box-sizing: border-box;
   min-width: 20px;
   height: 20px;

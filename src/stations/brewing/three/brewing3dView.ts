@@ -6,6 +6,7 @@ import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
 import {
+  cssPx,
   fillCardStars,
   fitTray,
   tokens,
@@ -996,7 +997,8 @@ export class Brewing3DView implements ScreenView {
       this.#element,
       ui.recipe,
       ui.hint.offsetParent ? ui.hint : tray instanceof HTMLElement ? tray : undefined,
-      tokens.space.hud,
+      // The gap as it is now: smaller when the HUD is compact.
+      cssPx(this.#element, '--hud-gap', tokens.space.hud),
     );
   }
 
