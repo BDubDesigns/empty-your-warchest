@@ -149,7 +149,7 @@ export const camp = {
       kind: 'open',
       size: [4, 4, 1.6],
       props: [
-        { node: 'FirePit', at: [0, 0, 0.3], scale: 1.3 },
+        { node: 'FirePit', at: [0, 0, 0.3], scale: 1.6 },
         { node: 'Bench', at: [0, 0, -1.6] },
         { node: 'Bench', at: [-2, 0, 0.6], turn: 70, decor: true },
       ],
@@ -231,7 +231,12 @@ export const camp = {
       tap: [5, 5, 6],
       height: 3,
       size: [2.6, 2.6],
-      props: [{ node: 'Ladder', at: [0, 0, 1.6] }],
+      // A gabled board roof over it (two lean-to halves) and its ladder.
+      props: [
+        { node: 'Ladder', at: [0, 0, 1.6] },
+        { node: 'Roof_Wooden_2x1', at: [0, 4.3, 0], scale: 1.3 },
+        { node: 'Roof_Wooden_2x1', at: [0, 4.3, 0], turn: 180, scale: 1.3 },
+      ],
     },
     {
       id: 'farm',
@@ -283,13 +288,14 @@ export const camp = {
         'T_WoodTrim_BaseColor.jpg': 1024,
         'T_Plaster_BaseColor.jpg': 1024,
       },
-      trees: { model: 'models/quaternius/CommonTree_3.gltf', woods: 24, round: 36 },
+      // The stress test's lighter copy of the Quaternius tree (2,200 triangles, not 3,500).
+      trees: { model: 'bench/village-lite/CommonTree_3.glb', woods: 24, round: 30 },
       decor: true,
       pixelRatio: 2,
       antialias: true,
     },
-    // No shadow map (the A15 lost half its 5% low fps to real shadows), smaller colour maps, the
-    // simple trees and fewer props.
+    // No shadow map (the A15 lost half its 5% low fps to real shadows), smaller colour maps, fewer
+    // trees and props.
     low: {
       shadows: false,
       textureSize: 256,
@@ -297,7 +303,8 @@ export const camp = {
         'T_RoundTiles_BaseColor.jpg': 512,
         'T_WoodTrim_BaseColor.jpg': 512,
       },
-      trees: { model: 'models/kenney/tree_default.glb', woods: 18, round: 20 },
+      // The same tree, fewer of them: Kenney's simple ones read as teal blobs from above.
+      trees: { model: 'bench/village-lite/CommonTree_3.glb', woods: 14, round: 10 },
       decor: false,
       pixelRatio: 1.5,
       antialias: true,
