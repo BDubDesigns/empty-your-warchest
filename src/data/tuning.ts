@@ -11,4 +11,7 @@ export const tuning = {
   // Guesses: about Android's own touch slop (8 dp) and a little over, and a drag has to be clearly
   // more across than up or down before it moves a slider, so a slightly slanted scroll still scrolls.
   debugSliders: { slopPx: 10, sideways: 1.2 },
+  // Five taps within 2.5 s in the bottom-left 72 px toggles the Debug button (Brandon: "tap 5 times
+  // in the bottom left corner"); ?debug shows it.
+  debugGesture: { taps: 5, windowMs: 2500, cornerPx: 72, urlParam: 'debug' },
 } satisfies GameDataInput['tuning'];

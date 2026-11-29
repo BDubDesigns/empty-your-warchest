@@ -194,6 +194,17 @@ export const tuningSchema = z.object({
    * times as far across as up or down, and otherwise it's left to scroll the menu.
    */
   debugSliders: z.object({ slopPx: positive, sideways: positive }),
+  /**
+   * Showing and hiding the Debug button: `taps` quick taps (all within `windowMs`, with nothing
+   * tapped elsewhere between them) in the bottom-left corner of the screen, a square `cornerPx`
+   * (CSS px) across. `urlParam` in the address (e.g. ?debug) shows it, for the e2e tests.
+   */
+  debugGesture: z.object({
+    taps: z.number().int().min(2),
+    windowMs: positive,
+    cornerPx: positive,
+    urlParam: name,
+  }),
 });
 
 const clearingSchema = z.object({

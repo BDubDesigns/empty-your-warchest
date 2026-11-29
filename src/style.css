@@ -146,7 +146,21 @@ body:not([data-view='camp']) #build-label {
 
 /* Debug menu */
 
-/* Under Back to camp, so the top-right stays free for the HUD chest. */
+/* The room the Debug button takes from the HUD (its 36 px and a gap, under Back to camp), and how
+ * far the recipe card shifts to clear it. Hidden (src/debug/menu.ts), it takes none, and the HUD
+ * pieces that work round it use the room. */
+body {
+  --debug-room: 48px;
+  --debug-nudge: var(--space-3);
+}
+
+body[data-debug-button='hidden'] {
+  --debug-room: 0px;
+  --debug-nudge: 0px;
+}
+
+/* Under Back to camp, so the top-right stays free for the HUD chest. Hidden until five taps in the
+ * bottom-left corner. */
 .debug-toggle {
   position: absolute;
   top: calc(var(--safe-top) + 68px);
@@ -1704,8 +1718,8 @@ body:not([data-view='camp']) #build-label {
 .br-recipe {
   position: absolute;
   top: calc(var(--safe-top) + 64px);
-  /* A little right of centre, so it clears Debug at the top left. */
-  left: calc(50% + var(--space-3));
+  /* A little right of centre, so it clears Debug at the top left (when that shows). */
+  left: calc(50% + var(--debug-nudge));
   transform: translateX(-50%);
   gap: 4px;
   padding: 6px 12px 4px;
@@ -2048,8 +2062,8 @@ body:not([data-view='camp']) #build-label {
  * points (word chips on a kit tray: tap one to shoot from there), the throws or the timer, and the
  * objectives. At the bottom: the hint, then the controls. */
 .sg-hud {
-  /* Clear of Debug at the top left. */
-  --hud-top: 112px;
+  /* Clear of Debug at the top left (when that shows). */
+  --hud-top: calc(64px + var(--debug-room));
   --hud-bottom: 14px;
 }
 
