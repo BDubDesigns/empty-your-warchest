@@ -22,12 +22,15 @@ import {
 } from '../logic/fire';
 import { FiremakingRound, nextLayers, type FiremakingEvent, type RackResult } from '../logic/round';
 import { capturePointer } from '../../../app/pointer';
+import type { LevelReveal } from '../../../app/levelReveal';
 
 export interface Firemaking3DDeps {
   game: Game;
   logger: EventLogger;
   feel: LiveTuning<FiremakingFeel>;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
   onLeave: () => void;
 }
@@ -1730,22 +1733,11 @@ export class Firemaking3DView implements ScreenView {
       lines.push(`🔥 Hot streak holds: ${String(layers)} deep`);
     else if (layers < this.#layers) lines.push(`The streak drops to ${String(layers)} deep`);
     else if (this.#layers > 1) lines.push('The streak is over');
-    // A level up that opens a bigger rack: it's the one the next rack uses.
+    // A level up that opens a bigger rack: it's the one the next rack uses (the level-up reveal
+    // says so).
     const rules = this.#deps.game.data.firemaking;
     const level = this.#deps.game.level(this.#skill);
-    const opened = rules.rack.sizes.filter(
-      (size) => size.level > this.#levelAtStart && size.level <= level,
-    );
-    const bigger = opened[opened.length - 1];
-    if (bigger) {
-      const staves = bigger.spots * rules.rack.stavesPerSpot;
-      // Say so when its spots hold more logs than the rack before it.
-      const before = rules.rack.sizes[rules.rack.sizes.indexOf(bigger) - 1];
-      const logs =
-        bigger.logsPerSpot > (before?.logsPerSpot ?? 0)
-          ? `, ${String(bigger.logsPerSpot)} logs a spot`
-          : '';
-      lines.push(`🔓 Bigger rack: ${String(staves)} staves${logs} from now on`);
+    if (rules.rack.sizes.some((size) => size.level > this.#levelAtStart && size.level <= level)) {
       this.#pickedSpots = undefined;
     }
     this.#layers = layers;
@@ -1753,6 +1745,8 @@ export class Firemaking3DView implements ScreenView {
     ui.cardText.textContent = lines.join('\n');
     ui.next.hidden = false;
     ui.card.hidden = false;
+    // Levels gained this round that unlock something: their reveal, over the card.
+    this.#deps.levelReveal.afterRound(this.#skill);
   }
 
   #showNoStaves(): void {

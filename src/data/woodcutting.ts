@@ -65,10 +65,10 @@ export const woodcutting = {
   stars: { two: 0.4, three: 0.7, cabinCap: 1 },
   starBonus: { two: 0.1, three: 0.25 },
   unlocks: [
-    { level: 10, text: 'Bigger clearings: up to 20 trees', trees: { min: 16, max: 20 } },
-    { level: 20, text: 'Fast fall: a switch for faster falling trees', fastFall: true },
-    { level: 30, text: 'More forked trees', forkedShare: 0.2 },
-    { level: 40, text: 'Denser clearings: up to 22 trees', trees: { min: 18, max: 22 } },
+    { level: 10, trees: { min: 16, max: 20 } },
+    { level: 20, fastFall: true },
+    { level: 30, forkedShare: 0.2 },
+    { level: 40, trees: { min: 18, max: 22 } },
   ],
   fastFall: { fallSeconds: 0.9, chainDelay: 0.12 },
   // Fell the rest (Brandon, Nov 28): at 3 stars, knock down what's left for 1 log a tree and end

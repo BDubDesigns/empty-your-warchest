@@ -10,6 +10,7 @@ import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
+import type { LevelReveal } from '../../../app/levelReveal';
 import {
   buildCastleScene,
   type CastleScene,
@@ -66,6 +67,8 @@ export interface Siege3DDeps {
   /** The graphics tier: what the siege draws (shadows, debris, dust). Calm frames feed its pick. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Leaves the station (the card's Back to camp). */
   onLeave: () => void;
 }
@@ -2564,6 +2567,8 @@ export class Siege3DView implements ScreenView {
     } else {
       xp?.arrive(1);
     }
+    // Levels gained this round that unlock something: their reveal, over the card.
+    this.#deps.levelReveal.afterRound(this.#skill);
   }
 
   /** Where the shot spears lie on screen, for the recovered ones to pour from. */

@@ -16,6 +16,7 @@ import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { WarchestHud, type Deposit, type ScreenPoint } from '../../../app/warchestHud';
 import {
   Rng,
+  unlocksBetween,
   type EventLogger,
   type Game,
   type GraphicsSettings,
@@ -37,7 +38,7 @@ import { WoodcuttingRound, type RoundEvent, type RoundRoller } from '../logic/ro
 import { chainLogs } from '../logic/score';
 import type { ClearingPicker } from '../clearingPicker';
 import type { FastFall } from '../fastFall';
-import { fastFallUnlocked, unlocksBetween, woodcuttingSkill } from '../logic/unlocks';
+import { fastFallUnlocked, woodcuttingSkill } from '../logic/unlocks';
 import type { ClearingPlan } from '../logic/generate';
 import {
   treeStyleFor,
@@ -46,6 +47,7 @@ import {
   type TreeStyleSetting,
 } from '../treeStyle';
 import { capturePointer } from '../../../app/pointer';
+import type { LevelReveal } from '../../../app/levelReveal';
 
 export interface Woodcutting3DDeps {
   game: Game;
@@ -58,6 +60,8 @@ export interface Woodcutting3DDeps {
   /** Whether to draw the grass, plants and forest outside the fence. */
   scenery: LiveChoice<SceneryDetail>;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Picks each round's clearing: the tutorial first, then random ones. */
   clearings: ClearingPicker;
   /** The fast-fall switch, shown once its woodcutting level is reached. */
@@ -2043,9 +2047,10 @@ export class Woodcutting3DView implements ScreenView {
     const skillName =
       this.#deps.game.data.skills.find((skill) => skill.id === this.#skill)?.name ?? this.#skill;
     levelUpTitle.textContent = `${skillName} level ${String(to)}!`;
-    levelUpText.textContent = unlocksBetween(this.#deps.game.data.woodcutting, from, to)
-      .map((unlock) => unlock.text)
-      .join(' · ');
+    // What it unlocks waits for the reveal after the round.
+    const { data } = this.#deps.game;
+    levelUpText.textContent =
+      unlocksBetween(data, this.#skill, from, to).length > 0 ? data.levelUps.reveal.teaser : '';
     levelUp.classList.remove('w3d-levelup-show');
     levelUp.getBoundingClientRect();
     levelUp.classList.add('w3d-levelup-show');
@@ -2072,13 +2077,6 @@ export class Woodcutting3DView implements ScreenView {
       levelsGained > 0 ? ` (+${String(levelsGained)})` : ''
     } · +${gained.toLocaleString()} XP`;
     summaryXpLabel.classList.toggle('w3d-xp-up', levelsGained > 0);
-    this.#ui.summaryUnlocks.textContent = unlocksBetween(
-      game.data.woodcutting,
-      level - levelsGained,
-      level,
-    )
-      .map((unlock) => `Unlocked: ${unlock.text}`)
-      .join('\n');
     const floor = curve.xpForLevel(level);
     const share =
       level >= curve.maxLevel ? 1 : (xp - floor) / (curve.xpForLevel(level + 1) - floor);
@@ -2291,6 +2289,8 @@ export class Woodcutting3DView implements ScreenView {
         ),
       );
     });
+    // Levels gained that unlock something: their reveal, over the summary once the stars are in.
+    this.#deps.levelReveal.afterRound(this.#skill, (STAR_DELAY_MS + 2 * STAR_STAGGER_MS) / 1000);
   }
 
   /**
@@ -2907,8 +2907,7 @@ export class Woodcutting3DView implements ScreenView {
     const summaryXpBar = el('div', 'w3d-xp-bar');
     const summaryXpFill = el('div', 'w3d-xp-fill');
     summaryXpBar.append(summaryXpFill);
-    const summaryUnlocks = el('div', 'w3d-xp-unlocks');
-    summaryXp.append(summaryXpLabel, summaryXpBar, summaryUnlocks);
+    summaryXp.append(summaryXpLabel, summaryXpBar);
     const keepChopping = button(
       'Keep chopping',
       () => {
@@ -2976,7 +2975,6 @@ export class Woodcutting3DView implements ScreenView {
       summaryBonus,
       summaryXpLabel,
       summaryXpFill,
-      summaryUnlocks,
       fast,
       levelUp,
       levelUpTitle,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { bellRouteFrom, castleProblems, layoutCastle, postSlots } from './castleLayout';
 import { gameDataShape, type GameData } from './schema';
+import { levelUpProblems } from './unlockLevels';
 
 type Path = (string | number)[];
 
@@ -296,6 +297,8 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   checkArchery(data, itemIds, issue);
   checkFletching(data, itemIds, issue);
   checkFarming(data, itemIds, issue);
+  // Every level where a station's content changes has a level-up reveal entry, and back.
+  for (const problem of levelUpProblems(data)) issue(problem.path, problem.message);
   // The castle holds together: its wall closes round the courtyard, its anchors are where they say.
   for (const problem of castleProblems(data.castle)) issue(problem.path, problem.message);
 

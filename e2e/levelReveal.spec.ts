@@ -1,0 +1,157 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+import { XpCurve } from '../src/core/xp';
+import { levelUps } from '../src/data/levelUps';
+import { skills } from '../src/data/skills';
+import { stations } from '../src/data/stations';
+import { tuning } from '../src/data/tuning';
+
+// CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
+// pixels).
+test.use({ deviceScaleFactor: 1 });
+
+const bench = stations.find((station) => station.mechanic === 'fletching');
+const curve = new XpCurve(tuning.xpCurve);
+/** Fletching's first level with an unlock. */
+const unlockLevel = Math.min(
+  ...levelUps.unlocks.fletching.flatMap((entry) => ('level' in entry ? [entry.level] : [])),
+);
+/** Set LEVEL_REVEAL_SHOTS to a folder to save screenshots of the reveal there. */
+const shots = process.env.LEVEL_REVEAL_SHOTS;
+
+async function shot(page: Page, name: string) {
+  if (shots) await page.screenshot({ path: `${shots}/${name}.png` });
+}
+
+/** Opens the fletcher's bench with one stave, one XP short of `level`, on a graphics tier. */
+async function openBenchShortOf(page: Page, level: number, graphics = 'high') {
+  if (!bench) throw new Error('No fletching station in data');
+  // Every skill in data, so the save fits the data and isn't discarded.
+  const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
+  xp.fletching = curve.xpForLevel(level) - 1;
+  await page.addInitScript(
+    ({ xp, graphics }) => {
+      localStorage.setItem('warchest.graphics', graphics);
+      localStorage.setItem(
+        'warchest.save',
+        JSON.stringify({
+          version: 1,
+          savedAt: 1,
+          state: {
+            inventory: [{ item: 'stave', count: 1 }],
+            skills: xp,
+            lastSeenAt: Date.now(),
+            done: ['tutorial.woodcutting'],
+          },
+        }),
+      );
+    },
+    { xp, graphics },
+  );
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  const camp = await page.locator('#screen-phaser canvas').boundingBox();
+  if (!camp) throw new Error('No camp canvas');
+  await page.touchscreen.tap(
+    camp.x + camp.width * bench.camp.x,
+    camp.y + camp.height * bench.camp.y,
+  );
+  await expect(page.locator('body')).toHaveAttribute('data-fletching', 'make', { timeout: 20_000 });
+}
+
+interface Logged {
+  type: string;
+  data?: Record<string, unknown>;
+}
+
+test('a round that reaches a level with unlocks reveals them, once, after the round', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openBenchShortOf(page, unlockLevel);
+  const reveal = page.locator('.lr-layer');
+  // A bare arrow's XP is the last one short.
+  await page.getByRole('button', { name: 'Bare' }).tap();
+  await expect(page.locator('.fl-card')).toBeVisible({ timeout: 10_000 });
+  // Over the round's card, never before it.
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toHaveAttribute('data-level', String(unlockLevel));
+  await expect(reveal.locator('.lr-title')).toHaveText(`Fletching ${String(unlockLevel)}!`);
+  // The unlocks drip in, then the confirm button.
+  await expect(reveal).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
+  await expect(reveal.locator('.lr-unlock.lr-in')).toHaveCount(1);
+  await expect(reveal.locator('.lr-unlock')).toContainText('2 arrows');
+  const button = reveal.getByRole('button');
+  await expect(button).toBeVisible();
+  await page.waitForTimeout(400);
+  await button.tap();
+  await expect(reveal).toBeHidden();
+  await expect(page.locator('.fl-card')).toBeVisible();
+
+  // Once only: back to camp and in again shows no card.
+  await page.locator('.fl-card').getByRole('button', { name: 'Back to camp' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await page.getByRole('button', { name: 'Open debug menu' }).tap();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download logs' }).tap(),
+  ]);
+  const exported = JSON.parse(await readFile(await file.path(), 'utf8')) as { events: Logged[] };
+  const show = exported.events.filter((event) => event.type === 'levelReveal.show');
+  expect(show).toHaveLength(1);
+  expect(show[0]?.data).toMatchObject({ skill: 'fletching', level: unlockLevel, preview: false });
+  expect(show[0]?.data?.unlocks).toEqual([expect.stringContaining('2 arrows')]);
+  const confirm = exported.events.filter((event) => event.type === 'levelReveal.confirm');
+  expect(confirm[0]?.data).toMatchObject({ skill: 'fletching', level: unlockLevel });
+  const saved = await page.evaluate(() => localStorage.getItem('warchest.save'));
+  const savedFile = JSON.parse(saved ?? '{}') as { state: { revealed: Record<string, number> } };
+  expect(savedFile.state.revealed.fletching).toBe(unlockLevel);
+  expect(errors).toEqual([]);
+});
+
+// High previews Command (two unlocks a level, so there's a drip to see), Low woodcutting.
+const previews = [
+  { tier: 'high', skill: 'command', from: 5, to: 10 },
+  { tier: 'low', skill: 'woodcutting', from: 10, to: 20 },
+];
+
+for (const { tier, skill, from, to } of previews) {
+  test(`Debug previews a two-level jump: a tap skips, a second confirms (${tier})`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await openBenchShortOf(page, 2, tier);
+    await page.getByRole('button', { name: 'Open debug menu' }).tap();
+    await page.getByRole('combobox', { name: 'Reveal skill' }).selectOption(skill);
+    await page.getByRole('combobox', { name: 'Reveal from level' }).selectOption(String(from));
+    await page.getByRole('combobox', { name: 'Reveal to level' }).selectOption(String(to));
+    await page.getByRole('button', { name: 'Preview level-up reveal' }).tap();
+    const reveal = page.locator('.lr-layer');
+    await expect(reveal).toBeVisible();
+    await expect(reveal).toHaveAttribute('data-tier', tier);
+    await expect(reveal.locator('.lr-rays')).toBeVisible({ visible: tier === 'high' });
+    await page.waitForTimeout(220);
+    await shot(page, `${tier}-1-burst`);
+    if (tier === 'high') {
+      // The first unlock in (the second may follow at once on a slow machine).
+      await expect(reveal.locator('.lr-unlock.lr-in').first()).toBeAttached({ timeout: 3_000 });
+      await shot(page, `${tier}-2-mid-drip`);
+    }
+    // Low: tapped mid-burst, it skips. (High waited for the drip, which may have finished.)
+    if ((await reveal.getAttribute('data-state')) !== 'ready') await reveal.tap();
+    await expect(reveal).toHaveAttribute('data-state', 'ready');
+    await expect(reveal.locator('.lr-page')).toHaveText('1 of 2');
+    await page.waitForTimeout(500);
+    await shot(page, `${tier}-3-ready`);
+    await reveal.getByRole('button').tap();
+    await expect(reveal).toHaveAttribute('data-level', String(to));
+    await expect(reveal.locator('.lr-page')).toHaveText('2 of 2');
+    await expect(reveal).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
+    await page.waitForTimeout(500);
+    await shot(page, `${tier}-4-second-card`);
+    await reveal.getByRole('button').tap();
+    await expect(reveal).toBeHidden();
+  });
+}

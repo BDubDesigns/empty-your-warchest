@@ -10,6 +10,7 @@ import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
+import type { LevelReveal } from '../../../app/levelReveal';
 import { textureBytes } from '../../../bench/logic/stats';
 import {
   cropById,
@@ -53,6 +54,8 @@ export interface Farming3DDeps {
   /** The graphics tier: how sharp, shadows, furrows, trees and drops. Calm frames feed it. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** The level-up reveal, shown from the round's end card. */
+  levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
   onLeave: () => void;
 }
@@ -539,6 +542,11 @@ export class Farming3DView implements ScreenView {
       this.#ripeAt = this.#clock;
       this.#deps.game.noteRipe(this.#now());
       if (this.#mode === 'farm') this.#fitField();
+    }
+    // The farm's XP comes in at harvest, not at a round's end: once a swipe's harvest has all
+    // landed, levels it gained that unlock something get their reveal.
+    if (this.#mode === 'farm' && !this.#pointer && this.#hud.settled) {
+      this.#deps.levelReveal.afterRound(this.#skill);
     }
     this.#field.update(this.#plotLooks(), this.#clock);
     this.#drawCamera(dt, feel);

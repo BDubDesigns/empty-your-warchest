@@ -6,6 +6,7 @@ import { bootGame } from './boot';
 import { gpuOf } from './deviceHints';
 import { LeaveCard } from './leaveCard';
 import { LeaveGuard } from './leaveGuard';
+import { LevelReveal } from './levelReveal';
 import { LoadingCard, noticeIfSlow } from './loadingCard';
 import { Navigation, type View } from './navigation';
 import { PhoneBack } from './phoneBack';
@@ -91,8 +92,12 @@ export async function startApp(): Promise<void> {
   if (quick) void benchScreen().catch(() => undefined);
 
   let booted;
+  let levelReveal: LevelReveal;
   try {
     booted = await bootGame(__BUILD_LABEL__);
+    // The level-up reveal, over every screen: stations show it from their round's end card.
+    const reveal = new LevelReveal(byId('app'), booted);
+    levelReveal = reveal;
     mountDebugMenu(byId('app'), {
       ...booted,
       tuning: [
@@ -127,6 +132,9 @@ export async function startApp(): Promise<void> {
       },
       characterPreview: () => {
         void openCharacterPreview();
+      },
+      levelRevealPreview: (skill, from, to) => {
+        reveal.preview(skill, from, to);
       },
     });
   } catch (error) {
@@ -256,6 +264,7 @@ export async function startApp(): Promise<void> {
           graphics,
           scenery: choices.scenery,
           haptics,
+          levelReveal,
           clearings,
           fastFall,
           onLeave: run((): Promise<void> => navigation.back()),
@@ -275,6 +284,7 @@ export async function startApp(): Promise<void> {
           logger,
           feel: feel.splitting,
           haptics,
+          levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
       },
@@ -291,6 +301,7 @@ export async function startApp(): Promise<void> {
           logger,
           feel: feel.firemaking,
           haptics,
+          levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
       },
@@ -307,6 +318,7 @@ export async function startApp(): Promise<void> {
           logger,
           feel: feel.brewing,
           haptics,
+          levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
       },
@@ -324,6 +336,7 @@ export async function startApp(): Promise<void> {
           feel: feel.archery,
           graphics,
           haptics,
+          levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
       },
@@ -341,6 +354,7 @@ export async function startApp(): Promise<void> {
           feel: feel.fletching,
           graphics,
           haptics,
+          levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
       },
@@ -360,6 +374,7 @@ export async function startApp(): Promise<void> {
           feel: feel.farming,
           graphics,
           haptics,
+          levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
       },
@@ -379,6 +394,7 @@ export async function startApp(): Promise<void> {
           hitBoxes: choices.siegeHitBoxes,
           graphics,
           haptics,
+          levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
       },
@@ -566,6 +582,7 @@ export async function startApp(): Promise<void> {
       document.body.dataset.view = viewName(view);
       backButton.setShown(view.kind !== 'camp');
       leaveGuard.dismiss();
+      levelReveal.dismiss();
       if (view.kind === 'camp') {
         bankWork();
         preloader.resume();
