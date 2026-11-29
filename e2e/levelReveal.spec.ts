@@ -132,6 +132,19 @@ for (const { tier, skill, from, to } of previews) {
     await expect(reveal).toBeVisible();
     await expect(reveal).toHaveAttribute('data-tier', tier);
     await expect(reveal.locator('.lr-rays')).toBeVisible({ visible: tier === 'high' });
+    // The first card: a tap straight away skips it, everything in and the button up.
+    await reveal.tap();
+    await expect(reveal).toHaveAttribute('data-state', 'ready');
+    await expect(reveal.locator('.lr-page')).toHaveText('1 of 2');
+    await expect(reveal.locator('.lr-unlock.lr-in')).toHaveCount(
+      await reveal.locator('.lr-unlock').count(),
+    );
+    await page.waitForTimeout(500);
+    await shot(page, `${tier}-3-ready`);
+    // The second tap confirms it; the second card plays out in full.
+    await reveal.getByRole('button').tap();
+    await expect(reveal).toHaveAttribute('data-level', String(to));
+    await expect(reveal.locator('.lr-page')).toHaveText('2 of 2');
     await page.waitForTimeout(220);
     await shot(page, `${tier}-1-burst`);
     if (tier === 'high') {
@@ -139,15 +152,6 @@ for (const { tier, skill, from, to } of previews) {
       await expect(reveal.locator('.lr-unlock.lr-in').first()).toBeAttached({ timeout: 3_000 });
       await shot(page, `${tier}-2-mid-drip`);
     }
-    // Low: tapped mid-burst, it skips. (High waited for the drip, which may have finished.)
-    if ((await reveal.getAttribute('data-state')) !== 'ready') await reveal.tap();
-    await expect(reveal).toHaveAttribute('data-state', 'ready');
-    await expect(reveal.locator('.lr-page')).toHaveText('1 of 2');
-    await page.waitForTimeout(500);
-    await shot(page, `${tier}-3-ready`);
-    await reveal.getByRole('button').tap();
-    await expect(reveal).toHaveAttribute('data-level', String(to));
-    await expect(reveal.locator('.lr-page')).toHaveText('2 of 2');
     await expect(reveal).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
     await page.waitForTimeout(500);
     await shot(page, `${tier}-4-second-card`);
