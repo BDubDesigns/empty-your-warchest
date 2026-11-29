@@ -167,3 +167,24 @@ test('a slider ignores scrolls and taps and moves on a sideways drag', async ({ 
   await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(Number(before));
   await expect(page.locator('.debug-tune', { hasText: 'Fall time (s)' })).toContainText('•');
 });
+
+test('Debug → UI kit shows every component and closes', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await openDebug(page);
+  await page.getByRole('button', { name: 'UI kit', exact: true }).tap();
+  const kit = page.getByRole('dialog', { name: 'UI kit' });
+  await expect(kit).toBeVisible();
+  // Every button variant, a hold button, chips and trays, and the HUD zones demo.
+  for (const name of ['Strike', 'Back to camp', 'Fire', 'Splendid!']) {
+    await expect(kit.getByRole('button', { name }).first()).toBeVisible();
+  }
+  await expect(kit.locator('.ui-chip-locked').first()).toBeAttached();
+  await expect(kit.locator('.hud-tray[data-overflow="true"]').first()).toBeAttached();
+  await expect(kit.locator('.ui-hud-actions')).toBeAttached();
+  await kit.getByRole('button', { name: 'Close' }).tap();
+  await expect(kit).toBeHidden();
+  expect(errors).toEqual([]);
+});
