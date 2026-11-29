@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
-import { fitTray } from '../../../app/scrollTray';
+import { fitTray } from '../../../app/ui';
 import { itemText } from '../../../app/itemText';
 import type { ScreenView } from '../../../app/screen';
 import { Sfx, type SoundLoop } from '../../../app/sfx';

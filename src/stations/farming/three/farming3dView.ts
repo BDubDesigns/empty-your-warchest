@@ -7,7 +7,7 @@ import { itemText } from '../../../app/itemText';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/scrollTray';
+import { fitTray } from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';

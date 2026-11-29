@@ -1,0 +1,59 @@
+/*
+ * The station HUD layout (hud.ts): named zones with fixed gaps, so pieces never touch.
+ *
+ *   top       under the shell's top bar (Back to camp, the level bar, the warchest)
+ *   ...       the scene, free for taps
+ *   hint      a line of help
+ *   readout   a pill or sum about the current pick
+ *   selector  the tray of chips (with side buttons such as the 💡)
+ *   actions   the main buttons
+ *   bottom    against the bottom edge
+ *
+ * The bottom zones stack up from the bottom, --hud-gap apart; an empty zone (no shown child)
+ * takes no room and no gap. A station sets --hud-top and --hud-bottom on its .ui-hud to clear
+ * its own top bar and bottom edge.
+ */
+.ui-hud {
+  --hud-top: 96px;
+  --hud-bottom: var(--space-5);
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hud-gap);
+  padding: calc(var(--safe-top) + var(--hud-top)) calc(var(--safe-right) + var(--hud-gap))
+    calc(var(--safe-bottom) + var(--hud-bottom)) calc(var(--safe-left) + var(--hud-gap));
+  pointer-events: none;
+}
+
+.ui-hud-dock {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hud-gap);
+  min-width: 0;
+}
+
+.ui-hud-zone {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--hud-gap);
+  min-width: 0;
+}
+
+/* Nothing shown in it: no room, so the zones round it keep one even gap. */
+.ui-hud-zone:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.ui-hud-zone[hidden] {
+  display: none;
+}
+
+/* Held (holdZone): keeps its room but shows nothing and takes no taps, so the zones above it
+ * stay where they were (e.g. the hint while the selector and actions step out for a swing). */
+.ui-hud-zone[data-held='true'] {
+  visibility: hidden;
+}

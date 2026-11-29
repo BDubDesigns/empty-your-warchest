@@ -6,7 +6,7 @@ import { loadModel } from '../../../app/models';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/scrollTray';
+import { fitTray } from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';

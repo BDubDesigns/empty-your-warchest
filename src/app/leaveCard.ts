@@ -1,4 +1,5 @@
 import type { LeaveAsk, LeavePrompt } from './leaveGuard';
+import { uiButton } from './ui';
 
 /** The leave card ("Leave this round?" and its kin), over whatever screen is up. Built once. */
 export class LeaveCard implements LeavePrompt {
@@ -24,12 +25,15 @@ export class LeaveCard implements LeavePrompt {
     this.#title = make('div', 'leave-title');
     this.#text = make('div', 'leave-text');
     const buttons = make('div', 'leave-buttons');
-    this.#keep = make('button', 'leave-button');
-    this.#keep.type = 'button';
-    this.#go = make('button', 'leave-button leave-secondary');
-    this.#go.type = 'button';
-    this.#keep.addEventListener('click', () => this.#answer?.(false));
-    this.#go.addEventListener('click', () => this.#answer?.(true));
+    this.#keep = uiButton('', {
+      className: 'leave-button',
+      onTap: () => this.#answer?.(false),
+    });
+    this.#go = uiButton('', {
+      variant: 'secondary',
+      className: 'leave-button leave-secondary',
+      onTap: () => this.#answer?.(true),
+    });
     buttons.append(this.#keep, this.#go);
     this.#card.append(this.#title, this.#text, buttons);
     this.#root.append(this.#card);

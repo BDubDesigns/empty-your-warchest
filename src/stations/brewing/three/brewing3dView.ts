@@ -4,7 +4,7 @@ import type { Haptics } from '../../../app/haptics';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/scrollTray';
+import { fitTray } from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { stickerOutline } from '../../../app/sticker';

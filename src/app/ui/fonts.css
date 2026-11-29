@@ -1,0 +1,10 @@
+/* The kit's display serif: Cinzel, SIL OFL 1.1 (public/fonts/cinzel/OFL.txt, credits in
+ * public/fonts/CREDITS.md). A Latin subset, one variable file for every weight. Until it loads,
+ * the phone's own serif stands in (font-display: swap), so nothing waits on it. */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/cinzel/cinzel-latin.woff2') format('woff2');
+}
