@@ -165,6 +165,16 @@ for (const { tier, skill, from, to } of previews) {
     );
     await page.waitForTimeout(levelUps.reveal.shine * 500);
     await shot(page, `${tier}-3-ready`);
+    // Ready, taps on the backdrop and on the card still don't confirm: they nudge the button.
+    const layerBox = await reveal.boundingBox();
+    if (!layerBox) throw new Error('No reveal layer box');
+    await page.touchscreen.tap(layerBox.x + 8, layerBox.y + layerBox.height - 8);
+    await reveal.locator('.lr-title').tap();
+    await reveal.locator('.lr-unlock').first().tap();
+    await expect(button).toHaveClass(/lr-nudge/);
+    await expect(reveal).toHaveAttribute('data-level', String(from));
+    await expect(reveal.locator('.lr-page')).toHaveText('1 of 2');
+    // Only the button goes on.
     await button.tap();
     // The second card has its own cooldown: a tap in it does nothing.
     await expect(reveal).toHaveAttribute('data-level', String(to));
@@ -181,7 +191,11 @@ for (const { tier, skill, from, to } of previews) {
     await expect(reveal).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
     await page.waitForTimeout(500);
     await shot(page, `${tier}-4-second-card`);
-    await button.tap();
+    await page.touchscreen.tap(layerBox.x + 8, layerBox.y + 8);
+    await expect(reveal).toBeVisible();
+    // Ready, the button has focus: Enter confirms.
+    await expect(button).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(reveal).toBeHidden();
   });
 }

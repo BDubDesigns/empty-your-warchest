@@ -304,7 +304,10 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   if (reveal.cooldown.least > reveal.cooldown.most) {
     issue(['levelUps', 'reveal', 'cooldown'], 'least must not be more than most');
   }
-  if (reveal.burst + reveal.firstDrip + reveal.dripIn > reveal.cooldown.most) {
+  if (
+    reveal.burst + reveal.firstDrip + reveal.dripIn + reveal.bump.seconds >
+    reveal.cooldown.most
+  ) {
     issue(['levelUps', 'reveal', 'cooldown', 'most'], 'The first unlock must land before it');
   }
   // The castle holds together: its wall closes round the courtyard, its anchors are where they say.

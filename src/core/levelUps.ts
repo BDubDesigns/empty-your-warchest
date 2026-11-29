@@ -44,17 +44,19 @@ export interface RevealTimes {
 /**
  * A card's timing for `count` unlocks: the first drips in after the burst and `firstDrip`, the
  * rest `drip` apart, closer if the last would land past `cooldown.most`. The cooldown ends as the
- * last one lands (`dripIn` after it starts), held between `cooldown.least` and `cooldown.most`.
+ * last one has landed (`dripIn` after it starts, then its `bump`), held between `cooldown.least`
+ * and `cooldown.most`.
  */
 export function revealTimes(
-  feel: Pick<LevelRevealFeel, 'burst' | 'firstDrip' | 'drip' | 'dripIn' | 'cooldown'>,
+  feel: Pick<LevelRevealFeel, 'burst' | 'firstDrip' | 'drip' | 'dripIn' | 'bump' | 'cooldown'>,
   count: number,
 ): RevealTimes {
   const first = feel.burst + feel.firstDrip;
-  const room = feel.cooldown.most - feel.dripIn - first;
+  const lands = feel.dripIn + feel.bump.seconds;
+  const room = feel.cooldown.most - lands - first;
   const gap = count > 1 ? Math.max(Math.min(feel.drip, room / (count - 1)), 0) : feel.drip;
   const drips = Array.from({ length: count }, (_, index) => first + index * gap);
-  const landed = (drips.at(-1) ?? first) + feel.dripIn;
+  const landed = (drips.at(-1) ?? first) + lands;
   const cooldown = Math.min(Math.max(landed, feel.cooldown.least), feel.cooldown.most);
   return { drips, cooldown };
 }

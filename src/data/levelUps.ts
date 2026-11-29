@@ -67,6 +67,9 @@ export const levelUps = {
     // Brandon's "drip reveal": about 0.4 s apart.
     drip: 0.4,
     dripIn: 0.38,
+    // Brandon's, Nov 29: each row, once in, bumps up about 1.15 times with a few degrees' tilt
+    // (each the other way to the last), then settles.
+    bump: { seconds: 0.3, scale: 1.15, tilt: 4 },
     // Brandon's, Nov 28: taps do nothing until the last unlock is in, about 2 s, never past 3, so
     // the card can't be tapped away by accident. The button fills as it counts down, then shines.
     cooldown: { least: 1.8, most: 3 },

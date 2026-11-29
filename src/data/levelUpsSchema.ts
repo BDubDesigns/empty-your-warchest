@@ -43,10 +43,13 @@ export const levelUpsSchema = z.object({
    * The reveal card, after a round, for each level gained with unlocks. Seconds throughout: it
    * waits `delay` after the round's card shows, then the title bursts in over `burst`; the first
    * unlock drips in `firstDrip` after that and each next one `drip` after the last (closer, if
-   * that would end past `cooldown.most`), each taking `dripIn` to land. Every tap, on the button or
-   * off the card, does nothing until the cooldown ends: when the last unlock has landed, but at
-   * least `cooldown.least` and at most `cooldown.most` after the card shows. The button fills
-   * over the cooldown, then a shine sweeps it over `shine` (not with reduced motion).
+   * that would end past `cooldown.most`), each taking `dripIn` to land and then bumping over
+   * `bump.seconds`: up to `bump.scale` times its size, tilted `bump.tilt` degrees (each row the
+   * other way), and back. Only the button confirms, and only once the cooldown ends: when the
+   * last unlock has landed, but at least `cooldown.least` and at most `cooldown.most` after the
+   * card shows. Taps elsewhere never do (once it's ready they nudge the button). The button
+   * fills over the cooldown, then a shine sweeps it over `shine`. Reduced motion: no bump, no
+   * shine, no nudge.
    */
   reveal: z.object({
     delay: nonNegative,
@@ -54,6 +57,7 @@ export const levelUpsSchema = z.object({
     firstDrip: nonNegative,
     drip: positive,
     dripIn: positive,
+    bump: z.object({ seconds: positive, scale: z.number().min(1), tilt: nonNegative }),
     cooldown: z.object({ least: positive, most: positive }),
     shine: positive,
     /** The line over the skill and level ("Level up!"). */

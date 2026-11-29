@@ -37,10 +37,11 @@ type RevealTarget = { skill: string; level: number } | undefined;
 /**
  * The level-up reveal, shared by every station: after a round, a card for each level gained that
  * unlocks something. "Woodcutting 10!" bursts in with a flash, sparkles (and rays, on High), a
- * ding and a buzz; then each unlock drips in, one at a time. Its confirm button starts dull and
- * fills like a progress bar over a cooldown that ends as the last unlock lands; until then every
- * tap does nothing, so the card can't be tapped away by accident. Then the button shines and a
- * tap anywhere confirms. Built once, over every screen; never shown mid-round, since stations
+ * ding and a buzz; then each unlock drips in, one at a time, with a bump as it lands. Its confirm
+ * button starts dull and fills like a progress bar over a cooldown that ends as the last unlock
+ * has landed; until then it does nothing, so the card can't be tapped away by accident. Then the
+ * button shines, and only it confirms (a tap, or Enter or Space while it has focus): taps on the
+ * card or the backdrop never do, and once it's ready they nudge it. Built once, over every screen; never shown mid-round, since stations
  * call `afterRound` from their end card.
  */
 export class LevelReveal {
@@ -100,21 +101,25 @@ export class LevelReveal {
     burst.append(this.#rays, this.#sparkles);
     this.#card.append(burst, this.#page, kicker, title, this.#list, this.#button);
     this.#root.append(this.#flash, this.#card);
-    // The whole layer takes the taps: once the cooldown's over, any of them confirms.
-    this.#root.addEventListener('click', () => {
+    // Only the button confirms, once the cooldown's over (Enter and Space click a focused button).
+    this.#button.addEventListener('click', (event) => {
+      event.stopPropagation();
       this.#tap();
     });
-    this.#root.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') {
-        event.preventDefault();
-        this.#tap();
-      }
+    // The layer takes every other tap so nothing under it gets one; once ready, it nudges the
+    // button to show where to tap.
+    this.#root.addEventListener('click', () => {
+      this.#stray();
     });
     const style = this.#root.style;
     style.setProperty('--lr-burst', `${String(this.#feel.burst)}s`);
     style.setProperty('--lr-sparkle', `${String(this.#feel.sparkleSeconds)}s`);
     style.setProperty('--lr-shine', `${String(this.#feel.shine)}s`);
     style.setProperty('--lr-drip', `${String(this.#feel.dripIn)}s`);
+    const { bump } = this.#feel;
+    style.setProperty('--lr-bump', `${String(bump.seconds)}s`);
+    style.setProperty('--lr-bump-scale', String(bump.scale));
+    style.setProperty('--lr-bump-tilt', `${String(bump.tilt)}deg`);
     parent.append(this.#root);
     this.#sfx.load(SOUNDS);
     // Browsers start audio only from a touch: any touch in the game will do.
@@ -237,9 +242,11 @@ export class LevelReveal {
     this.#root.style.setProperty('--lr-cooldown', `${String(times.cooldown)}s`);
 
     this.#list.replaceChildren(
-      ...card.unlocks.map((unlock) => {
+      ...card.unlocks.map((unlock, index) => {
         const item = document.createElement('li');
         item.className = 'lr-unlock';
+        // Each row's bump tilts the other way to the last.
+        item.style.setProperty('--lr-tilt-sign', index % 2 === 0 ? '1' : '-1');
         const icon = document.createElement('span');
         icon.className = 'lr-icon';
         icon.textContent = unlock.icon ?? '🔓';
@@ -258,6 +265,7 @@ export class LevelReveal {
     // Restart the burst's animations.
     this.#setState('burst');
     this.#root.hidden = false;
+    this.#button.classList.remove('lr-nudge');
     this.#root.classList.remove('lr-go');
     this.#root.getBoundingClientRect();
     this.#root.classList.add('lr-go');
@@ -277,6 +285,8 @@ export class LevelReveal {
     });
     this.#at(times.cooldown, () => {
       this.#setState('ready');
+      // Enter or Space now confirms.
+      this.#button.focus({ preventScroll: true });
     });
   }
 
@@ -300,9 +310,19 @@ export class LevelReveal {
   #tap(): void {
     const current = this.#current;
     if (!current || this.#root.hidden) return;
-    // In the cooldown every tap does nothing: the one that brought it up, a stray, a double.
+    // In the cooldown the button does nothing: the tap that brought it up, a stray, a double.
     if (this.#state !== 'ready') return;
     this.#confirm();
+  }
+
+  /** A tap off the button: nothing, but once it's ready the button nudges (restarted each tap). */
+  #stray(): void {
+    if (!this.#current || this.#root.hidden || this.#state !== 'ready') return;
+    this.#button.classList.remove('lr-nudge');
+    this.#button.getBoundingClientRect();
+    this.#button.classList.add('lr-nudge');
+    // The tap focused the layer: give the button its focus back, for Enter and Space.
+    this.#button.focus({ preventScroll: true });
   }
 
   #confirm(): void {

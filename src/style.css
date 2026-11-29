@@ -3833,9 +3833,10 @@ body:not([data-view='camp']) #build-label {
 }
 
 /* The level-up reveal (src/app/levelReveal.ts): over the round's card, under the leave card (9)
- * and the debug menu (10). The layer dims the screen and takes every tap: none counts until the
- * card's cooldown ends (its button fills over it, then shines), then any confirms. Timings come
- * from data (--lr-burst, --lr-sparkle, --lr-drip, --lr-cooldown, --lr-shine). */
+ * and the debug menu (10). The layer dims the screen and takes every tap, but only the button
+ * confirms, once the card's cooldown ends (it fills over it, then shines); a tap elsewhere then
+ * nudges it. Timings and sizes come from data (--lr-burst, --lr-sparkle, --lr-drip, --lr-bump*,
+ * --lr-cooldown, --lr-shine). */
 .lr-layer {
   position: absolute;
   inset: 0;
@@ -4088,7 +4089,16 @@ body:not([data-view='camp']) #build-label {
 }
 
 .lr-unlock.lr-in {
-  animation: lr-drip var(--lr-drip) cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation:
+    lr-drip var(--lr-drip) cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
+    lr-bump var(--lr-bump) ease-in-out var(--lr-drip);
+}
+
+/* Landed: a quick bump up and a cocked tilt, then back into place. */
+@keyframes lr-bump {
+  45% {
+    transform: scale(var(--lr-bump-scale)) rotate(calc(var(--lr-bump-tilt) * var(--lr-tilt-sign)));
+  }
 }
 
 @keyframes lr-drip {
@@ -4183,6 +4193,25 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
+.lr-confirm.lr-nudge {
+  animation: lr-nudge 0.4s ease-in-out;
+}
+
+/* A tap off the button: it wiggles, to show where to tap. */
+@keyframes lr-nudge {
+  25% {
+    transform: rotate(-4deg) scale(1.04);
+  }
+
+  50% {
+    transform: rotate(3deg) scale(1.04);
+  }
+
+  75% {
+    transform: rotate(-2deg);
+  }
+}
+
 .lr-layer[data-state='ready'] .lr-confirm:active {
   transform: translateY(2px);
   box-shadow: 0 2px 0 #7a4f1c;
@@ -4198,8 +4227,13 @@ body:not([data-view='camp']) #build-label {
     animation: none;
   }
 
-  /* No shine; the fill still counts the cooldown down. */
-  .lr-layer[data-state='ready'] .lr-confirm::after {
+  /* No shine, bump or nudge; the fill still counts the cooldown down. */
+  .lr-layer[data-state='ready'] .lr-confirm::after,
+  .lr-confirm.lr-nudge {
     animation: none;
+  }
+
+  .lr-unlock.lr-in {
+    animation: lr-drip var(--lr-drip) cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   }
 }

@@ -144,12 +144,16 @@ describe('the reveal card timing', () => {
       expect(times.cooldown).toBeGreaterThanOrEqual(cooldown.least);
       expect(times.cooldown).toBeLessThanOrEqual(cooldown.most);
       const last = times.drips.at(-1);
-      if (last !== undefined) expect(last + feel.dripIn).toBeLessThanOrEqual(times.cooldown + 1e-9);
+      if (last !== undefined) {
+        expect(last + feel.dripIn + feel.bump.seconds).toBeLessThanOrEqual(times.cooldown + 1e-9);
+      }
     }
     // Two unlocks (Command's): the second lands just past 1.8 s.
     const two = revealTimes(feel, 2);
     expect(two.drips[1]).toBeCloseTo(feel.burst + feel.firstDrip + feel.drip);
-    expect(two.cooldown).toBeCloseTo(feel.burst + feel.firstDrip + feel.drip + feel.dripIn);
+    expect(two.cooldown).toBeCloseTo(
+      feel.burst + feel.firstDrip + feel.drip + feel.dripIn + feel.bump.seconds,
+    );
     expect(two.cooldown).toBeLessThanOrEqual(3);
   });
 
