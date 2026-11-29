@@ -109,15 +109,21 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
 
   // The first lesson: its tree ringed and its line drawn, and its words under the clearing.
   await expect(screen(page)).toHaveAttribute('data-lesson', 'row');
-  await expect(page.locator('.w3d-hint')).toContainText('each tree knocks over the next');
-  // The tutorial's scroll across the top.
+  await expect(page.locator('.w3d-hint')).toContainText('each knocks over the next');
+  // The tutorial's scroll: a title card in the middle, then docked under the Chop buttons.
   const banner = page.locator('.scroll-banner');
   await expect(banner).toBeVisible();
-  await expect(banner).toContainText('Tutorial · Chains');
-  await expect(banner).toContainText('Lesson 1 of 3');
+  await expect(banner).toContainText('Chains');
+  await expect(banner).toContainText('Tutorial · Lesson 1 of 3');
+  await expect(banner).toHaveAttribute('data-place', 'docked', { timeout: 10_000 });
   await aim(page, 'a1', 'a2');
   await expect(screen(page)).toHaveAttribute('data-lined-up', 'true');
   await expect(page.locator('.w3d-hint')).toHaveText(/Lined up/);
+  // Docked clear of the aim buttons.
+  const buttons = await page.locator('.w3d-aim').boundingBox();
+  const docked = await banner.boundingBox();
+  if (!buttons || !docked) throw new Error('No aim buttons or banner');
+  expect(docked.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
   await chopDown(page);
   // Software rendering in CI is slow, and a chain takes a while to fall.
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
@@ -139,7 +145,7 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   const summary = page.locator('.w3d-summary');
   await expect(summary).toBeVisible();
   await expect(summary).toContainText('Round so far');
-  await expect(summary).toContainText('Tutorial: chains');
+  await expect(summary).toContainText('Tutorial: Chains');
   await expect(summary).toHaveAttribute('data-stars', /[1-3]/);
   await summary.getByRole('button', { name: 'Keep chopping' }).tap();
   await expect(summary).toBeHidden();
@@ -207,7 +213,7 @@ test('a missed tutorial try says so, stands its tree back up and lets you go aga
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'retry', {
     timeout: 30_000,
   });
-  await expect(page.locator('.w3d-hint')).toHaveText('Not quite, try again');
+  await expect(page.locator('.w3d-hint')).toHaveText('Not quite! Try again');
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 20_000,
   });

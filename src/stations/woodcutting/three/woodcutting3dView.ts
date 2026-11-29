@@ -23,7 +23,13 @@ import {
   type LiveChoice,
   type LiveTuning,
 } from '../../../core';
-import type { Clearing, ClearingTree, SceneryPlantKind, WoodcuttingFeel } from '../../../data';
+import type {
+  Clearing,
+  ClearingTree,
+  SceneryPlantKind,
+  WoodcuttingFeel,
+  WoodcuttingTutorial,
+} from '../../../data';
 import {
   cabinSagTilt,
   fallTip,
@@ -33,7 +39,7 @@ import {
   type FallStep,
   type Point,
 } from '../logic/chain';
-import { lessonAim, lessonText } from '../logic/tutorial';
+import { fillText, lessonAim, lessonText } from '../logic/tutorial';
 import { fallTilt, rollDistance } from '../logic/fall';
 import type { ChainForage, Forage } from '../logic/forage';
 import { WoodcuttingRound, type RoundEvent, type RoundRoller } from '../logic/round';
@@ -412,7 +418,7 @@ export class Woodcutting3DView implements ScreenView {
   readonly #hud: WarchestHud;
   /** The woodcutting level bar, top centre, which ticks up as banked logs land in the chest. */
   readonly #skillBar: SkillBar;
-  /** A tutorial's scroll banner across the top, under the HUD. */
+  /** A tutorial's scroll banner: a title card at first, then docked under the Chop buttons. */
   readonly #banner: ScrollBanner;
   /** XP from the last bank, held back until its logs pour in. */
   #bankedXp: XpDeposit | undefined;
@@ -526,7 +532,6 @@ export class Woodcutting3DView implements ScreenView {
     this.#birds = new Birds(deps.game.data.woodcutting.scenery.birds.seconds);
     this.#skill = woodcuttingSkill(deps.game.data);
     this.#skillBar = new SkillBar(element, { game: deps.game, skill: this.#skill });
-    this.#banner = new ScrollBanner(element);
     this.#element = element;
     this.#deps = deps;
     this.#models = models;
@@ -545,6 +550,11 @@ export class Woodcutting3DView implements ScreenView {
 
     this.#buildWorld();
     this.#ui = this.buildUi();
+    // Docked under the aim buttons and the power bar, whichever shows.
+    this.#banner = new ScrollBanner(element, deps.game.data.banner, [
+      this.#ui.aim,
+      this.#ui.chopPanel,
+    ]);
     this.#guides = this.buildGuides();
     this.#axe = this.#buildAxe();
     this.#buildTrees({ keepFallen: false });
@@ -646,12 +656,11 @@ export class Woodcutting3DView implements ScreenView {
     this.#tutorialXp = 0;
     this.#rewardXp = undefined;
     this.#hintKey = '';
-    // A tutorial unrolls its scroll across the top.
-    if (plan.tutorial)
-      this.#banner.show(
-        plan.tutorial.banner,
-        `Lesson 1 of ${String(plan.tutorial.lessons.length)}`,
-      );
+    // A tutorial opens with its scroll as a title card, which then docks at the bottom, under
+    // the controls. A round opens picking, with none of them up yet (the first frame agrees).
+    this.#ui.aim.hidden = true;
+    this.#ui.chopPanel.hidden = true;
+    if (plan.tutorial) this.#banner.show(plan.tutorial.banner, this.#lessonLine(plan.tutorial, 0));
     else this.#banner.hide(true);
     this.#lastPhase = '';
     this.#bestChain = 0;
@@ -1991,6 +2000,7 @@ export class Woodcutting3DView implements ScreenView {
     this.#camera.updateProjectionMatrix();
     this.#overview = this.#fitOverview(width, height);
     if (!this.#cameraTo) this.#cameraPose = this.#overview;
+    this.#banner.refit();
   }
 
   /** The angled overview that fits the whole clearing between the overlay's top and bottom. */
@@ -2541,8 +2551,9 @@ export class Woodcutting3DView implements ScreenView {
       this.#startRipple(event.steps, event.logs, event.forage);
     } else if (event.type === 'missed') {
       // A tutorial try that didn't do the lesson: say so, and soon its trees stand back up.
-      if (event.cabin) this.#flash('Cabin hit! Try again', 'danger', 28);
-      else this.#flash('Not quite, try again', 'retry', 28);
+      const words = this.#deps.game.data.woodcutting.tutorialText;
+      if (event.cabin) this.#flash(words.cabinRetry, 'danger', 28);
+      else this.#flash(words.retry, 'retry', 28);
     } else if (event.type === 'reset') {
       this.#resetLesson();
     } else if (event.type === 'tutorialDone') {
@@ -2858,7 +2869,9 @@ export class Woodcutting3DView implements ScreenView {
         : `${String(round.logs)} logs · ${par} · best chain ${String(this.#bestChain)}${lost}`) +
       (this.#felledRestLogs > 0 ? `\nFelled the rest: +${String(this.#felledRestLogs)} logs` : '') +
       (foraged ? `\nForaged: ${foraged}` : '') +
-      (this.#tutorialXp > 0 ? `\nTutorial done: +${this.#tutorialXp.toLocaleString()} XP` : '');
+      (this.#tutorialXp > 0
+        ? `\n${fillText(this.#deps.game.data.woodcutting.tutorialText.reward, { xp: this.#tutorialXp.toLocaleString() })}`
+        : '');
     ui.summarySeed.textContent = plan?.tutorial?.name ?? `Clearing #${String(plan?.seed ?? '?')}`;
     // The tutorial's reward ticks onto the level bar now.
     this.#rewardXp?.arrive(1);
@@ -3697,7 +3710,8 @@ export class Woodcutting3DView implements ScreenView {
     const round = this.#round;
     const phase = round.phase;
     const feel = round.feel;
-    if (phase.kind !== this.#lastPhase) {
+    const changedPhase = phase.kind !== this.#lastPhase;
+    if (changedPhase) {
       this.#lastPhase = phase.kind;
       // Lets the e2e test follow the round.
       document.body.dataset.woodcutting = phase.kind;
@@ -3715,10 +3729,7 @@ export class Woodcutting3DView implements ScreenView {
     // A tutorial's scroll: which lesson this is.
     const guide = round.guide;
     if (guide && !guide.finished && this.#banner.shown) {
-      this.#banner.set(
-        guide.tutorial.banner,
-        `Lesson ${String(guide.index + 1)} of ${String(guide.tutorial.lessons.length)}`,
-      );
+      this.#banner.set(guide.tutorial.banner, this.#lessonLine(guide.tutorial, guide.index));
     }
     const { game, fastFall } = this.#deps;
     ui.fast.hidden = waiting || !fastFallUnlocked(game.data.woodcutting, game.level(this.#skill));
@@ -3765,12 +3776,22 @@ export class Woodcutting3DView implements ScreenView {
         );
       }
     }
+    // The docked scroll stays under the aim buttons and the power bar as they come and go.
+    if (changedPhase && this.#banner.shown) this.#banner.refit();
     if (++this.#frame % 30 === 0) {
       const recent = this.#frameTimes.slice(-60);
       const average = recent.reduce((sum, value) => sum + value, 0) / Math.max(recent.length, 1);
       ui.perf.textContent = `${average.toFixed(1)} ms/frame`;
       this.#publishTreePositions();
     }
+  }
+
+  /** The scroll banner's line under a tutorial's title: which lesson (0-based `index`) is on. */
+  #lessonLine(tutorial: WoodcuttingTutorial, index: number): string {
+    return fillText(this.#deps.game.data.woodcutting.tutorialText.lesson, {
+      n: String(index + 1),
+      count: String(tutorial.lessons.length),
+    });
   }
 
   /**
@@ -3783,7 +3804,8 @@ export class Woodcutting3DView implements ScreenView {
     const guide = round.guide;
     const lesson = guide?.lesson;
     if (phase.kind === 'retry') {
-      const text = phase.cabin ? 'Cabin hit! Try again' : 'Not quite, try again';
+      const words = this.#deps.game.data.woodcutting.tutorialText;
+      const text = phase.cabin ? words.cabinRetry : words.retry;
       return { key: `retry:${text}`, text, warn: phase.cabin, lesson: true };
     }
     if (guide && lesson && (phase.kind === 'pick' || phase.kind === 'aim')) {
@@ -3791,11 +3813,8 @@ export class Woodcutting3DView implements ScreenView {
       // Which lesson it is shows on the scroll banner; its forage amounts come from the rules.
       const { data } = this.#deps.game;
       const line = lessonText(lesson, data.woodcutting.forage, data.items);
-      const text = lined
-        ? `Lined up! Tap Chop`
-        : phase.kind === 'pick'
-          ? line
-          : `${line} · pull back to match the arrow`;
+      const words = data.woodcutting.tutorialText;
+      const text = lined ? words.linedUp : phase.kind === 'pick' ? line : `${line} · ${words.aim}`;
       return {
         key: `lesson:${lesson.id}:${phase.kind}:${String(lined)}`,
         text,

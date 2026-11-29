@@ -101,8 +101,8 @@ test('the first visit at the moss level opens the moss and mushrooms tutorial', 
   test.setTimeout(60_000);
   await openTreeLineAt(page, forageLevel, [doneFlag('chains')]);
   await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'moss');
-  await expect(page.locator('.w3d-hint')).toContainText('1–2 moss each for brewing');
-  await expect(page.locator('.scroll-banner')).toContainText('Tutorial · Moss and mushrooms');
+  await expect(page.locator('.w3d-hint')).toContainText('drops 1–2 moss for brewing');
+  await expect(page.locator('.scroll-banner')).toContainText('Moss and Mushrooms');
 });
 
 test('the first visit at the cabin’s level opens the cabin tutorial, the boulder lesson first', async ({
@@ -132,7 +132,7 @@ test('the first visit at the forks level opens the forked trees tutorial, ×2 ta
     doneFlag('hazards'),
   ]);
   await expect(page.locator('#screen-wood3d')).toHaveAttribute('data-lesson', 'fork');
-  await expect(page.locator('.scroll-banner')).toContainText('Tutorial · Forked trees');
+  await expect(page.locator('.scroll-banner')).toContainText('Forked Trees');
   await expect(page.locator('.w3d-fork-badge')).toHaveText(['×2', '×2']);
   await expect(page.locator('.w3d-fork-badge').first()).toBeVisible();
 });

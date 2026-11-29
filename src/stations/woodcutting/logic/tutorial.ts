@@ -43,6 +43,14 @@ export function lessonText(
   );
 }
 
+/**
+ * One of a tutorial's own lines (its `tutorialText`) with its `{key}`s filled in: e.g. the lesson
+ * line's `{n}` and `{count}`. A key with no value stays as it is.
+ */
+export function fillText(text: string, values: Readonly<Record<string, string>>): string {
+  return text.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
+}
+
 /** How far an aim (radians) is from the lesson's, in degrees, 0–180. */
 export function aimOff(lesson: TutorialLesson, angle: number): number {
   const off = ((((angle / DEG - lesson.aim) % 360) + 540) % 360) - 180;

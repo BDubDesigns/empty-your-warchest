@@ -125,8 +125,8 @@ export const woodcutting = {
   tutorials: [
     {
       id: 'chains',
-      name: 'Tutorial: chains',
-      banner: 'Tutorial · Chains',
+      name: 'Tutorial: Chains',
+      banner: 'Chains',
       done: 'tutorial.woodcutting',
       level: 1,
       clearing: 'tutorial_chains',
@@ -134,7 +134,7 @@ export const woodcutting = {
       lessons: [
         {
           id: 'row',
-          text: 'Fell it along the row: each tree knocks over the next',
+          text: 'Fell the ringed tree along the row: each knocks over the next',
           tree: 'a1',
           aim: 0,
           tolerance: 8,
@@ -142,7 +142,7 @@ export const woodcutting = {
         },
         {
           id: 'angled_row',
-          text: 'Line it up carefully, and chop on yellow: a sloppy chop knocks the aim off',
+          text: 'Aim true and chop on yellow: a sloppy chop throws the aim off',
           tree: 'b1',
           aim: 15.7,
           tolerance: 3,
@@ -150,7 +150,7 @@ export const woodcutting = {
         },
         {
           id: 'long_row',
-          text: 'The longer the chain, the more it’s worth: fell all five',
+          text: 'The longer the chain, the richer the haul: fell all five',
           tree: 'c1',
           aim: 0,
           tolerance: 8,
@@ -160,8 +160,8 @@ export const woodcutting = {
     },
     {
       id: 'forage',
-      name: 'Tutorial: moss and mushrooms',
-      banner: 'Tutorial · Moss and mushrooms',
+      name: 'Tutorial: Moss and Mushrooms',
+      banner: 'Moss and Mushrooms',
       done: 'tutorial.woodcutting.forage',
       level: 5,
       clearing: 'tutorial_forage',
@@ -170,7 +170,7 @@ export const woodcutting = {
         {
           id: 'moss',
           // {moss}, {redCaps} and {patch} are filled in from the forage rules (see lessonText).
-          text: 'Mossy trees drop {moss} each for brewing: fell the row',
+          text: 'Each mossy tree drops {moss} for brewing: fell the row',
           tree: 'f1',
           aim: 0,
           tolerance: 8,
@@ -178,7 +178,7 @@ export const woodcutting = {
         },
         {
           id: 'mushrooms',
-          text: 'A mushroom tree drops {redCaps}, a patch gives {patch}: land one on it',
+          text: 'A mushroom tree drops {redCaps} and a patch yields {patch}: land a tree on it',
           tree: 'm1',
           aim: 0,
           tolerance: 8,
@@ -189,8 +189,8 @@ export const woodcutting = {
     },
     {
       id: 'hazards',
-      name: 'Tutorial: cabin and boulders',
-      banner: 'Tutorial · Cabin and boulders',
+      name: 'Tutorial: Cabins and Boulders',
+      banner: 'Cabins and Boulders',
       done: 'tutorial.woodcutting.hazards',
       level: 10,
       clearing: 'tutorial_hazards',
@@ -198,7 +198,7 @@ export const woodcutting = {
       lessons: [
         {
           id: 'boulder',
-          text: 'Knock the boulder: it rolls on through the trees behind it',
+          text: 'Knock the boulder and it rolls on through the trees beyond',
           tree: 'd1',
           aim: 0,
           tolerance: 8,
@@ -206,7 +206,7 @@ export const woodcutting = {
         },
         {
           id: 'cabin',
-          text: 'Fell it away from the cabin: a cabin hit caps the round at 1 star',
+          text: 'Fell it clear of the cabin: a cabin hit caps the round at 1 star',
           tree: 'e1',
           aim: 0,
           tolerance: 8,
@@ -216,8 +216,8 @@ export const woodcutting = {
     },
     {
       id: 'forks',
-      name: 'Tutorial: forked trees',
-      banner: 'Tutorial · Forked trees',
+      name: 'Tutorial: Forked Trees',
+      banner: 'Forked Trees',
       done: 'tutorial.woodcutting.forks',
       level: 15,
       clearing: 'tutorial_forks',
@@ -225,7 +225,7 @@ export const woodcutting = {
       lessons: [
         {
           id: 'fork',
-          text: 'A ×2 tree falls as two trunks: each one knocks over its own row',
+          text: 'A forked tree (×2) falls as two trunks: each knocks over its own row',
           tree: 'g1',
           aim: 90,
           tolerance: 8,
@@ -233,7 +233,7 @@ export const woodcutting = {
         },
         {
           id: 'fork_cabin',
-          text: 'Its trunks fan out either side of the aim: keep both clear of the cabin',
+          text: 'Its trunks fall either side of the aim: keep both clear of the cabin',
           tree: 'h1',
           aim: 0,
           tolerance: 8,
@@ -244,6 +244,15 @@ export const woodcutting = {
   ],
   // Long enough to see what went wrong; after a cabin hit, to watch it come down.
   tutorialRetry: { seconds: 1.6, cabinSeconds: 3.2 },
+  // A tutorial's words around its lessons (Brandon, Nov 28: short, plain, a little old-timey).
+  tutorialText: {
+    lesson: 'Tutorial · Lesson {n} of {count}',
+    linedUp: 'Lined up! Tap Chop',
+    aim: 'pull back to match the arrow',
+    retry: 'Not quite! Try again',
+    cabinRetry: 'Cabin hit! Try again',
+    reward: 'Lessons learned: +{xp} XP',
+  },
   generator: {
     trees: { min: 14, max: 18 },
     height: { min: 90, max: 120 },

@@ -510,7 +510,7 @@ export const woodcuttingSchema = z.object({
         id,
         /** Shown on the round summary. */
         name: z.string().min(1),
-        /** On the scroll banner across the top while it plays. */
+        /** The scroll banner's title while it plays (its line says which lesson is on). */
         banner: z.string().min(1),
         /** The one-time flag set when it's finished (in the save). */
         done: z.string().min(1),
@@ -539,6 +539,20 @@ export const woodcuttingSchema = z.object({
    * back up, and after a cabin hit (long enough to watch the cabin come down).
    */
   tutorialRetry: z.object({ seconds: positive, cabinSeconds: positive }),
+  /**
+   * A tutorial's own words around its lessons. `lesson` is the scroll banner's line under its title
+   * (`{n}` the lesson on, `{count}` how many); `linedUp` shows once the aim is lined up; `aim` is
+   * added after the lesson's line while aiming; `retry` and `cabinRetry` show when a try misses or
+   * hits the cabin; `reward` is on the round summary (`{xp}` the XP it gave).
+   */
+  tutorialText: z.object({
+    lesson: z.string().includes('{n}').includes('{count}'),
+    linedUp: z.string().min(1),
+    aim: z.string().min(1),
+    retry: z.string().min(1),
+    cabinRetry: z.string().min(1),
+    reward: z.string().includes('{xp}'),
+  }),
   /**
    * Random clearings. They share the base clearing's size and tree shape (canopy, trunk), so
    * the view and the rules see the same kind of forest every round.
@@ -745,6 +759,38 @@ export const warchestSchema = z.object({
   }),
   /** Vibration pulses when the HUD chest opens and when its lid slams, in milliseconds. */
   haptics: z.object({ openMs: nonNegative, slamMs: nonNegative }),
+});
+
+/**
+ * The parchment scroll banner any screen can unroll (src/app/scrollBanner.ts): a title and an
+ * optional line under it, e.g. a tutorial's name and lesson, or a castle's name before a siege. It
+ * opens big in the middle like a title card, then shrinks and slides down to dock at the bottom of
+ * the screen, under the screen's lowest controls.
+ */
+export const bannerSchema = z.object({
+  /** Seconds it takes to unroll, or to roll back up. */
+  rollSeconds: positive,
+  /** Its width (px) is the words' plus `padding` (room for the rolls), at least `minWidth`. */
+  padding: nonNegative,
+  minWidth: positive,
+  /** Px it keeps clear of the screen's sides. */
+  margin: nonNegative,
+  /**
+   * The title card: `scale` times its docked size (less if the screen is too narrow), held in the
+   * middle `holdSeconds` after it unrolls, then `moveSeconds` to shrink and slide down to its dock.
+   * Skipped (straight to docked) when the phone asks for reduced motion.
+   */
+  card: z.object({
+    scale: z.number().min(1).max(4),
+    holdSeconds: nonNegative,
+    moveSeconds: positive,
+  }),
+  /**
+   * Docked: `gap` px above the bottom safe area (the gesture bar) and at least `gap` px under the
+   * screen's lowest controls, at `scale` times its drawn size. Where the strip under the controls
+   * is too short it shrinks to fit, down to `minScale`.
+   */
+  dock: z.object({ gap: nonNegative, scale: positive, minScale: positive }),
 });
 
 /** Feel numbers for splitting. The debug menu can override them live. */
@@ -2362,6 +2408,7 @@ export const gameDataShape = z.object({
   siege: siegeSchema,
   runner: runnerSchema,
   warchest: warchestSchema,
+  banner: bannerSchema,
   workers: workersSchema,
   tuning: tuningSchema,
   graphics: graphicsSchema,
@@ -2427,6 +2474,8 @@ export type WoodcuttingFellRest = GameData['woodcutting']['fellRest'];
 export type WoodcuttingTutorial = GameData['woodcutting']['tutorials'][number];
 export type TutorialLesson = WoodcuttingTutorial['lessons'][number];
 export type WoodcuttingTutorialRetry = GameData['woodcutting']['tutorialRetry'];
+export type WoodcuttingTutorialText = GameData['woodcutting']['tutorialText'];
+export type BannerData = GameData['banner'];
 export type Gate = z.output<typeof gateSchema>;
 export type Roll = z.output<typeof rollSchema>;
 export type GateOp = Gate['op'];

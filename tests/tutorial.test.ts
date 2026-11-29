@@ -5,6 +5,7 @@ import {
   afterChain,
   aimOff,
   boulderRules,
+  fillText,
   generateClearing,
   hitsCabin,
   lessonAim,
@@ -416,10 +417,10 @@ describe('lesson text', () => {
 
   it('says how much moss and how many red caps, from the forage rules', () => {
     expect(lessonText(moss, woodcutting.forage, data.items)).toBe(
-      'Mossy trees drop 1–2 moss each for brewing: fell the row',
+      'Each mossy tree drops 1–2 moss for brewing: fell the row',
     );
     expect(lessonText(mushrooms, woodcutting.forage, data.items)).toBe(
-      'A mushroom tree drops 1 red cap, a patch gives 3: land one on it',
+      'A mushroom tree drops 1 red cap and a patch yields 3: land a tree on it',
     );
   });
 
@@ -428,8 +429,15 @@ describe('lesson text', () => {
     rules.mushroomTrees.count = { min: 2, max: 2 };
     rules.patches.yield = 5;
     expect(lessonText(mushrooms, rules, data.items)).toBe(
-      'A mushroom tree drops 2 red caps, a patch gives 5: land one on it',
+      'A mushroom tree drops 2 red caps and a patch yields 5: land a tree on it',
     );
+  });
+
+  it('fills in a tutorial’s own lines, leaving unknown keys as they are', () => {
+    const words = woodcutting.tutorialText;
+    expect(fillText(words.lesson, { n: '2', count: '3' })).toBe('Tutorial · Lesson 2 of 3');
+    expect(fillText(words.reward, { xp: '50' })).toBe('Lessons learned: +50 XP');
+    expect(fillText('{n} of {count}', { n: '1' })).toBe('1 of {count}');
   });
 
   it('rejects an unknown placeholder', () => {
