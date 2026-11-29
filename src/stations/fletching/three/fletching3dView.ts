@@ -5,7 +5,17 @@ import type { Haptics } from '../../../app/haptics';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/scrollTray';
+import {
+  fillCardStars,
+  fitTray,
+  Flashes,
+  uiButton,
+  uiCard,
+  uiChip,
+  uiPill,
+  type ButtonOptions,
+  type FlashTone,
+} from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -79,6 +89,13 @@ interface CameraViews {
 
 /** The shaft's pose on the bench at a step: held over the pot, in the tar, or in the jig. */
 type Spot = 'hold' | 'dip' | 'jig';
+
+/** A flash's tone, in the kit's colours: good green, bad red, and the rest plain. */
+const FLASH_TONES: Record<'good' | 'bad' | 'meh', FlashTone> = {
+  good: 'good',
+  bad: 'bad',
+  meh: 'plain',
+};
 
 /**
  * The fletcher's bench in 3D: pick a batch (how many arrows, times the hot streak), then one
@@ -828,64 +845,75 @@ export class Fletching3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
-      element.addEventListener('click', onTap);
-      return element;
+    const unlock = () => {
+      this.#sfx.unlock();
     };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
+    const chip = (className: string, onTap: () => void) =>
+      uiChip({ role: 'radio', className, onTap, onDown: unlock });
     const root = el('div', 'fl-ui');
-    const status = el('div', 'fl-status');
-    const streak = el('div', 'fl-streak');
+    const status = uiPill('fl-status');
+    const streak = uiPill('fl-streak', { tone: 'hot' });
     streak.hidden = true;
-    const supplies = el('div', 'fl-supplies');
+    const supplies = uiPill('fl-supplies', { size: 'sm' });
     // The batch picker: a button per size open, and the next size locked with its level.
     const sizes = el('div', 'fl-sizes');
     sizes.setAttribute('role', 'radiogroup');
     sizes.setAttribute('aria-label', 'Arrows to make');
-    const flash = el('div', 'fl-flash');
-    flash.hidden = true;
+    // Floating words over the scene (the kit's flash).
+    const flash = new Flashes('fl-flash');
     // The made batch's count, big, as it goes to the chest.
     const count = el('div', 'fl-count');
     count.hidden = true;
-    const hint = el('div', 'fl-hint hud-text-panel');
+    const hint = el('div', 'fl-hint ui-hint ui-hint-pulse');
     hint.hidden = true;
     const tools = el('div', 'fl-tools');
-    const bare = button('Bare', 'fl-tool fl-bare', () => {
-      this.#round?.bare();
-    });
-    const bucket = button('🪣 Bucket', 'fl-tool fl-bucket', () => {
-      const round = this.#round;
-      if (round && !round.bucket() && !round.canBucket) {
-        this.#flash(`The bucket takes ${String(round.bucketFeathers)} 🪶`, 'bad');
-      }
-    });
+    const bare = button(
+      'Bare',
+      () => {
+        this.#round?.bare();
+      },
+      { variant: 'secondary', className: 'fl-tool fl-bare' },
+    );
+    const bucket = button(
+      '🪣 Bucket',
+      () => {
+        const round = this.#round;
+        if (round && !round.bucket() && !round.canBucket) {
+          this.#flash(`The bucket takes ${String(round.bucketFeathers)} 🪶`, 'bad');
+        }
+      },
+      { variant: 'secondary', className: 'fl-tool fl-bucket' },
+    );
     tools.append(bare, bucket);
-    const card = el('div', 'fm-card fl-card');
-    const cardStars = el('div', 'w3d-stars fm-card-stars');
-    const cardTitle = el('div', 'fm-card-title');
-    const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons');
-    const leave = button('Back to camp', 'fm-button fm-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const next = button('Fletch again', 'fm-button', () => {
+    const endCard = uiCard('fm-card fl-card', { hook: 'fm-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const next = button('Fletch again', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startRound();
     });
     cardButtons.append(leave, next);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
     root.append(
       status,
       streak,
       supplies,
       fitTray(sizes, 'fl-dock'),
-      flash,
+      flash.element,
       count,
       hint,
       tools,
@@ -893,7 +921,7 @@ export class Fletching3DView implements ScreenView {
     );
     this.#element.append(root);
     return {
-      button,
+      chip,
       root,
       status,
       streak,
@@ -930,7 +958,7 @@ export class Fletching3DView implements ScreenView {
     ui.sizes.replaceChildren(
       ...entries.map(({ batch, needs }) => {
         const chosen = needs === undefined && batch.size === picked.size;
-        const element = ui.button('', 'fm-size fl-size', () => {
+        const element = ui.chip('fm-size fl-size', () => {
           if (needs !== undefined) {
             this.#flash(
               `${String(batch.size)} at a time opens at Fletching ${String(needs)}`,
@@ -945,7 +973,6 @@ export class Fletching3DView implements ScreenView {
           this.#deps.haptics.pulse(6);
           this.#startRound();
         });
-        element.setAttribute('role', 'radio');
         element.setAttribute('aria-checked', String(chosen));
         element.dataset.size = String(batch.size);
         const label =
@@ -962,12 +989,12 @@ export class Fletching3DView implements ScreenView {
             ? `${String(batch.size)} arrows, opens at level ${String(needs)}`
             : `${String(batch.size)} × ${String(batch.streak)}: ${String(batch.arrows)} arrows`,
         );
-        if (needs !== undefined) element.classList.add('fm-size-locked');
+        if (needs !== undefined) element.classList.add('fm-size-locked', 'ui-chip-locked');
         const sizeCount = document.createElement('span');
         sizeCount.className = 'fm-size-count';
         sizeCount.textContent = String(batch.size);
         const sizeLabel = document.createElement('span');
-        sizeLabel.className = 'fm-size-label';
+        sizeLabel.className = 'fm-size-label ui-chip-label';
         sizeLabel.textContent = label;
         element.append(sizeCount, sizeLabel);
         return element;
@@ -986,20 +1013,8 @@ export class Fletching3DView implements ScreenView {
     count.classList.add('fl-count-show');
   }
 
-  #flashTimer: number | undefined;
-
   #flash(text: string, tone: 'good' | 'bad' | 'meh'): void {
-    const flash = this.#ui.flash;
-    flash.textContent = text;
-    flash.dataset.tone = tone;
-    flash.hidden = false;
-    flash.classList.remove('fl-flash-show');
-    flash.getBoundingClientRect();
-    flash.classList.add('fl-flash-show');
-    window.clearTimeout(this.#flashTimer);
-    this.#flashTimer = window.setTimeout(() => {
-      flash.hidden = true;
-    }, 1100);
+    this.#ui.flash.show(text, FLASH_TONES[tone]);
   }
 
   #shown = '';
@@ -1070,15 +1085,7 @@ export class Fletching3DView implements ScreenView {
     const ui = this.#ui;
     const rules = this.#rules;
     ui.count.hidden = true;
-    ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < result.stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    fillCardStars(ui.cardStars, result.stars);
     for (let index = 0; index < result.stars; index++) {
       window.setTimeout(
         () => {

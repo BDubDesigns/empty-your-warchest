@@ -7,7 +7,18 @@ import { itemText } from '../../../app/itemText';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/scrollTray';
+import {
+  fillCardStars,
+  Flashes,
+  hudLayout,
+  scrollTray,
+  uiButton,
+  uiCard,
+  uiChip,
+  uiPill,
+  type ButtonOptions,
+  type FlashTone,
+} from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -118,6 +129,13 @@ type Mode = 'farm' | 'round' | 'rewater' | 'card';
  * to harvest. The rules (core/farm.ts, PlotRound) decide everything; this draws them and feeds
  * them the player's moves.
  */
+/** A flash's tone, in the kit's colours: good green, bad red, and the rest plain. */
+const FLASH_TONES: Record<'good' | 'bad' | 'meh', FlashTone> = {
+  good: 'good',
+  bad: 'bad',
+  meh: 'plain',
+};
+
 export class Farming3DView implements ScreenView {
   readonly #element: HTMLElement;
   readonly #deps: Farming3DDeps;
@@ -192,7 +210,6 @@ export class Farming3DView implements ScreenView {
   #statsAt = 0;
   #ripeAt = 0;
   #perf = { frames: 0, seconds: 0, worst: 0, calls: 0, triangles: 0 };
-  #flashTimer: number | undefined;
   #shown = '';
 
   private constructor(
@@ -1323,31 +1340,34 @@ export class Farming3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
-      element.addEventListener('click', onTap);
+    const unlock = () => {
+      this.#sfx.unlock();
+    };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
+    const chip = (label: string, className: string, onTap: () => void) => {
+      const element = uiChip({ className, onTap, onDown: unlock });
+      element.textContent = label;
       return element;
     };
     const root = el('div', 'fa-ui');
-    const status = el('div', 'fa-status');
+    const status = uiPill('fa-status');
     const meter = el('div', 'fa-meter');
     const meterFill = el('div', 'fa-meter-fill');
     const meterMark = el('div', 'fa-meter-mark');
     meter.append(meterFill, meterMark);
-    const flash = el('div', 'fa-flash');
-    flash.hidden = true;
+    // Floating words over the scene (the kit's flash).
+    const flash = new Flashes('fa-flash');
     const tags = el('div', 'fa-tags');
-    const hint = el('div', 'fa-hint hud-text-panel');
-    // The round's buttons: the tools on a tray, and Sow or Done over it.
-    const tools = el('div', 'fa-tools');
+    const hint = el('div', 'fa-hint ui-hint');
+    // The bottom of the HUD in the kit's zones: the hint, Sow or Done, then the tools' or the
+    // seeds' tray along the bottom.
+    const hud = hudLayout('fa-hud');
     const toolRow = el('div', 'fa-tool-row');
-    const goRow = el('div', 'fa-go-row');
+    const goRow = hud.actions;
+    goRow.classList.add('fa-go-row');
     const toolButtons = TOOLS.map(({ tool, label }) => {
-      const pick = button(label, 'fa-tool fa-dig-tool', () => {
+      const pick = chip(label, 'fa-tool fa-dig-tool', () => {
         this.#round?.setTool(tool);
         this.#sfx.play('seed', 0.2, tool === 'boot' ? -300 : 200);
         this.#shown = '';
@@ -1355,37 +1375,54 @@ export class Farming3DView implements ScreenView {
       pick.dataset.tool = tool;
       return pick;
     });
-    const plant = button('🌱 Sow ▶', 'fa-tool fa-go', () => {
-      if (this.#round?.finishDig()) this.#shown = '';
-    });
-    const done = button('Done ✓', 'fa-tool fa-go', () => {
-      if (this.#mode === 'round') this.#round?.finishWater();
-      else this.#rewater?.finish();
-    });
+    const plant = button(
+      '🌱 Sow ▶',
+      () => {
+        if (this.#round?.finishDig()) this.#shown = '';
+      },
+      { wide: true, className: 'fa-go' },
+    );
+    const done = button(
+      'Done ✓',
+      () => {
+        if (this.#mode === 'round') this.#round?.finishWater();
+        else this.#rewater?.finish();
+      },
+      { wide: true, className: 'fa-go' },
+    );
     // Tapped the wrong plot: back out before any seed goes in (nothing is spent).
-    const cancel = button('✕', 'fa-tool fa-cancel', () => {
-      const round = this.#round;
-      if (!round || round.sown > 0 || round.phase === 'done') return;
-      round.exit();
-      this.#round = undefined;
-      this.#active = undefined;
-      this.#mode = 'farm';
-      this.#shown = '';
-    });
-    cancel.setAttribute('aria-label', 'Cancel this plot');
+    const cancel = button(
+      '✕',
+      () => {
+        const round = this.#round;
+        if (!round || round.sown > 0 || round.phase === 'done') return;
+        round.exit();
+        this.#round = undefined;
+        this.#active = undefined;
+        this.#mode = 'farm';
+        this.#shown = '';
+      },
+      { variant: 'icon', className: 'fa-cancel', ariaLabel: 'Cancel this plot' },
+    );
     toolRow.append(cancel, ...toolButtons);
-    const toolTray = fitTray(toolRow, 'fa-tool-dock');
+    const toolTray = scrollTray(toolRow).tray;
+    toolTray.classList.add('fa-tool-dock');
     goRow.append(plant, done);
-    tools.append(goRow, toolTray);
-    const menuButton = button('📋 Plots', 'fa-menu-button', () => {
-      this.#menu.show(!this.#menu.open);
-    });
+    const menuButton = button(
+      '📋 Plots',
+      () => {
+        this.#menu.show(!this.#menu.open);
+      },
+      { variant: 'secondary', size: 'sm', className: 'fa-menu-button' },
+    );
     // The seeds to plant, on a tray that scrolls sideways when more crops open.
-    const seeds = el('div', 'fa-seeds');
     const seedRow = el('div', 'fa-seed-row');
-    seeds.append(fitTray(seedRow, 'fa-seed-dock'));
+    const seeds = scrollTray(seedRow).tray;
+    seeds.classList.add('fa-seed-dock', 'fa-seeds');
+    hud.hint.append(hint);
+    hud.bottom.append(toolTray, seeds);
     const seedButtons = this.#rules.crops.map((crop) => {
-      const seed = button('', 'fa-seed', () => {
+      const seed = chip('', 'fa-seed', () => {
         this.#crop = crop.id;
         this.#shown = '';
       });
@@ -1393,15 +1430,20 @@ export class Farming3DView implements ScreenView {
       seedRow.append(seed);
       return { crop, button: seed };
     });
-    const card = el('div', 'fm-card fa-card');
-    const cardStars = el('div', 'w3d-stars fm-card-stars');
-    const cardTitle = el('div', 'fm-card-title');
-    const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons');
-    const leave = button('Back to camp', 'fm-button fm-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const back = button('Back to the farm', 'fm-button', () => {
+    const endCard = uiCard('fm-card fa-card', { hook: 'fm-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const back = button('Back to the farm', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#ui.card.hidden = true;
@@ -1411,9 +1453,9 @@ export class Farming3DView implements ScreenView {
       this.#mode = 'farm';
     });
     cardButtons.append(leave, back);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, meter, flash, tags, hint, tools, seeds, menuButton, card);
+    root.append(status, meter, flash.element, tags, hud.root, menuButton, card);
     this.#element.append(root);
     return {
       root,
@@ -1433,7 +1475,7 @@ export class Farming3DView implements ScreenView {
         }
       >(),
       hint,
-      tools,
+      goRow,
       toolButtons,
       toolTray,
       cancel,
@@ -1450,17 +1492,7 @@ export class Farming3DView implements ScreenView {
   }
 
   #flash(text: string, tone: 'good' | 'bad' | 'meh'): void {
-    const flash = this.#ui.flash;
-    flash.textContent = text;
-    flash.dataset.tone = tone;
-    flash.hidden = false;
-    flash.classList.remove('fa-flash-show');
-    flash.getBoundingClientRect();
-    flash.classList.add('fa-flash-show');
-    window.clearTimeout(this.#flashTimer);
-    this.#flashTimer = window.setTimeout(() => {
-      flash.hidden = true;
-    }, 1400);
+    this.#ui.flash.show(text, FLASH_TONES[tone]);
   }
 
   #updateUi(): void {
@@ -1585,14 +1617,17 @@ export class Farming3DView implements ScreenView {
     ui.hint.hidden = mode === 'card' || hint === '';
     for (const toolButton of ui.toolButtons) {
       toolButton.hidden = !digging;
-      toolButton.classList.toggle('fa-tool-on', toolButton.dataset.tool === round?.dig.tool);
+      const on = toolButton.dataset.tool === round?.dig.tool;
+      toolButton.classList.toggle('fa-tool-on', on);
+      toolButton.setAttribute('aria-pressed', String(on));
     }
     ui.cancel.hidden = !(mode === 'round' && round && round.sown === 0 && round.phase !== 'done');
     ui.plant.hidden = !digging;
     ui.plant.disabled = !round?.dig.canPlant;
     ui.done.hidden = !ready;
-    ui.tools.hidden = mode !== 'round' && mode !== 'rewater';
-    ui.toolTray.hidden = !digging && ui.cancel.hidden;
+    const toolsOff = mode !== 'round' && mode !== 'rewater';
+    ui.goRow.hidden = toolsOff;
+    ui.toolTray.hidden = toolsOff || (!digging && ui.cancel.hidden);
     ui.menuButton.hidden = mode !== 'farm';
     // The seeds only while there's a plot free to plant.
     ui.seeds.hidden = mode !== 'farm' || empty === 0;
@@ -1601,6 +1636,7 @@ export class Farming3DView implements ScreenView {
       const count = game.inventory.count(crop.seed);
       button.textContent = `${crop.icon} ${crop.name} · ${String(count)}`;
       button.classList.toggle('fa-seed-on', crop.id === this.#crop);
+      button.setAttribute('aria-pressed', String(crop.id === this.#crop));
       button.disabled = count === 0;
     }
     element.dataset.ripe = String(ripe);
@@ -1690,7 +1726,8 @@ export class Farming3DView implements ScreenView {
         tag.dataset.ripe = 'false';
       }
       if (tag.textContent !== text) tag.textContent = text;
-      tag.classList.toggle('fa-tag-ripe', tag.dataset.ripe === 'true');
+      tag.classList.toggle('ui-pill-good', tag.dataset.ripe === 'true');
+      tag.classList.toggle('ui-pulse', tag.dataset.ripe === 'true');
       skip.hidden = planting !== undefined;
       skip.style.transform = `translate(${px(corner.x)}, ${px(corner.y)}) translate(-50%, -50%)`;
       const can = planting !== undefined && canRewater(this.#rules, planting, now);
@@ -1701,7 +1738,7 @@ export class Farming3DView implements ScreenView {
 
   #plotUi(plot: number) {
     const tag = document.createElement('div');
-    tag.className = 'fa-tag';
+    tag.className = 'ui-pill fa-tag';
     tag.dataset.plot = String(plot);
     const sign = document.createElement('button');
     sign.type = 'button';
@@ -1712,26 +1749,29 @@ export class Farming3DView implements ScreenView {
       this.#sfx.unlock();
       this.#pins.show(plot);
     });
-    const skip = document.createElement('button');
-    skip.type = 'button';
-    skip.className = 'fa-plot-button fa-skip';
-    skip.textContent = '⏩ Skip';
+    // Small kit buttons over the plot, placed by #placeTags.
+    const skip = uiButton('⏩ Skip', {
+      variant: 'secondary',
+      size: 'tag',
+      className: 'fa-plot-button fa-skip',
+      ariaLabel: `Skip: plant plot ${String(plot + 1)} now`,
+      onTap: () => {
+        this.#sfx.unlock();
+        this.#skip(plot);
+      },
+    });
     skip.dataset.plot = String(plot);
-    skip.setAttribute('aria-label', `Skip: plant plot ${String(plot + 1)} now`);
-    skip.addEventListener('click', () => {
-      this.#sfx.unlock();
-      this.#skip(plot);
+    const rewater = uiButton(`💧 +${String(this.#rules.rewater.bonus)}`, {
+      variant: 'secondary',
+      size: 'tag',
+      className: 'fa-plot-button fa-rewater ui-pulse',
+      ariaLabel: `Re-water plot ${String(plot + 1)}`,
+      onTap: () => {
+        this.#sfx.unlock();
+        this.#startRewater(plot);
+      },
     });
-    const rewater = document.createElement('button');
-    rewater.type = 'button';
-    rewater.className = 'fa-plot-button fa-rewater';
-    rewater.textContent = `💧 +${String(this.#rules.rewater.bonus)}`;
     rewater.dataset.plot = String(plot);
-    rewater.setAttribute('aria-label', `Re-water plot ${String(plot + 1)}`);
-    rewater.addEventListener('click', () => {
-      this.#sfx.unlock();
-      this.#startRewater(plot);
-    });
     this.#ui.tags.append(tag, sign, skip, rewater);
     return { tag, sign, skip, rewater };
   }
@@ -1789,15 +1829,7 @@ export class Farming3DView implements ScreenView {
   }
 
   #stars(stars: number): void {
-    this.#ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    fillCardStars(this.#ui.cardStars, stars);
     for (let index = 0; index < stars; index++) {
       window.setTimeout(
         () => {

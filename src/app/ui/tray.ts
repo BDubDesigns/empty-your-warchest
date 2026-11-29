@@ -1,10 +1,10 @@
 /**
- * A rounded, see-through tray around a row that scrolls sideways (style it with `.hud-tray`, in
- * style.css), with a thin scroll bar of our own along its bottom edge so it looks the same on every
- * phone. The thumb is the share in view and follows the scroll; the bar only shows when the row is
+ * The kit's tray (tray.css): a wood board with gold trim round a row of chips that hugs them,
+ * centres, and scrolls sideways when they don't fit, with a thin scroll bar of our own along its
+ * bottom edge so it looks the same on every phone. The thumb is the share in view and follows the scroll; the bar only shows when the row is
  * wider than the tray.
  *
- * `row` is the scrolling element (`overflow-x: auto`, class `.hud-tray-row`). Append `tray` where
+ * `row` is the scrolling element (it gets the class `.hud-tray-row`, which lays it out). Append `tray` where
  * the row should sit, and call `sync()` after changing the row's contents (resizes, scrolls and
  * added or removed children are followed by itself).
  */
@@ -29,14 +29,23 @@ export function scrollTray(row: HTMLElement): { tray: HTMLElement; sync: () => v
   };
   row.addEventListener('scroll', sync, { passive: true });
   new ResizeObserver(sync).observe(row);
-  // A row whose buttons are swapped (a picker that re-lists itself) re-checks by itself.
-  new MutationObserver(sync).observe(row, { childList: true });
+  // A row whose chips are swapped (a picker that re-lists itself) re-checks by itself, and brings
+  // the picked chip into view, so a long row never opens with the pick off the edge.
+  new MutationObserver(() => {
+    const picked = row.querySelector<HTMLElement>(':scope > [aria-checked="true"]');
+    if (picked && row.scrollWidth > row.clientWidth + 1) {
+      const chip = picked.getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      row.scrollLeft += chip.left + chip.width / 2 - (box.left + box.width / 2);
+    }
+    sync();
+  }).observe(row, { childList: true });
   return { tray, sync };
 }
 
 /**
- * The same tray, shrunk to fit its row and sized by the station's own `dockClass` (which places
- * it, e.g. `position: absolute` and where). For a picker that sits on the scene: the row shows
+ * The same tray, docked on the scene (centred across), for a picker outside the HUD zones: the
+ * station's own `dockClass` sets only how far from the top or bottom it sits. For a picker that sits on the scene: the row shows
  * and hides with `row.hidden`, and the tray follows. Append the returned tray where the row was.
  */
 export function fitTray(row: HTMLElement, dockClass: string): HTMLElement {

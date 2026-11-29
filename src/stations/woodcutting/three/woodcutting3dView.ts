@@ -58,6 +58,18 @@ import {
 } from '../treeStyle';
 import { capturePointer } from '../../../app/pointer';
 import type { LevelReveal } from '../../../app/levelReveal';
+import {
+  Flashes,
+  blankCardStars,
+  lightCardStar,
+  resetCardStar,
+  setMeterStar,
+  uiButton,
+  uiCard,
+  uiStarMeter,
+  type ButtonOptions,
+  type FlashTone,
+} from '../../../app/ui';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export interface Woodcutting3DDeps {
@@ -2626,27 +2638,19 @@ export class Woodcutting3DView implements ScreenView {
     const steps = [Number.MIN_VALUE, stars.two * par, stars.three * par];
     let earned = steps.filter((needed) => logs >= needed).length;
     if (round.crashed) earned = Math.min(earned, stars.cabinCap);
-    liveStars.classList.toggle('w3d-live-crashed', round.crashed);
+    liveStars.dataset.tone = round.crashed ? 'danger' : '';
     liveStarIcons.forEach((icon, index) => {
-      const on = index < earned;
-      if (on && !icon.classList.contains('w3d-live-star-on')) {
-        icon.classList.add('w3d-live-star-on', 'w3d-live-star-pop');
-        window.setTimeout(() => {
-          icon.classList.remove('w3d-live-star-pop');
-        }, 600);
-        if (this.#starsShown <= index) {
-          this.#sfx.play('star', 0.5, index * 300);
-          this.#deps.haptics.pulse(round.feel.buzzChopMs + index * 6);
-        }
+      if (setMeterStar(icon, index < earned) && this.#starsShown <= index) {
+        this.#sfx.play('star', 0.5, index * 300);
+        this.#deps.haptics.pulse(round.feel.buzzChopMs + index * 6);
       }
-      if (!on) icon.classList.remove('w3d-live-star-on');
     });
     this.#starsShown = Math.max(this.#starsShown, earned);
     const from = earned === 0 ? 0 : (steps[earned - 1] ?? 0);
     const to = steps[earned];
     const share =
       to === undefined || round.crashed ? 1 : Math.min(Math.max((logs - from) / (to - from), 0), 1);
-    liveStarFill.style.width = `${String(Math.round(share * 1000) / 10)}%`;
+    if (liveStarFill) liveStarFill.style.width = `${String(Math.round(share * 1000) / 10)}%`;
     // Logs so far, and what the next star needs (whole logs).
     const shown = Math.round(logs);
     liveStarText.textContent =
@@ -2669,17 +2673,15 @@ export class Woodcutting3DView implements ScreenView {
 
   /** A woodcutting level-up: a callout with what it unlocks, a two-note ding and a buzz. */
   #levelUp(from: number, to: number): void {
-    const { levelUp, levelUpTitle, levelUpText } = this.#ui;
+    const { levelUp } = this.#ui;
     const skillName =
       this.#deps.game.data.skills.find((skill) => skill.id === this.#skill)?.name ?? this.#skill;
-    levelUpTitle.textContent = `${skillName} level ${String(to)}!`;
+    const title = `${skillName} level ${String(to)}!`;
     // What it unlocks waits for the reveal after the round.
     const { data } = this.#deps.game;
-    levelUpText.textContent =
+    const teaser =
       unlocksBetween(data, this.#skill, from, to).length > 0 ? data.levelUps.reveal.teaser : '';
-    levelUp.classList.remove('w3d-levelup-show');
-    levelUp.getBoundingClientRect();
-    levelUp.classList.add('w3d-levelup-show');
+    levelUp.callout(title, 'gold', teaser ? { sub: teaser } : {});
     this.#sfx.play('star', 0.7, 500);
     this.#summaryTimers.push(
       window.setTimeout(() => {
@@ -2908,12 +2910,12 @@ export class Woodcutting3DView implements ScreenView {
       );
     }
     ui.stars.forEach((star, index) => {
-      star.className = 'w3d-star';
+      resetCardStar(star);
       this.#summaryTimers.push(
         window.setTimeout(
           () => {
             const on = index < earned;
-            star.classList.add(on ? 'w3d-star-on' : 'w3d-star-off');
+            lightCardStar(star, on);
             if (!on) return;
             // Each star rings a little higher and buzzes a little longer.
             this.#sfx.play('star', 0.6, index * 300);
@@ -2940,7 +2942,7 @@ export class Woodcutting3DView implements ScreenView {
     ui.summaryBonus.className = 'w3d-summary-bonus w3d-summary-bonus-won';
     const box = this.#element.getBoundingClientRect();
     const points = ui.stars
-      .filter((star) => star.classList.contains('w3d-star-on'))
+      .filter((star) => star.classList.contains('ui-star-on'))
       .map((star) => {
         const rect = star.getBoundingClientRect();
         return {
@@ -3532,35 +3534,40 @@ export class Woodcutting3DView implements ScreenView {
     const root = el('div', 'w3d-ui');
     const perf = el('div', 'w3d-perf');
     // On a shared HUD text panel, so it reads over the forest.
-    const hint = el('div', 'w3d-hint hud-text-panel');
+    const hint = el('div', 'w3d-hint ui-hint');
     const panel = el('div', 'w3d-panel');
     const aim = el('div', 'w3d-aim');
-    const button = (label: string, action: () => void, wide = false) => {
-      const element = el('button', `w3d-button${wide ? ' w3d-wide' : ''}`, label);
-      element.type = 'button';
-      element.addEventListener('click', () => {
-        this.#sfx.unlock();
-        action();
+    const button = (label: string, action: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, {
+        ...options,
+        onTap: () => {
+          this.#sfx.unlock();
+          action();
+        },
       });
-      return element;
-    };
-    const left = button('↺', () => {
-      this.#round.nudge(-1);
-    });
-    left.setAttribute('aria-label', 'Turn aim counter-clockwise');
+    const left = button(
+      '↺',
+      () => {
+        this.#round.nudge(-1);
+      },
+      { variant: 'icon', size: 'lg', ariaLabel: 'Turn aim counter-clockwise' },
+    );
     const chop = button(
       'Chop',
       () => {
         this.#round.chop();
       },
-      true,
+      { size: 'lg', wide: true },
     );
-    const right = button('↻', () => {
-      this.#round.nudge(1);
-    });
-    right.setAttribute('aria-label', 'Turn aim clockwise');
+    const right = button(
+      '↻',
+      () => {
+        this.#round.nudge(1);
+      },
+      { variant: 'icon', size: 'lg', ariaLabel: 'Turn aim clockwise' },
+    );
     aim.append(left, chop, right);
-    const chopPanel = el('div', 'w3d-chop');
+    const chopPanel = el('div', 'ui-panel w3d-chop');
     const bar = el('div', 'w3d-bar');
     const green = el('div', 'w3d-green');
     const yellow = el('div', 'w3d-yellow');
@@ -3570,31 +3577,36 @@ export class Woodcutting3DView implements ScreenView {
     const power = el('div', 'w3d-power');
     chopPanel.append(bar, pips, power);
     panel.append(aim, chopPanel);
-    const fast = button('', () => {
-      const { fastFall } = this.#deps;
-      fastFall.set(fastFall.value === 'on' ? 'off' : 'on');
-      this.#deps.logger.log('woodcutting3d.fastFall', { value: fastFall.value });
-    });
-    fast.classList.add('w3d-fast');
-    const levelUp = el('div', 'w3d-levelup');
-    const levelUpTitle = el('div', 'w3d-levelup-title');
-    const levelUpText = el('div', 'w3d-levelup-text');
-    levelUp.append(levelUpTitle, levelUpText);
-    const flashes = el('div', 'w3d-flashes');
+    const fast = button(
+      '',
+      () => {
+        const { fastFall } = this.#deps;
+        fastFall.set(fastFall.value === 'on' ? 'off' : 'on');
+        this.#deps.logger.log('woodcutting3d.fastFall', { value: fastFall.value });
+      },
+      { variant: 'secondary', size: 'sm', className: 'w3d-fast' },
+    );
+    // A mid-round level up: a callout across the top of the clearing.
+    const levelUp = new Flashes('w3d-levelup');
+    // The chop's flashes, a chain of them overlapping.
+    const flashes = new Flashes('w3d-flashes', { stack: true });
     const counter = el('div', 'w3d-counter');
-    const summary = el('div', 'w3d-summary');
-    const summaryTitle = el('div', 'w3d-summary-title', 'Clearing cleared!');
-    const starRow = el('div', 'w3d-stars');
-    const stars = [0, 1, 2].map(() => el('span', 'w3d-star', '★'));
-    starRow.append(...stars);
-    const summaryText = el('div', 'w3d-summary-text');
+    const card = uiCard('w3d-summary', { hook: 'w3d-summary', title: 'Clearing cleared!' });
+    const summary = card.root;
+    const summaryTitle = card.title;
+    const starRow = card.stars;
+    const stars = blankCardStars(starRow);
+    const summaryText = card.text;
     const summarySeed = el('div', 'w3d-summary-seed');
-    const leave = button('Back to camp', () => {
-      this.#leaveSummary(() => {
-        this.#deps.onLeave();
-      });
-    });
-    leave.classList.add('w3d-secondary');
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#leaveSummary(() => {
+          this.#deps.onLeave();
+        });
+      },
+      { variant: 'secondary' },
+    );
     const next = button('Next clearing', () => {
       this.#leaveSummary(() => {
         this.#endClearing();
@@ -3613,22 +3625,28 @@ export class Woodcutting3DView implements ScreenView {
       () => {
         this.#resume();
       },
-      true,
+      { wide: true, className: 'w3d-keep' },
     );
     // Fell the rest: on the round-so-far summary, and under the live stars during the round.
-    const summaryFellRest = button('', () => {
-      this.#fellRest();
-    });
-    summaryFellRest.classList.add('w3d-fell-rest-summary');
+    const summaryFellRest = button(
+      '',
+      () => {
+        this.#fellRest();
+      },
+      { variant: 'secondary', className: 'w3d-fell-rest-summary' },
+    );
     summaryFellRest.hidden = true;
-    const fellRest = button('', () => {
-      this.#fellRest();
-    });
-    fellRest.classList.add('w3d-fell-rest');
+    const fellRest = button(
+      '',
+      () => {
+        this.#fellRest();
+      },
+      { size: 'sm', className: 'w3d-fell-rest' },
+    );
     fellRest.hidden = true;
-    const summaryButtons = el('div', 'w3d-summary-buttons');
+    const summaryButtons = card.buttons;
     summaryButtons.append(leave, next);
-    summary.append(
+    summary.replaceChildren(
       summaryTitle,
       starRow,
       summaryText,
@@ -3641,15 +3659,11 @@ export class Woodcutting3DView implements ScreenView {
     );
     summary.hidden = true;
     // The round's stars so far, under the level bar: three stars and a bar to the next one.
-    const liveStars = el('div', 'w3d-live-stars');
-    const liveStarRow = el('div', 'w3d-live-star-row');
-    const liveStarIcons = [0, 1, 2].map(() => el('span', 'w3d-live-star', '★'));
-    liveStarRow.append(...liveStarIcons);
-    const liveStarBar = el('div', 'w3d-live-star-bar');
-    const liveStarFill = el('div', 'w3d-live-star-fill');
-    liveStarBar.append(liveStarFill);
-    const liveStarText = el('div', 'w3d-live-star-text');
-    liveStars.append(liveStarRow, liveStarBar, liveStarText);
+    const meter = uiStarMeter('w3d-live-stars', { bar: true, textClass: 'w3d-live-star-text' });
+    const liveStars = meter.root;
+    const liveStarIcons = meter.icons;
+    const liveStarFill = meter.fill;
+    const liveStarText = meter.text;
     // Forked trees' ×2 tags, placed over their stumps each frame.
     const badges = el('div', 'w3d-badges');
     root.append(
@@ -3658,9 +3672,9 @@ export class Woodcutting3DView implements ScreenView {
       hint,
       panel,
       fast,
-      flashes,
+      flashes.element,
       counter,
-      levelUp,
+      levelUp.element,
       summary,
       liveStars,
       fellRest,
@@ -3692,8 +3706,6 @@ export class Woodcutting3DView implements ScreenView {
       summaryXpFill,
       fast,
       levelUp,
-      levelUpTitle,
-      levelUpText,
       summarySeed,
       summaryButtons,
       keepChopping,
@@ -3719,8 +3731,8 @@ export class Woodcutting3DView implements ScreenView {
       this.#hintKey = hint.key;
       ui.hint.textContent = hint.text;
       ui.hint.hidden = hint.text === '';
-      ui.hint.classList.toggle('w3d-hint-warn', hint.warn);
-      ui.hint.classList.toggle('w3d-hint-lesson', hint.lesson);
+      ui.hint.classList.toggle('ui-hint-warn', hint.warn);
+      ui.hint.classList.toggle('ui-hint-strong', hint.lesson);
     }
     const waiting = !ui.summary.hidden || this.#summaryPending !== undefined;
     this.#placeBadges(waiting);
@@ -3882,14 +3894,14 @@ export class Woodcutting3DView implements ScreenView {
     tone: 'perfect' | 'good' | 'glancing' | 'danger' | 'retry',
     size = 22,
   ): void {
-    const flash = document.createElement('div');
-    flash.style.fontSize = `${size}px`;
-    flash.className = `w3d-flash w3d-${tone}`;
-    flash.textContent = message;
-    this.#ui.flashes.append(flash);
-    setTimeout(() => {
-      flash.remove();
-    }, 900);
+    const tones: Record<typeof tone, FlashTone> = {
+      perfect: 'gold',
+      good: 'good',
+      glancing: 'muted',
+      danger: 'bad',
+      retry: 'plain',
+    };
+    this.#ui.flashes.show(message, tones[tone], { size });
   }
 
   /**

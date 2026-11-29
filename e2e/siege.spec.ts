@@ -78,7 +78,7 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
   // The castle is built (and drawn) first.
   await expect(page.locator('body')).toHaveAttribute('data-siege', 'aim', { timeout: 90_000 });
   // The hint sits on the shared text panel, not bare on the scene.
-  await expect(page.locator('.sg-hint')).toHaveClass(/hud-text-panel/);
+  await expect(page.locator('.sg-hint')).toHaveClass(/ui-hint/);
   const view = page.locator('#screen-siege3d');
   await expect(view).toHaveAttribute('data-draw-calls', /\d+/, { timeout: 60_000 });
   // Drawn at the phone's graphics tier (CI draws in software, which Auto puts on low).

@@ -1,0 +1,109 @@
+/*
+ * Chip (chip.ts): a parchment card in a tray, the thing you pick (a head, a rack size, a jar, a
+ * seed). Ink on paper. Picked (aria-checked or aria-pressed 'true', or .ui-chip-on) it lifts and
+ * gets a gold ring; locked (.ui-chip-locked, "Lv 3") or empty (.ui-chip-empty) it greys out but
+ * still takes a tap (to say why). Inside: .ui-chip-label under the icon, .ui-chip-count as a badge.
+ * .ui-chip-sm is a one-line word chip.
+ */
+.ui-chip {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: var(--size-chip);
+  min-height: var(--size-chip);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--parchment-edge);
+  border-radius: var(--radius-md);
+  background: radial-gradient(ellipse at 50% 30%, var(--parchment) 40%, var(--parchment-shade));
+  box-shadow:
+    inset 0 -3px 0 rgb(138 106 54 / 0.45),
+    0 2px 3px rgb(0 0 0 / 0.4);
+  color: var(--ink);
+  font: 800 var(--text-md) / 1.1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  scroll-snap-align: center;
+  transition:
+    transform var(--motion-base) var(--motion-spring),
+    box-shadow var(--motion-base),
+    filter var(--motion-base);
+}
+
+.ui-chip[hidden] {
+  display: none;
+}
+
+.ui-chip:focus {
+  outline: none;
+}
+
+.ui-chip:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.ui-chip:active {
+  transform: scale(0.93);
+}
+
+.ui-chip[aria-checked='true'],
+.ui-chip[aria-pressed='true'],
+.ui-chip.ui-chip-on {
+  transform: translateY(-3px);
+  background: radial-gradient(ellipse at 50% 30%, #fff8e2 40%, var(--parchment));
+  box-shadow:
+    0 0 0 3px var(--gold),
+    var(--shadow-glow),
+    inset 0 -3px 0 rgb(138 106 54 / 0.45),
+    0 4px 6px rgb(0 0 0 / 0.4);
+}
+
+.ui-chip-locked,
+.ui-chip-empty,
+.ui-chip:disabled {
+  filter: grayscale(1) brightness(0.72);
+}
+
+.ui-chip:disabled {
+  cursor: default;
+}
+
+/* A word chip (a place, a shot): one line, the small button's height. */
+.ui-chip-sm {
+  min-height: var(--size-button-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* A short word under the chip's icon or number. */
+.ui-chip-label {
+  font: 700 var(--text-xs) / 1.1 var(--font-body);
+  color: var(--ink-soft);
+}
+
+/* A count badge on the chip's top right corner (jars left, arrows in the quiver). */
+.ui-chip-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--gold-deep);
+  border-radius: var(--radius-pill);
+  background: var(--wood-dark);
+  color: var(--gold);
+  font: 800 var(--text-xs) / 18px var(--font-body);
+  text-align: center;
+}

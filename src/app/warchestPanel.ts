@@ -1,5 +1,6 @@
 import type { WarchestRow } from '../camp/warchestRows';
 import type { ScreenPoint } from './warchestHud';
+import { uiButton } from './ui';
 
 /** How long the panel takes to fold back into the chest, in ms (matches the CSS). */
 export const PANEL_CLOSE_MS = 180;
@@ -43,13 +44,12 @@ export class WarchestPanel {
     this.#overlay.hidden = true;
     const backdrop = el('div', 'warchest-backdrop');
     this.#burst = el('div', 'warchest-burst');
-    this.#panel = el('div', 'warchest-panel');
+    this.#panel = el('div', 'ui-card warchest-panel');
     this.#panel.setAttribute('role', 'dialog');
     this.#panel.setAttribute('aria-label', 'Warchest');
     this.#list = el('ul', 'warchest-rows');
-    const close = el('button', 'warchest-close', 'Close');
-    close.type = 'button';
-    this.#panel.append(el('h2', 'warchest-title', 'Warchest'), this.#list, close);
+    const close = uiButton('Close', { variant: 'secondary', className: 'warchest-close' });
+    this.#panel.append(el('h2', 'ui-card-title warchest-title', 'Warchest'), this.#list, close);
     this.#overlay.append(backdrop, this.#burst, this.#panel);
     parent.append(this.#overlay);
     // Tapping outside the panel, or Close, folds it away.
@@ -119,7 +119,7 @@ export class WarchestPanel {
     this.#rows.clear();
     rows.forEach((row, index) => {
       const element = document.createElement('li');
-      element.className = 'warchest-row';
+      element.className = 'ui-card-row warchest-row';
       if (row.item === this.#highlight) element.classList.add('warchest-row-here');
       element.style.setProperty('--i', String(index));
       const name = document.createElement('span');

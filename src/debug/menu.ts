@@ -477,6 +477,13 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
     closeButton.click();
     stressTest?.();
   });
+  // Debug → UI kit: every kit component in every state, its code loaded only now.
+  const kitButton = el('button', { type: 'button', textContent: 'UI kit' });
+  kitButton.addEventListener('click', () => {
+    logger.log('debug.uiKit');
+    closeButton.click();
+    void import('../app/ui/kitPage').then(({ openKitPage }) => openKitPage(root));
+  });
   const castlePreview = deps.castlePreview;
   const castleButton = castlePreview
     ? el('button', { type: 'button', textContent: 'Castle preview' })
@@ -586,6 +593,15 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
             ),
           ]
         : []),
+      section(
+        'UI kit',
+        el('p', {
+          className: 'debug-note',
+          textContent:
+            'Every button, chip, tray and HUD zone the screens are built from, in every state.',
+        }),
+        kitButton,
+      ),
       ...(castleButton
         ? [
             section(

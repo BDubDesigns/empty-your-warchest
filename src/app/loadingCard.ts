@@ -40,7 +40,7 @@ export class LoadingCard implements Notice {
     this.#overlay.className = 'loading-overlay';
     this.#overlay.hidden = true;
     const card = document.createElement('div');
-    card.className = 'loading-card';
+    card.className = 'ui-card ui-card-sm loading-card';
     card.setAttribute('role', 'status');
     const spinner = document.createElement('div');
     spinner.className = 'loading-spinner';

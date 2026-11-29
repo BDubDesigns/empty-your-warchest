@@ -6,7 +6,16 @@ import { loadModel } from '../../../app/models';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
-import { fitTray } from '../../../app/scrollTray';
+import {
+  fillCardStars,
+  fitTray,
+  Flashes,
+  uiButton,
+  uiCard,
+  uiChip,
+  uiPill,
+  type ButtonOptions,
+} from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
@@ -993,20 +1002,20 @@ export class Archery3DView implements ScreenView {
       element.textContent = text;
       return element;
     };
-    const button = (label: string, className: string, onTap: () => void) => {
-      const element = el('button', className, label);
-      element.type = 'button';
-      element.addEventListener('pointerdown', () => {
-        this.#sfx.unlock();
-      });
-      element.addEventListener('click', onTap);
-      return element;
+    const unlock = () => {
+      this.#sfx.unlock();
     };
+    const button = (label: string, onTap: () => void, options: ButtonOptions = {}) =>
+      uiButton(label, { ...options, onTap, onDown: unlock });
     const root = el('div', 'ar-ui');
-    const status = el('div', 'ar-status');
-    const flash = el('div', 'ar-flash');
-    flash.hidden = true;
-    const hint = el('div', 'ar-hint hud-text-panel', 'Drag back to draw the bow · let go to shoot');
+    const status = uiPill('ar-status');
+    // Floating words over the scene (the kit's flash).
+    const flash = new Flashes('ar-flash');
+    const hint = el(
+      'div',
+      'ar-hint ui-hint ui-hint-pulse',
+      'Drag back to draw the bow · let go to shoot',
+    );
     hint.hidden = true;
     // The quiver: one button per arrow kind, with how many there are.
     const quiver = el('div', 'ar-quiver');
@@ -1014,52 +1023,54 @@ export class Archery3DView implements ScreenView {
     quiver.setAttribute('aria-label', 'Quiver');
     const kinds = this.#rules.arrows.map((arrow) => {
       const item = this.#deps.game.data.items.find((entry) => entry.id === arrow.item);
-      const kind = button('', 'ar-kind', () => {
-        if (this.#deps.game.inventory.count(arrow.item) > 0) this.#quiver = arrow.item;
-        this.#updateUi();
+      const kind = uiChip({
+        role: 'radio',
+        className: 'ar-kind',
+        onDown: unlock,
+        onTap: () => {
+          if (this.#deps.game.inventory.count(arrow.item) > 0) this.#quiver = arrow.item;
+          this.#updateUi();
+        },
       });
-      kind.setAttribute('role', 'radio');
       kind.dataset.item = arrow.item;
       const count = el('span', 'ar-kind-count');
-      const name = el('span', 'ar-kind-name', item?.name.replace(/ arrow$/i, '') ?? arrow.item);
+      const name = el(
+        'span',
+        'ar-kind-name ui-chip-label',
+        item?.name.replace(/ arrow$/i, '') ?? arrow.item,
+      );
       kind.append(count, name);
       quiver.append(kind);
       return { item: arrow.item, name: item?.name ?? arrow.item, button: kind, count };
     });
-    const card = el('div', 'fm-card ar-card');
-    const cardStars = el('div', 'w3d-stars fm-card-stars');
-    const cardTitle = el('div', 'fm-card-title');
-    const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons');
-    const leave = button('Back to camp', 'fm-button fm-secondary', () => {
-      this.#deps.onLeave();
-    });
-    const next = button('Hunt again', 'fm-button', () => {
+    const endCard = uiCard('fm-card ar-card', { hook: 'fm-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
+    const leave = button(
+      'Back to camp',
+      () => {
+        this.#deps.onLeave();
+      },
+      { variant: 'secondary' },
+    );
+    const next = button('Hunt again', () => {
       this.#hud.settle();
       this.#skillBar.settle();
       this.#startRound();
     });
     cardButtons.append(leave, next);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, flash, hint, fitTray(quiver, 'ar-dock'), card);
+    root.append(status, flash.element, hint, fitTray(quiver, 'ar-dock'), card);
     this.#element.append(root);
     return { root, status, flash, hint, quiver, kinds, card, cardStars, cardTitle, cardText, next };
   }
 
-  #flashTimer: number | undefined;
-
   #flash(text: string): void {
-    const flash = this.#ui.flash;
-    flash.textContent = text;
-    flash.hidden = false;
-    flash.classList.remove('ar-flash-show');
-    flash.getBoundingClientRect();
-    flash.classList.add('ar-flash-show');
-    window.clearTimeout(this.#flashTimer);
-    this.#flashTimer = window.setTimeout(() => {
-      flash.hidden = true;
-    }, 1200);
+    this.#ui.flash.show(text, 'gold');
   }
 
   #shownStatus = '';
@@ -1098,6 +1109,7 @@ export class Archery3DView implements ScreenView {
       kind.button.setAttribute('aria-checked', String(on));
       kind.button.setAttribute('aria-label', `${kind.name}: ${text}`);
       kind.button.classList.toggle('ar-kind-none', count === 0);
+      kind.button.classList.toggle('ui-chip-empty', count === 0);
     }
     this.#element.dataset.quiver = this.#quiver ?? '';
   }
@@ -1108,15 +1120,7 @@ export class Archery3DView implements ScreenView {
     const ui = this.#ui;
     const { game } = this.#deps;
     const name = (item: string) => game.data.items.find((entry) => entry.id === item)?.name ?? item;
-    ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < result.stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    fillCardStars(ui.cardStars, result.stars);
     for (let index = 0; index < result.stars; index++) {
       window.setTimeout(
         () => {

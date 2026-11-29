@@ -10,6 +10,7 @@ import {
 import type { LevelRevealFeel, RevealCue } from '../data';
 import type { Haptics } from './haptics';
 import { Sfx } from './sfx';
+import { setHold, uiButton } from './ui';
 
 /** The reveal's clips, by the names its data uses. */
 const SOUNDS: Record<string, string> = {
@@ -58,6 +59,8 @@ export class LevelReveal {
   readonly #levelNumber: HTMLElement;
   readonly #list: HTMLElement;
   readonly #button: HTMLButtonElement;
+  /** The card on show's cooldown: how long its button takes to fill. */
+  #cooldownMs = 0;
   #timers: number[] = [];
   /** Cards still to show after this one, and what to mark revealed once they're all confirmed. */
   #queue: RevealCard[] = [];
@@ -83,7 +86,7 @@ export class LevelReveal {
     this.#root.setAttribute('aria-modal', 'true');
     this.#root.tabIndex = -1;
     this.#flash = make('div', 'lr-flash');
-    this.#card = make('div', 'lr-card');
+    this.#card = make('div', 'ui-card lr-card');
     this.#rays = make('div', 'lr-rays');
     this.#sparkles = make('div', 'lr-sparkles');
     this.#page = make('p', 'lr-page');
@@ -95,8 +98,13 @@ export class LevelReveal {
     number.append(this.#levelNumber, make('span', 'lr-bang', '!'));
     title.append(this.#skillName, ' ', number);
     this.#list = make('ul', 'lr-unlocks');
-    this.#button = make('button', 'lr-confirm') as HTMLButtonElement;
-    this.#button.type = 'button';
+    // A kit hold button: it fills over the card's cooldown, then shines (the shine is ours).
+    this.#button = uiButton('', {
+      variant: 'hold',
+      size: 'lg',
+      wide: true,
+      className: 'lr-confirm',
+    });
     const burst = make('div', 'lr-burst');
     burst.append(this.#rays, this.#sparkles);
     this.#card.append(burst, this.#page, kicker, title, this.#list, this.#button);
@@ -239,12 +247,12 @@ export class LevelReveal {
     this.#page.hidden = this.#pages.of < 2;
     this.#button.textContent = feel.buttons[card.level % feel.buttons.length] ?? '';
     // The button fills over this card's own cooldown.
-    this.#root.style.setProperty('--lr-cooldown', `${String(times.cooldown)}s`);
+    this.#cooldownMs = times.cooldown * 1000;
 
     this.#list.replaceChildren(
       ...card.unlocks.map((unlock, index) => {
         const item = document.createElement('li');
-        item.className = 'lr-unlock';
+        item.className = 'ui-card-row lr-unlock';
         // Each row's bump tilts the other way to the last.
         item.style.setProperty('--lr-tilt-sign', index % 2 === 0 ? '1' : '-1');
         const icon = document.createElement('span');
@@ -343,6 +351,8 @@ export class LevelReveal {
     this.#state = state;
     this.#root.dataset.state = state;
     this.#button.setAttribute('aria-disabled', String(state !== 'ready'));
+    if (state === 'burst') setHold(this.#button, 'filling', this.#cooldownMs);
+    else if (state === 'ready') setHold(this.#button, 'ready');
   }
 
   #play(cues: readonly RevealCue[]): void {

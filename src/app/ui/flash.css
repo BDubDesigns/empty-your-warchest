@@ -1,0 +1,125 @@
+/*
+ * Flash (flash.ts): floating words over the scene. A lane (.ui-flashes, placed by the station)
+ * holds them centred; each pops in, holds, and rises away over --motion-flash. A callout is bigger,
+ * stays up for --motion-callout, and can carry a line under it.
+ * Tones: plain (cream), good (green), bad (red), gold, muted.
+ */
+.ui-flashes {
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.ui-flash {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding-inline: var(--space-3);
+  box-sizing: border-box;
+  color: var(--fg);
+  font: 800 var(--text-xl) / 1.15 var(--font-display);
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-shadow: var(--shadow-flash);
+  text-wrap: balance;
+  animation: ui-flash var(--motion-flash) var(--motion-ease) forwards;
+}
+
+.ui-flash-lg {
+  font-size: var(--text-xxl);
+}
+
+.ui-flash-xl {
+  font-size: 40px;
+}
+
+.ui-flash-callout {
+  font-size: 30px;
+  animation: ui-callout var(--motion-callout) ease-out forwards;
+}
+
+.ui-flash-sub {
+  max-width: 300px;
+  color: var(--fg);
+  font: 700 var(--text-md) / 1.3 var(--font-body);
+  letter-spacing: 0;
+}
+
+.ui-flash-good {
+  color: var(--success-light);
+}
+
+.ui-flash-bad {
+  color: var(--danger-light);
+}
+
+.ui-flash-gold {
+  color: var(--gold);
+}
+
+.ui-flash-muted {
+  color: var(--muted);
+}
+
+@keyframes ui-flash {
+  0% {
+    transform: translateY(8px) scale(0.7);
+    opacity: 0;
+  }
+  15% {
+    transform: translateY(0) scale(1.08);
+    opacity: 1;
+  }
+  25% {
+    transform: scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-28px);
+    opacity: 0;
+  }
+}
+
+@keyframes ui-callout {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  20% {
+    transform: scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+/* Less motion: it just fades in and out where it is. */
+@keyframes ui-flash-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-flash,
+  .ui-flash-callout {
+    animation-name: ui-flash-fade;
+  }
+}
