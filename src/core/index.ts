@@ -20,6 +20,7 @@ export * from './stars';
 export * from './state';
 export * from './streak';
 export * from './storage';
+export * from './tapGesture';
 export * from './workClock';
 export * from './workers';
 export * from './xp';

@@ -202,3 +202,49 @@ test('Debug → UI kit shows every component and closes', async ({ page }) => {
   await expect(kit).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test.describe('the Debug button gesture', () => {
+  // The config's phone starts with the button shown; these start as a new phone does.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  const toggle = (page: Page) => page.getByRole('button', { name: 'Open debug menu' });
+
+  async function tapCorner(page: Page, times: number): Promise<void> {
+    const height = page.viewportSize()?.height ?? 0;
+    for (let tap = 0; tap < times; tap++) await page.touchscreen.tap(20, height - 20);
+  }
+
+  test('five taps in the bottom-left corner show it, five more hide it, and it stays across a reload', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+    await expect(toggle(page)).toBeHidden();
+    await expect(page.locator('body')).toHaveAttribute('data-debug-button', 'hidden');
+
+    await tapCorner(page, 4);
+    await expect(toggle(page)).toBeHidden();
+    // A tap elsewhere starts the count over, so the fifth doesn't count.
+    await page.touchscreen.tap(200, 300);
+    await tapCorner(page, 1);
+    await expect(toggle(page)).toBeHidden();
+
+    await tapCorner(page, 5);
+    await expect(toggle(page)).toBeVisible();
+    await expect(page.locator('body')).toHaveAttribute('data-debug-button', 'shown');
+
+    await page.reload();
+    await expect(toggle(page)).toBeVisible();
+    await openDebug(page);
+    await page.getByRole('button', { name: 'Close' }).tap();
+
+    await tapCorner(page, 5);
+    await expect(toggle(page)).toBeHidden();
+  });
+
+  test('the ?debug address shows it', async ({ page }) => {
+    await page.goto('/?debug');
+    await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+    await expect(toggle(page)).toBeVisible();
+  });
+});
