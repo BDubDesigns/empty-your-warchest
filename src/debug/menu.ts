@@ -1,14 +1,17 @@
-import type {
-  Choice,
-  EventLogger,
-  Game,
-  LiveTuning,
-  LogEvent,
-  SaveStore,
-  WorkClock,
+import {
+  localStorageStore,
+  type Choice,
+  type EventLogger,
+  type Game,
+  type LiveTuning,
+  type LogEvent,
+  type SaveStore,
+  type WorkClock,
 } from '../core';
 import { skillUnlocks } from '../data';
 import type { ClearingPicker } from '../stations/woodcutting';
+import { debugButtonChoice } from './button';
+import { watchCornerTaps } from './cornerTaps';
 import { canShareFile, downloadFile, shareFile } from './exportFile';
 import { sendLogs } from './sendLogs';
 import { touchSlider } from './slider';
@@ -638,10 +641,30 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
     ariaLabel: 'Open debug menu',
   });
 
+  // The button is hidden until five quick taps in the bottom-left corner (and again to hide it),
+  // kept on this phone. While it's hidden the HUD gives its room back (body[data-debug-button]).
+  const button = debugButtonChoice(localStorageStore());
+  const gesture = data.tuning.debugGesture;
+  const showButton = (shown: boolean, via: 'gesture' | 'url'): void => {
+    if (shown === (button.value === 'shown')) return;
+    button.set(shown ? 'shown' : 'hidden');
+    logger.log('debug.button', { shown, via });
+  };
+  const applyButton = (): void => {
+    toggle.hidden = button.value !== 'shown' || !panel.hidden;
+    document.body.dataset.debugButton = button.value;
+  };
+  button.onChange(applyButton);
+  if (new URLSearchParams(window.location.search).has(gesture.urlParam)) showButton(true, 'url');
+  watchCornerTaps(root, gesture, () => {
+    // Not while the menu is open: a quick run of taps on its buttons mustn't hide the way back in.
+    if (panel.hidden) showButton(button.value !== 'shown', 'gesture');
+  });
+
   let unsubscribe: (() => void) | undefined;
   toggle.addEventListener('click', () => {
     panel.hidden = false;
-    toggle.hidden = true;
+    applyButton();
     say('');
     update();
     refreshLogs();
@@ -649,11 +672,12 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
   });
   closeButton.addEventListener('click', () => {
     panel.hidden = true;
-    toggle.hidden = false;
+    applyButton();
     confirmReset = false;
     resetButton.textContent = 'Reset save';
     unsubscribe?.();
   });
+  applyButton();
 
   root.append(toggle, panel);
 }

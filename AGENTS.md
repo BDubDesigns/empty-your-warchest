@@ -38,7 +38,9 @@ rules the code follows. Design, decisions, history and progress live in **Notion
 - **Keep Notion up to date as you go**, in the same session as the change: what changed and an
   italic _Why_, on the milestone page; update Progress & Current State when status changes; raw
   ideas go to the Idea Inbox, unresolved questions to Open Questions.
-- **Phone logs:** Brandon taps Debug → Send logs and gives you the short code it shows. The upload
+- **Phone logs:** Debug is hidden: Brandon taps five times quickly in the bottom-left corner of any
+  screen to show its button (the same again hides it; `?debug` on the address also shows it). Then he
+  taps Debug → Send logs and gives you the short code it shows. The upload
   is in the Cloudflare KV namespace `warchest-logs` under `YYYYMMDD-HHMMSS-<branch>-<CODE>` (kept
   90 days); read it through the Cloudflare API. Debug → Export (a JSON file) is the fallback. Check
   each station's `roundStart` feel values against `src/data` first: live-tuning slider overrides
