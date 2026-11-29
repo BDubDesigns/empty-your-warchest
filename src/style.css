@@ -389,6 +389,8 @@ body[data-debug-button='hidden'] {
 }
 
 .w3d-ui {
+  /* The live stars' bottom: a star meter with its bar (4 px, 3 px under the stars). */
+  --w3d-stars-bottom: calc(var(--bar-clear) + var(--meter-height) + 7px);
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -968,7 +970,14 @@ body[data-debug-button='hidden'] {
  * Debug, a rare setting. */
 .w3d-fast {
   position: absolute;
-  top: calc(var(--safe-top) + var(--bar-row-2) + var(--debug-room));
+  /* Under Debug, and under the live stars (they nearly meet across on a 412 px phone). */
+  top: calc(
+    var(--safe-top) +
+      max(
+        calc(var(--bar-row-2) + var(--debug-room)),
+        calc(var(--w3d-stars-bottom) + var(--space-1))
+      )
+  );
   left: calc(var(--safe-left) + var(--hud-gap));
 }
 
@@ -1117,7 +1126,7 @@ body[data-debug-button='hidden'] {
  * with margins (not a transform, which its press uses). */
 .w3d-fell-rest {
   position: absolute;
-  top: calc(var(--safe-top) + var(--bar-clear) + var(--meter-height) + var(--space-2));
+  top: calc(var(--safe-top) + var(--w3d-stars-bottom) + var(--space-2));
   left: 0;
   right: 0;
   width: max-content;
@@ -1140,15 +1149,15 @@ body[data-debug-button='hidden'] {
 /* While it shows, the fast-fall switch moves down out of its way. */
 .w3d-ui:has(.w3d-fell-rest:not([hidden])) .w3d-fast {
   top: calc(
-    var(--safe-top) + var(--bar-clear) + var(--meter-height) + var(--space-2) +
-      var(--size-button-sm) + var(--space-1)
+    var(--safe-top) + var(--w3d-stars-bottom) + var(--space-2) + var(--size-button-sm) +
+      var(--space-1)
   );
 }
 
 @media (max-width: 400px) {
   /* The level bar and stars take the second row there: the fast-fall switch goes under them. */
   .w3d-fast {
-    top: calc(var(--safe-top) + var(--bar-clear) + var(--meter-height) + var(--hud-gap));
+    top: calc(var(--safe-top) + var(--w3d-stars-bottom) + var(--hud-gap));
   }
 }
 
