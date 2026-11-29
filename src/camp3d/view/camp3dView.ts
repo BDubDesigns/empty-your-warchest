@@ -128,7 +128,15 @@ export class Camp3DView implements ScreenView {
     }).observe(element);
     this.#resize();
     deps.game.onChange(() => {
-      if (this.#running) this.#signs?.refresh(this.#zoom);
+      if (!this.#running) return;
+      this.#signs?.refresh(this.#zoom);
+      // New words, new widths: placed again (kept clear of the edges) on the next frame.
+      this.#placedKey = '';
+    });
+    // The signs' display face arriving widens them: placed again, or one kept at the screen's edge
+    // was measured narrow and ran off it (the Hunting stand's at 360 px wide).
+    document.fonts.addEventListener('loadingdone', () => {
+      this.#placedKey = '';
     });
   }
 
@@ -148,6 +156,7 @@ export class Camp3DView implements ScreenView {
     this.#resize();
     // Levels may have gone up in the station.
     this.#signs?.refresh(this.#zoom);
+    this.#placedKey = '';
     this.#timer.reset();
     this.#frames = [];
     this.#renderer.setAnimationLoop((time) => {
