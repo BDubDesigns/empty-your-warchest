@@ -44,7 +44,8 @@ export const levelUpsSchema = z.object({
    * waits `delay` after the round's card shows, then the title bursts in over `burst`; the first
    * unlock drips in `firstDrip` after that and each next one `drip` after the last, and the
    * confirm button shows `confirm` after the last. A tap finishes it at once; taps in the
-   * `tapGuard` after that are ignored, so a double tap can't skip it unread.
+   * `tapGuard` after a card shows, or after a skip, are ignored, so a stray or double tap can't
+   * skip it unread.
    */
   reveal: z.object({
     delay: nonNegative,

@@ -292,6 +292,9 @@ export class LevelReveal {
   #tap(): void {
     const current = this.#current;
     if (!current || this.#root.hidden) return;
+    // The tap that brought it up (a button's click lands on the layer once it's there) or one
+    // already on its way doesn't skip it.
+    if (performance.now() - current.shownAt < this.#feel.tapGuard * 1000) return;
     if (this.#state !== 'ready') {
       // Skip: everything in at once.
       current.skipped = true;
