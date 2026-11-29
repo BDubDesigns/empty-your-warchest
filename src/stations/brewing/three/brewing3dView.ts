@@ -1072,7 +1072,7 @@ export class Brewing3DView implements ScreenView {
     const cardTitle = el('div', 'fm-card-title');
     const cardSwatches = el('div', 'br-card-swatches');
     const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons');
+    const cardButtons = el('div', 'fm-card-buttons ui-btn-row');
     const leave = button(
       'Back to camp',
       () => {

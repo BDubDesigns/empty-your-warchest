@@ -148,6 +148,24 @@
   min-width: 160px;
 }
 
+/* A row of buttons on a card (Back to camp · Next): they share its width, and a long label
+ * wraps onto two lines rather than pushing past the card's edge. */
+.ui-btn-row {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.ui-btn-row > .ui-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  padding-inline: var(--space-2);
+  white-space: normal;
+  text-wrap: balance;
+}
+
 /* Pressed: the face sinks onto its lip. A toggle that's on stays down, lit gold. */
 .ui-btn:not(:disabled, [aria-disabled='true']):active,
 .ui-btn[aria-pressed='true'] {

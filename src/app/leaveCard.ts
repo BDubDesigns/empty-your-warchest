@@ -24,7 +24,7 @@ export class LeaveCard implements LeavePrompt {
     this.#card.setAttribute('role', 'alertdialog');
     this.#title = make('div', 'leave-title');
     this.#text = make('div', 'leave-text');
-    const buttons = make('div', 'leave-buttons');
+    const buttons = make('div', 'leave-buttons ui-btn-row');
     this.#keep = uiButton('', {
       className: 'leave-button',
       onTap: () => this.#answer?.(false),

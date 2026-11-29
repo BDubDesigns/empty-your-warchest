@@ -2204,7 +2204,7 @@ export class Siege3DView implements ScreenView {
     const cardStars = el('div', 'w3d-stars sg-card-stars');
     const cardTitle = el('div', 'sg-card-title');
     const cardText = el('div', 'sg-card-text');
-    const cardButtons = el('div', 'sg-card-buttons');
+    const cardButtons = el('div', 'sg-card-buttons ui-btn-row');
     const leave = button(
       'Back to camp',
       () => {
@@ -2226,7 +2226,7 @@ export class Siege3DView implements ScreenView {
     confirm.setAttribute('aria-label', 'Withdraw from the siege?');
     const confirmTitle = el('div', 'sg-card-title', 'Withdraw from the siege?');
     const confirmText = el('div', 'sg-card-text');
-    const confirmButtons = el('div', 'sg-card-buttons');
+    const confirmButtons = el('div', 'sg-card-buttons ui-btn-row');
     const keepFighting = button('Keep fighting', () => {
       this.#answerWithdraw(false);
     });

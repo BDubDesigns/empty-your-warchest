@@ -874,7 +874,7 @@ export class Fletching3DView implements ScreenView {
     const cardStars = el('div', 'w3d-stars fm-card-stars');
     const cardTitle = el('div', 'fm-card-title');
     const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons');
+    const cardButtons = el('div', 'fm-card-buttons ui-btn-row');
     const leave = button(
       'Back to camp',
       () => {

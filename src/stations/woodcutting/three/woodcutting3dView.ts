@@ -3644,7 +3644,7 @@ export class Woodcutting3DView implements ScreenView {
       { size: 'sm', className: 'w3d-fell-rest' },
     );
     fellRest.hidden = true;
-    const summaryButtons = el('div', 'w3d-summary-buttons');
+    const summaryButtons = el('div', 'w3d-summary-buttons ui-btn-row');
     summaryButtons.append(leave, next);
     summary.append(
       summaryTitle,

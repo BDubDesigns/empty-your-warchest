@@ -1642,7 +1642,7 @@ export class Splitting3DView implements ScreenView {
     const cardStars = el('div', 'w3d-stars sp-card-stars');
     const cardTitle = el('div', 'sp-card-title');
     const cardText = el('div', 'sp-card-text');
-    const cardButtons = el('div', 'sp-card-buttons');
+    const cardButtons = el('div', 'sp-card-buttons ui-btn-row');
     const leave = button(
       'Back to camp',
       () => {
