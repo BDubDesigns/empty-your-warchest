@@ -2,7 +2,7 @@
  * Tray (tray.ts): a dark wood board with gold trim that holds a row of chips. It hugs its chips
  * and centres; a row too wide for the screen scrolls sideways inside it, with a thin gold scroll
  * bar of our own along the bottom (only drawn when it scrolls). Its gaps are fixed: chips sit
- * --space-2 apart and --space-2 in from the trim.
+ * --space-2 apart and --pad-tray in from the trim.
  *
  * In a HUD zone (hud.ts) it sits in the flow; .hud-tray-fit (fitTray) docks it on the scene
  * instead, where the station's own .xx-dock class sets only how far from the top or bottom.
@@ -40,7 +40,7 @@
   justify-content: safe center;
   align-items: stretch;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: var(--pad-tray);
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -55,7 +55,7 @@
 
 /* Scrolling: the row fades at its ends, and leaves room for the scroll bar under it. */
 .hud-tray[data-overflow='true'] > .hud-tray-row {
-  padding-bottom: calc(var(--space-2) + var(--hud-track-height) + var(--hud-track-gap));
+  padding-bottom: calc(var(--pad-tray) + var(--hud-track-height) + var(--hud-track-gap));
   mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
 }
 

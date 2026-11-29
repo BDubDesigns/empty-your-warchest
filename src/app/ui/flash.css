@@ -32,11 +32,11 @@
 }
 
 .ui-flash-xl {
-  font-size: 40px;
+  font-size: var(--text-shout);
 }
 
 .ui-flash-callout {
-  font-size: 30px;
+  font-size: var(--text-callout);
   animation: ui-callout var(--motion-callout) ease-out forwards;
 }
 

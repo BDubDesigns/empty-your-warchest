@@ -5,6 +5,7 @@ import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
 import {
+  cssPx,
   fillCardStars,
   fitTray,
   tokens,
@@ -1381,7 +1382,8 @@ export class Firemaking3DView implements ScreenView {
       this.#element,
       tray instanceof HTMLElement ? tray : undefined,
       below,
-      tokens.space.hud,
+      // The gap as it is now: smaller when the HUD is compact.
+      cssPx(this.#element, '--hud-gap', tokens.space.hud),
     );
   }
 

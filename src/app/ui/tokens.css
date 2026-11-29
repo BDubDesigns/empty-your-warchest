@@ -48,6 +48,11 @@
   --text-lg: 18px;
   --text-xl: 22px;
   --text-xxl: 28px;
+  --text-icon-sm: 18px;
+  --text-icon: 24px;
+  --text-icon-lg: 28px;
+  --text-callout: 30px;
+  --text-shout: 40px;
   --size-button-sm: 44px;
   --size-button: 56px;
   --size-button-lg: 64px;
@@ -55,6 +60,22 @@
   --size-chip: 52px;
   --size-tag: 30px;
   --size-touch: 40px;
+  --size-wide: 160px;
+  --size-level-bar: 38px;
+  --size-star: 48px;
+  --pad-button: 16px;
+  --pad-button-sm: 12px;
+  --pad-tag: 8px;
+  --pad-chip-y: 4px;
+  --pad-chip-x: 8px;
+  --pad-hint-y: 6px;
+  --pad-hint-x: 12px;
+  --pad-pill-y: 4px;
+  --pad-pill-x: 12px;
+  --pad-tray: 8px;
+  --pad-card: 16px;
+  --pad-card-top: 24px;
+  --pad-card-gap: 10px;
   --shadow-raised: 0 3px 0 #1a120a, 0 5px 10px rgb(0 0 0 / 0.35);
   --shadow-pressed: 0 1px 0 #1a120a, 0 2px 4px rgb(0 0 0 / 0.3);
   --shadow-panel: 0 4px 12px rgb(0 0 0 / 0.45);
@@ -71,4 +92,88 @@
   --motion-callout: 2500ms;
   --motion-star-pop: 600ms;
   --motion-star-stagger: 180ms;
+}
+
+/* Compact: a short or narrow screen, unless the page forces regular (Debug → UI kit). */
+@media (max-height: 719.98px), (max-width: 379.98px) {
+  :root:not([data-density='regular']) {
+    --space-1: 3px;
+    --space-2: 6px;
+    --space-3: 8px;
+    --space-4: 12px;
+    --space-5: 16px;
+    --hud-gap: 8px;
+    --text-sm: 12px;
+    --text-md: 13px;
+    --text-lg: 16px;
+    --text-xl: 19px;
+    --text-xxl: 24px;
+    --text-icon-sm: 16px;
+    --text-icon: 20px;
+    --text-icon-lg: 24px;
+    --text-callout: 26px;
+    --text-shout: 34px;
+    --size-button-sm: 40px;
+    --size-button: 46px;
+    --size-button-lg: 52px;
+    --size-icon: 44px;
+    --size-chip: 44px;
+    --size-wide: 132px;
+    --size-level-bar: 34px;
+    --size-star: 38px;
+    --pad-button: 10px;
+    --pad-button-sm: 8px;
+    --pad-tag: 6px;
+    --pad-chip-y: 3px;
+    --pad-chip-x: 5px;
+    --pad-hint-y: 4px;
+    --pad-hint-x: 8px;
+    --pad-pill-y: 3px;
+    --pad-pill-x: 9px;
+    --pad-tray: 5px;
+    --pad-card: 12px;
+    --pad-card-top: 16px;
+    --pad-card-gap: 6px;
+  }
+}
+
+/* Compact forced, on any screen. */
+:root[data-density='compact'] {
+  --space-1: 3px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --hud-gap: 8px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 16px;
+  --text-xl: 19px;
+  --text-xxl: 24px;
+  --text-icon-sm: 16px;
+  --text-icon: 20px;
+  --text-icon-lg: 24px;
+  --text-callout: 26px;
+  --text-shout: 34px;
+  --size-button-sm: 40px;
+  --size-button: 46px;
+  --size-button-lg: 52px;
+  --size-icon: 44px;
+  --size-chip: 44px;
+  --size-wide: 132px;
+  --size-level-bar: 34px;
+  --size-star: 38px;
+  --pad-button: 10px;
+  --pad-button-sm: 8px;
+  --pad-tag: 6px;
+  --pad-chip-y: 3px;
+  --pad-chip-x: 5px;
+  --pad-hint-y: 4px;
+  --pad-hint-x: 8px;
+  --pad-pill-y: 3px;
+  --pad-pill-x: 9px;
+  --pad-tray: 5px;
+  --pad-card: 12px;
+  --pad-card-top: 16px;
+  --pad-card-gap: 6px;
 }
