@@ -2240,12 +2240,9 @@ export const castleSchema = z.object({
   /**
    * The alarm bell: a timber frame `size` (width, height), its bell `bell` m across. Its rope
    * hangs from the bell to where its ringer stands, `rope` m from the frame's middle (along the
-   * frame, and out of it), turned with it.
+   * frame, and out of it), turned with it. Where it stands is one of the anchors' bell spots.
    */
   bell: z.object({
-    id,
-    at: castlePoint,
-    turn: z.number().default(0),
     size: z.tuple([positive, positive]),
     bell: positive,
     rope: castlePoint,
@@ -2257,7 +2254,8 @@ export const castleSchema = z.object({
    * What the siege plays with: the windows the captain shows at (a building's side, storey and
    * module, counted from 0 as its facade is), the places the spear rack may stand (props; a siege
    * picks one), the guards' ways round, their lookouts on the towers (standing `at` m from a
-   * tower's middle, on its top), and the ways from their posts to the alarm bell's rope.
+   * tower's middle, on its top), the ways from their posts into the courtyard toward the alarm
+   * bell, and the spots the bell may stand at (a siege picks one).
    */
   anchors: z.object({
     captainWindows: z
@@ -2275,7 +2273,10 @@ export const castleSchema = z.object({
       z.object({ id, loop: z.boolean(), points: z.array(castleWaypointSchema).min(2) }),
     ),
     lookouts: z.array(z.object({ id, tower: id, at: castlePoint })).default([]),
-    /** The ways to the bell's rope, from the guards' posts (see the route waypoints). */
+    /**
+     * The ways toward the bell, from the guards' posts down into the courtyard (see the route
+     * waypoints): each bell spot's runner goes on from where they end, across to its rope.
+     */
     bellRoutes: z
       .array(
         z.object({
@@ -2286,6 +2287,22 @@ export const castleSchema = z.object({
         }),
       )
       .default([]),
+    /**
+     * Where the alarm bell may stand (a siege picks one from its seed): its frame's middle on the
+     * courtyard's ground, turned `turn` degrees, and `approach`, the way across the courtyard
+     * (points on its ground) from where each of the bell routes ends to its rope.
+     */
+    bellSpots: z
+      .array(
+        z.object({
+          id,
+          name,
+          at: castlePoint,
+          turn: z.number().default(0),
+          approach: z.array(castlePoint).default([]),
+        }),
+      )
+      .min(1),
   }),
   vantages: z.array(castleVantageSchema).min(1),
   /** The castle's own stonework (drawn in code) in the kit's materials. */

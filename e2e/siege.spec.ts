@@ -222,6 +222,9 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
   const looks = (started?.data?.guards as { look?: string }[]).map((guard) => guard.look);
   expect(looks.length).toBeGreaterThan(0);
   for (const look of looks) expect(characters.guards).toContain(look);
+  // Where the bell stands: one of the castle's spots, picked from the seed.
+  expect(castle.anchors.bellSpots.map((spot) => spot.id)).toContain(started?.data?.bellSpot);
+  expect(started?.data?.bellSpotFrom).toBe('seed');
   // Withdraw asked twice: kept fighting, then confirmed.
   expect(
     exported.events
@@ -270,8 +273,12 @@ test('Siege: a spear alerts the guards, a runner rings the bell, and reinforceme
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // Every guard hears the first spear and reacts at once; the runner is quick, and so are the
-  // reinforcements (a second of round time: CI draws in software, where round time runs slow).
+  // Debug stands the bell behind the keep, the longest run. Every guard hears the first spear and
+  // reacts at once; the runner is quick, and so are the reinforcements (a second of round time: CI
+  // draws in software, where round time runs slow).
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.siege.bellSpot', 'behind_keep');
+  });
   await openTent(page, 60, 0, {
     alertSpearRadius: 500,
     reactSeconds: 0,

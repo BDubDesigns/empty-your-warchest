@@ -28,7 +28,7 @@ export type BodyShape =
 export interface PartBody {
   id: string;
   kind: SiegePartKind;
-  /** The wall, tower, building or bell it belongs to (the prop, for the spear rack). */
+  /** The wall, tower, building or bell spot it belongs to (the prop, for the spear rack). */
   owner: string;
   /** Its frame: its foot's middle, turned `turn` radians about y. */
   foot: Vec3;
@@ -81,21 +81,25 @@ function standing(size: readonly number[], foot: Vec3 = [0, 0, 0], turn = 0): Bo
 }
 
 /**
- * The castle's bodies, from its layout: every part that can come apart (and the spear rack the
- * round keeps, `rack`), and the solid rest. Each part's body is `gap` m short of it along the way
- * it meets its neighbours, so a loose one slides free.
+ * The castle's bodies, from its layout: every part that can come apart (the bell only at the spot
+ * the round keeps, `bell`, and the spear rack it keeps, `rack`), and the solid rest. Each part's
+ * body is `gap` m short of it along the way it meets its neighbours, so a loose one slides free.
  */
 export function castleBodies(
   castle: Castle,
   layout: CastleLayout,
   bodies: Siege['bodies'],
   rack: string | undefined,
+  bell: string | undefined,
 ): CastleBodies {
   const gap = bodies.gap;
   const { wall: w, details } = castle;
   const parts: PartBody[] = [];
   const index = new Map<string, number>();
-  const breakable = layout.parts.filter((part) => castleBreakableKinds.includes(part.kind));
+  const breakable = layout.parts.filter(
+    (part) =>
+      castleBreakableKinds.includes(part.kind) && (part.kind !== 'bell' || part.owner === bell),
+  );
   breakable.forEach((part, at) => index.set(part.id, at));
   const of = (id: string) => index.get(id);
   const solidWall = (id: string) => castle.walls.find((wall) => wall.id === id)?.solid ?? false;

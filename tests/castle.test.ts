@@ -60,7 +60,7 @@ describe('the castle', () => {
 
   it('puts the captain at windows in the keep, the bell and spear racks in the courtyard', () => {
     const layout = layoutCastle(castle);
-    const { captainWindows, spearRacks, bell, lookouts } = layout.anchors;
+    const { captainWindows, spearRacks, bellSpots, lookouts } = layout.anchors;
     expect(captainWindows).toHaveLength(castle.anchors.captainWindows.length);
     const keep = layout.buildings.find((building) => building.id === 'keep');
     expect(keep).toBeDefined();
@@ -76,7 +76,11 @@ describe('the castle', () => {
       expect(y).toBeLessThan(keep?.height ?? 0);
     }
     expect(spearRacks.length).toBeGreaterThan(1);
-    for (const point of [...spearRacks.map((rack) => rack.at), bell.at]) {
+    expect(bellSpots.length).toBeGreaterThan(1);
+    for (const point of [
+      ...spearRacks.map((rack) => rack.at),
+      ...bellSpots.map((spot) => spot.at),
+    ]) {
       expect(insidePolygon([point[0], point[2]], layout.outline)).toBe(true);
     }
     // Lookouts stand on their towers' tops.
@@ -146,7 +150,8 @@ describe('the castle', () => {
       }
     }
     expect(of('keep', 'roof')).toHaveLength(1);
-    expect(of(castle.bell.id, 'bell')).toHaveLength(1);
+    // A bell at each of its spots (a siege keeps one).
+    for (const spot of castle.anchors.bellSpots) expect(of(spot.id, 'bell')).toHaveLength(1);
   });
 
   it('builds the gatehouse of blocks: two piers and the stonework over the gate, in rows', () => {
@@ -350,22 +355,81 @@ describe('a castle that does not hold together', () => {
     ).toContain('Walks through a building (point 0)');
   });
 
-  it('lays each way to the bell from its post to the rope, through towers by their walks', () => {
+  it('lays each way to each bell spot from its post to its rope, through towers by their walks', () => {
     const layout = layoutCastle(castle);
-    const rope = layout.anchors.bell.rope;
-    for (const route of layout.anchors.bellRoutes) {
-      expect(route.points.at(-1)?.at).toEqual(rope);
-      expect(route.points.at(-2)?.level).toBe('ground');
+    for (const spot of layout.anchors.bellSpots) {
+      expect(spot.routes).toHaveLength(castle.anchors.bellRoutes.length);
+      for (const route of spot.routes) {
+        expect(route.points.at(-1)?.at).toEqual(spot.rope);
+        expect(route.points.at(-2)?.level).toBe('ground');
+      }
+      // From the right of the gate: through the gatehouse and the south-west tower, down the
+      // stair, and across the courtyard by the spot's approach.
+      const right = spot.routes.find((route) => route.from.includes('front_right_walk'));
+      expect(right?.points.flatMap((point) => point.tower ?? [])).toEqual([
+        'gatehouse',
+        'south_west',
+      ]);
+      expect(right?.points.some((point) => point.stair === 'west_stair')).toBe(true);
+      const approach = castle.anchors.bellSpots.find((entry) => entry.id === spot.id)?.approach;
+      expect(
+        right?.points.slice(-1 - (approach?.length ?? 0), -1).map((point) => point.at),
+      ).toEqual(approach?.map(([x, z]) => [x, 0, z]));
     }
-    // From the right of the gate: through the gatehouse and the south-west tower, down the stair.
-    const right = layout.anchors.bellRoutes.find((route) =>
-      route.from.includes('front_right_walk'),
-    );
-    expect(right?.points.flatMap((point) => point.tower ?? [])).toEqual([
-      'gatehouse',
-      'south_west',
-    ]);
-    expect(right?.points.some((point) => point.stair === 'west_stair')).toBe(true);
+    // Each spot's ringer stands at its rope, `rope` from the frame's middle.
+    for (const spot of layout.anchors.bellSpots) {
+      const [x, , z] = spot.at;
+      expect(Math.hypot(spot.rope[0] - x, spot.rope[2] - z)).toBeCloseTo(
+        Math.hypot(...castle.bell.rope),
+      );
+    }
+  });
+
+  it('keeps each bell spot clear and its approach in the courtyard, its ids its own', () => {
+    const spot = (c: GameDataInput['castle'], id: string) => {
+      const found = c.anchors.bellSpots.find((entry) => entry.id === id);
+      if (!found) throw new Error(`No bell spot "${id}"`);
+      return found;
+    };
+    expect(
+      problemsWith((c) => {
+        spot(c, 'open_yard').at = [0, -8];
+      }),
+    ).toContain('Bell spot "open_yard" must stand in the courtyard, clear of walls and buildings');
+    expect(
+      problemsWith((c) => {
+        spot(c, 'open_yard').at = [6.5, 0.5];
+      }),
+    ).toContain('Bell spot "open_yard" stands on prop "spear_rack"');
+    expect(
+      problemsWith((c) => {
+        spot(c, 'open_yard').at = [-15.5, 1];
+      }),
+    ).toContain('Bell spot "open_yard" stands on stair "west_stair"');
+    expect(
+      problemsWith((c) => {
+        spot(c, 'behind_keep').approach = [
+          [6.5, -2.5],
+          [0, -2.5],
+          [0, -13],
+        ];
+      }),
+    ).toContain('Walks through a building (from route "down_west_stair", point 7)');
+    expect(
+      problemsWith((c) => {
+        spot(c, 'behind_keep').approach = [[0, -8]];
+      }),
+    ).toContain('On the ground in the courtyard, clear of buildings');
+    expect(
+      problemsWith((c) => {
+        spot(c, 'behind_keep').id = 'open_yard';
+      }),
+    ).toContain('Duplicate id "open_yard"');
+    expect(
+      problemsWith((c) => {
+        spot(c, 'behind_keep').id = 'down_west_stair';
+      }),
+    ).toContain('Duplicate id "down_west_stair"');
   });
 
   it('never lets a way to the bell jump levels, leave a tower but by a walk, or loop', () => {

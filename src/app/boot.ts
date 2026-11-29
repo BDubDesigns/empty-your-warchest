@@ -42,10 +42,12 @@ import { checkBrews } from '../stations/brewing/logic/brew';
 import { firemakingFeel } from '../stations/firemaking/feel';
 import { fletchingFeel } from '../stations/fletching/feel';
 import {
+  bellSpotChoice,
   ghostChoice,
   hitBoxChoice,
   siegeFeel,
   warTentChoice,
+  type BellSpotSetting,
   type GhostLine,
   type HitBoxes,
   type WarTent,
@@ -89,6 +91,7 @@ export interface Booted {
     warTent: LiveChoice<WarTent>;
     siegeGhost: LiveChoice<GhostLine>;
     siegeHitBoxes: LiveChoice<HitBoxes>;
+    siegeBellSpot: LiveChoice<BellSpotSetting>;
   };
   haptics: Haptics;
   /** The graphics tier (high or low) every 3D screen draws at; Debug → Graphics. */
@@ -180,6 +183,7 @@ export async function bootGame(buildLabel: string): Promise<Booted> {
     warTent: warTentChoice(localStorageStore()),
     siegeGhost: ghostChoice(localStorageStore()),
     siegeHitBoxes: hitBoxChoice(localStorageStore()),
+    siegeBellSpot: bellSpotChoice(data.castle.anchors.bellSpots, localStorageStore()),
   };
   const haptics = new Haptics(choices.vibration);
   const graphics = new GraphicsSettings(data.graphics, localStorageStore(), logger, deviceHints());
