@@ -46,7 +46,9 @@ function collapse(cuts: boolean) {
       finish: () => undefined,
       onEvent: () => undefined,
     },
-    { aimed: 10, seed: 21 },
+    // The bell where it stood when these numbers were measured (a different set of bodies plays
+    // the collapse out differently).
+    { aimed: 10, seed: 21, bellSpot: 'west_yard' },
   );
   const steps: number[] = [];
   const step = () => {

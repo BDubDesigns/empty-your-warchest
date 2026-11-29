@@ -224,8 +224,9 @@ export const siege = {
     hideMaxSeconds: 5,
     peekMinSeconds: 1.5,
     peekMaxSeconds: 2.5,
-    // From the front battlement to the rope is about 45 m (the left of the gate) to 70 m (the
-    // right): 13 to 20 s at a run, time for a volley or two at him.
+    // From the front battlement to the rope is about 45 m (the left of the gate, the bell in the
+    // west yard) to 105 m (the south-east tower, the bell behind the keep): 13 to 30 s at a run,
+    // time for a volley or two at him.
     runnerDelaySeconds: 1.5,
     runnerSpeed: 3.5,
     reinforcementSeconds: 120,
