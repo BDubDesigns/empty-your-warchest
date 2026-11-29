@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { measureBand, screenY, fitToBand, type Band } from '../../../app/cameraFit';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
@@ -300,7 +301,7 @@ export class Firemaking3DView implements ScreenView {
    */
   #planFit = { lift: VIEWS.plan.lift, zoom: 1 };
   /** The free band, in px from the top of the screen, re-measured now and then. */
-  #band = { top: 0, bottom: 0, at: -Infinity };
+  #band: Band = { top: 0, bottom: 0, at: -Infinity };
   #shownStage: number[] = [];
   #previewKey = '';
   #flashText: { text: string; until: number } | undefined;
@@ -1350,39 +1351,38 @@ export class Firemaking3DView implements ScreenView {
     if (width === 0 || height === 0) return;
     const now = performance.now();
     if (now - this.#band.at > 250) this.#measureBand();
-    const { top, bottom } = this.#band;
-    if (bottom - top < 40) return;
-    this.#camera.updateMatrixWorld();
-    const toPx = (point: THREE.Vector3) => ((1 - point.project(this.#camera).y) / 2) * height;
-    const back = toPx(new THREE.Vector3(0, 0.3, -TRENCH_DEPTH_Z / 2 - TRENCH_MARGIN));
-    const front = toPx(this.#handle.getWorldPosition(new THREE.Vector3()));
-    const span = front - back;
-    const room = bottom - top;
+    const camera = this.#camera;
+    const back = screenY(
+      camera,
+      new THREE.Vector3(0, 0.3, -TRENCH_DEPTH_Z / 2 - TRENCH_MARGIN),
+      height,
+    );
+    const front = screenY(camera, this.#handle.getWorldPosition(new THREE.Vector3()), height);
     const view = this.#view;
     // Where the camera should head (it eases there in #updateCamera), worked out from where it is
-    // now, so it doesn't overshoot. Too tall for the band: step back (never in past the plain
-    // view).
-    const current = view.distance / (VIEWS.plan.distance * this.#fit);
-    const zoom = Math.min(Math.max(current * (span / room), 1), MAX_PLAN_ZOOM);
-    // Then centre it in the band (or, if it still can't fit, keep its back clear of the tray):
-    // lifting the view moves the picture up by lift × height.
-    const off = span <= room ? (back + front) / 2 - (top + bottom) / 2 : back - top;
-    this.#planFit = { lift: view.lift + off / height, zoom };
+    // now, so it doesn't overshoot.
+    const zoom = view.distance / (VIEWS.plan.distance * this.#fit);
+    const fit = fitToBand(
+      back,
+      front,
+      this.#band,
+      { zoom, lift: view.lift, height },
+      MAX_PLAN_ZOOM,
+    );
+    if (fit) this.#planFit = fit;
   }
 
   /** The free band for the planning view: under the top tray (or the level bar), over the hint. */
   #measureBand(): void {
-    const box = this.#element.getBoundingClientRect();
     const ui = this.#ui;
-    const gap = tokens.space.hud;
     const tray = ui.sizes.closest('.hud-tray');
-    const above = tray instanceof HTMLElement && tray.offsetParent ? tray : undefined;
     const below = [ui.hint, ui.heat].find((element) => element.offsetParent !== null);
-    this.#band = {
-      top: (above ? above.getBoundingClientRect().bottom - box.top : 0) + gap,
-      bottom: (below ? below.getBoundingClientRect().top - box.top : box.height) - gap,
-      at: performance.now(),
-    };
+    this.#band = measureBand(
+      this.#element,
+      tray instanceof HTMLElement ? tray : undefined,
+      below,
+      tokens.space.hud,
+    );
   }
 
   #resize(): void {
