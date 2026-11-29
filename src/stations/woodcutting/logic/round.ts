@@ -4,6 +4,8 @@ import type {
   WoodcuttingFeel,
   WoodcuttingFellRest,
   WoodcuttingForage,
+  WoodcuttingTutorial,
+  WoodcuttingTutorialRetry,
 } from '../../../data';
 import { angleBeforeLift, nudgeAim, type AimSample } from './aim';
 import {
@@ -18,6 +20,7 @@ import {
 } from './chain';
 import { fallTimeToReach, fallTimeToTilt, rollTime } from './fall';
 import { fellRestSteps } from './fellRest';
+import { TutorialGuide } from './tutorial';
 import {
   addDrops,
   forageChain,
@@ -81,6 +84,11 @@ export type RoundPhase =
       swing: RoundSwing | undefined;
     }
   | { kind: 'falling' }
+  /**
+   * A tutorial try that missed: its trees lie where they fell until `until` (round time), then
+   * stand back up and the lesson goes again. `cabin`: it hit the cabin.
+   */
+  | { kind: 'retry'; until: number; cabin: boolean; trees: string[] }
   | { kind: 'cleared' }
   /** A chain crashed into the cabin: its logs are lost and the round is over. */
   | { kind: 'crashed' };
@@ -125,6 +133,12 @@ export type RoundEvent =
    * banked `logs`, with what they foraged. The round is over.
    */
   | { type: 'felledRest'; steps: FallStep[]; logs: number; forage: ChainForage }
+  /** A tutorial try missed (`trees` it knocked over; `cabin`: it hit the cabin): nothing banks. */
+  | { type: 'missed'; trees: string[]; cabin: boolean }
+  /** The missed try's trees stood back up (and its boulders went back): the lesson goes again. */
+  | { type: 'reset' }
+  /** The tutorial's last lesson passed (its logs banked just before). */
+  | { type: 'tutorialDone'; tutorial: WoodcuttingTutorial }
   | { type: 'cleared' };
 
 export interface RoundHooks {
@@ -157,6 +171,12 @@ export interface RoundHooks {
   stars?: StarThresholds & { par: number; bonus: StarBonus; cabinCap: number };
   /** Fell the rest, once the round has enough stars. Without it, it's never offered. */
   fellRest?: WoodcuttingFellRest;
+  /**
+   * A guided tutorial: only its lesson's tree can be picked, and a try that misses (or hits the
+   * cabin) banks nothing and goes again after `tutorialRetry`'s seconds.
+   */
+  tutorial?: WoodcuttingTutorial;
+  tutorialRetry?: WoodcuttingTutorialRetry;
 }
 
 /** Why a round ended. */
@@ -200,6 +220,10 @@ export class WoodcuttingRound {
   #paid = new Set<string>();
   /** What the falling chain forages, banked with it. */
   #chainForage: ChainForage | undefined;
+  /** The tutorial's lessons, in a tutorial round. */
+  #guide: TutorialGuide | undefined;
+  /** How the clearing was when this lesson started, for a missed try to go back to. */
+  #lessonStart: { clearing: Clearing; paid: Set<string> } | undefined;
 
   constructor(clearing: Clearing, hooks: RoundHooks, seed: number) {
     this.clearing = clearing;
@@ -233,6 +257,11 @@ export class WoodcuttingRound {
     if (!stars) return 0;
     const earned = starsFor(this.logs, stars.par, stars);
     return this.crashed ? Math.min(earned, stars.cabinCap) : earned;
+  }
+
+  /** The tutorial's lessons, in a tutorial round. */
+  get guide(): TutorialGuide | undefined {
+    return this.#guide;
   }
 
   /** The round hit the cabin. */
@@ -358,12 +387,14 @@ export class WoodcuttingRound {
     this.#bonusLogs = 0;
     this.#startedAt = this.now;
     this.phase = { kind: 'pick' };
+    const tutorial = this.#hooks.tutorial;
     this.#log('woodcutting.roundStart', {
       clearing: this.clearing.id,
       trees: this.clearing.trees.length,
       seed,
       par: this.par,
       view: this.#hooks.view,
+      ...(tutorial && { tutorial: tutorial.id }),
       forage: {
         mossyTrees: [...this.forage.trees].filter(([, drop]) => drop.moss > 0).map(([id]) => id),
         mushroomTrees: [...this.forage.trees]
@@ -378,6 +409,9 @@ export class WoodcuttingRound {
       },
       feel: this.feel,
     });
+    // After the round's own start: its lessons log as they go.
+    this.#guide = tutorial ? new TutorialGuide(tutorial, this.#hooks.logger) : undefined;
+    this.#lessonStart = { clearing: this.clearing, paid: new Set() };
   }
 
   // Aiming
@@ -391,6 +425,12 @@ export class WoodcuttingRound {
       return;
     }
     if (phase.kind !== 'pick' && phase.kind !== 'aim') return;
+    // A lesson is about one tree: the others wait their turn.
+    const guide = this.#guide;
+    if (guide && !guide.canPick(treeId)) {
+      this.#log('woodcutting.lessonOtherTree', { lesson: guide.lesson?.id, tree: treeId });
+      return;
+    }
     this.phase = {
       kind: 'aim',
       tree: treeId,
@@ -447,6 +487,7 @@ export class WoodcuttingRound {
       aimSeconds: Math.round((this.now - phase.startedAt) * 10) / 10,
       adjustments: phase.adjustments,
     });
+    this.#guide?.tryAt(phase.tree, phase.angle);
     this.phase = {
       kind: 'chop',
       tree: phase.tree,
@@ -531,6 +572,8 @@ export class WoodcuttingRound {
       if (phase.swing && this.now - phase.swing.at >= this.feel.swingSeconds) this.#impact();
     } else if (phase.kind === 'falling') {
       this.#advanceFall();
+    } else if (phase.kind === 'retry' && this.now >= phase.until) {
+      this.#resetLesson();
     }
   }
 
@@ -717,8 +760,45 @@ export class WoodcuttingRound {
     this.#chain = undefined;
     this.rollers = [];
     if (chain) this.clearing = afterChain(this.clearing, chain);
-    if (chain && hitsCabin(chain)) this.#lose();
+    const cabin = chain !== undefined && hitsCabin(chain);
+    // A tutorial try only counts if it did the lesson; a cabin hit there is just a miss.
+    const guide = this.#guide;
+    if (guide && !guide.finished) {
+      const felled = this.fallers.map((faller) => faller.step.tree);
+      if (guide.judge(felled, cabin, this.#chainForage?.patches ?? []) === 'retry') {
+        this.#miss(felled, cabin);
+        return;
+      }
+      this.#bank(guide.finished);
+      return;
+    }
+    if (cabin) this.#lose();
     else this.#bank();
+  }
+
+  /** A missed tutorial try: nothing banks, and its trees stand back up after a moment. */
+  #miss(trees: string[], cabin: boolean): void {
+    this.fallers = [];
+    this.#chainForage = undefined;
+    const retry = this.#hooks.tutorialRetry;
+    const wait = (cabin ? retry?.cabinSeconds : retry?.seconds) ?? 0;
+    this.phase = { kind: 'retry', until: this.now + wait, cabin, trees };
+    this.#hooks.onEvent?.({ type: 'missed', trees, cabin });
+    if (wait <= 0) this.#resetLesson();
+  }
+
+  /** The lesson goes again: its trees stand, the boulders and forage are as it started. */
+  #resetLesson(): void {
+    const phase = this.phase;
+    if (phase.kind !== 'retry') return;
+    const start = this.#lessonStart;
+    if (start) {
+      this.clearing = start.clearing;
+      this.#paid = new Set(start.paid);
+    }
+    for (const tree of phase.trees) this.standing.add(tree);
+    this.phase = { kind: 'pick' };
+    this.#hooks.onEvent?.({ type: 'reset' });
   }
 
   #lose(): void {
@@ -742,7 +822,8 @@ export class WoodcuttingRound {
     this.#end('cabin');
   }
 
-  #bank(): void {
+  /** Banks the chain that's down. `lessonsDone`: it passed a tutorial's last lesson. */
+  #bank(lessonsDone = false): void {
     const trees = this.fallers.length;
     this.fallers = [];
     const logs = this.#hooks.bank(chainLogs(trees, this.#hooks.chainExponent ?? 1), trees);
@@ -763,7 +844,13 @@ export class WoodcuttingRound {
       });
     }
     this.#hooks.onEvent?.({ type: 'banked', trees, logs, forage });
-    if (this.standing.size === 0) {
+    // The next lesson starts from the clearing as this one left it.
+    this.#lessonStart = { clearing: this.clearing, paid: new Set(this.#paid) };
+    const tutorialDone = lessonsDone && this.#guide !== undefined;
+    if (tutorialDone && this.#guide) {
+      this.#hooks.onEvent?.({ type: 'tutorialDone', tutorial: this.#guide.tutorial });
+    }
+    if (this.standing.size === 0 || tutorialDone) {
       this.phase = { kind: 'cleared' };
       this.#end('cleared');
       this.#hooks.onEvent?.({ type: 'cleared' });

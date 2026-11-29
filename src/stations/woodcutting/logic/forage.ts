@@ -35,6 +35,19 @@ export interface ChainForage {
  * and the mushroom patches placed on open ground.
  */
 export function seedForage(clearing: Clearing, rules: WoodcuttingForage, seed: number): Forage {
+  // A hand-made clearing's forage is laid out by hand: exactly that, every time.
+  const authored = clearing.forage;
+  if (authored) {
+    return {
+      trees: new Map(
+        authored.trees
+          .filter((entry) => entry.moss > 0 || entry.mushrooms > 0)
+          .map((entry) => [entry.tree, { moss: entry.moss, mushrooms: entry.mushrooms }]),
+      ),
+      boulders: new Map(authored.boulders.map((entry) => [entry.boulder, entry.moss])),
+      patches: authored.patches.map((patch) => ({ ...patch, radius: rules.patches.radius })),
+    };
+  }
   const rng = new Rng(`${String(seed)}:forage`);
   const trees = new Map<string, { moss: number; mushrooms: number }>();
   for (const tree of clearing.trees) {

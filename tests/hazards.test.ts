@@ -21,6 +21,9 @@ const DOWN = Math.PI / 2;
 
 /** Canopies of radius 20 from the base up, trunks of 5, boulders of 10 that roll 150. */
 const ROLL = { roll: 150, bounce: 0.5 };
+/** The level random clearings start bringing the cabin and boulders. */
+const HAZARDS_LEVEL = data.woodcutting.unlocks.find((unlock) => unlock.hazards)?.level ?? 1;
+
 function clearing(
   trees: Clearing['trees'],
   hazards: Partial<Pick<Clearing, 'boulders' | 'cabin'>> = {},
@@ -342,10 +345,10 @@ describe('a round with a boulder', () => {
 });
 
 describe('random clearings with hazards', () => {
-  it('always have a cabin among the trees, in reach of several, boulders, and trees clear of both', () => {
+  it('from level 10, always have a cabin among the trees, in reach of several, boulders, and trees clear of both', () => {
     const { generator } = data.woodcutting;
     for (let seed = 1; seed <= 15; seed++) {
-      const { clearing: c } = generateClearing(data.woodcutting, seed);
+      const { clearing: c } = generateClearing(data.woodcutting, seed, HAZARDS_LEVEL);
       const cabin = c.cabin;
       if (!cabin) throw new Error('No cabin');
       const gap = generator.cabin.fenceGap - 1;

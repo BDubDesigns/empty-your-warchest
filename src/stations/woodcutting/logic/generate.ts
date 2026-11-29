@@ -1,5 +1,11 @@
 import { Rng } from '../../../core';
-import type { Clearing, ClearingTree, GameData } from '../../../data';
+import {
+  byId,
+  type Clearing,
+  type ClearingTree,
+  type GameData,
+  type WoodcuttingTutorial,
+} from '../../../data';
 import { afterChain, hitsCabin, resolveFall, type BoulderRules } from './chain';
 import { chainLogs } from './score';
 import { forestAt } from './unlocks';
@@ -10,9 +16,12 @@ type WoodcuttingData = GameData['woodcutting'];
 export interface ClearingPlan {
   clearing: Clearing;
   par: number;
-  /** Seed the clearing was generated from; none for the hand-made tutorial. */
+  /** Seed the clearing was generated from; none for a hand-made tutorial. */
   seed?: number;
-  tutorial: boolean;
+  /** The guided tutorial this clearing is for, if it's one. */
+  tutorial?: WoodcuttingTutorial;
+  /** Whether this round has moss and mushrooms to forage (from their unlock, or laid out by hand). */
+  forage: boolean;
 }
 
 export interface BestChain {
@@ -86,15 +95,19 @@ export function boulderRules(woodcutting: {
   return { roll: woodcutting.feel.boulderRoll, bounce: woodcutting.feel.boulderBounce };
 }
 
-/** The hand-made first clearing, with its par. */
-export function tutorialPlan(woodcutting: WoodcuttingData): ClearingPlan {
-  const clearing = tutorialClearing(woodcutting);
-  const { chainExponent, generator } = woodcutting;
-  return {
-    clearing,
-    par: clearingPar(clearing, chainExponent, generator.aimSamples, boulderRules(woodcutting)),
-    tutorial: true,
-  };
+/**
+ * A tutorial's hand-made clearing. Its par is what its lessons bank, so finishing them all is a
+ * 3-star round.
+ */
+export function tutorialPlan(woodcutting: WoodcuttingData, id: string): ClearingPlan {
+  const tutorial = byId(woodcutting.tutorials, id);
+  const clearing = byId(woodcutting.clearings, tutorial.clearing);
+  const par = tutorial.lessons.reduce(
+    (sum, lesson) => sum + chainLogs(lesson.trees.length, woodcutting.chainExponent),
+    0,
+  );
+  // A hand-made clearing forages only what it lays out.
+  return { clearing, par, tutorial, forage: clearing.forage !== undefined };
 }
 
 /**
@@ -117,10 +130,11 @@ export function generateClearing(
     const clearing = layout(woodcutting, forest, rng, `random-${String(seed)}`);
     const all = new Set(clearing.trees.map((tree) => tree.id));
     const chain = bestChain(clearing, all, generator.aimSamples, rules)?.length ?? 0;
-    const reach = treesReachingCabin(clearing);
-    const good = chain >= generator.minBestChain && reach >= generator.cabin.reachTrees;
+    // Before the cabin unlocks there's none to bring into play.
+    const inPlay = !forest.hazards || treesReachingCabin(clearing) >= generator.cabin.reachTrees;
+    const good = chain >= generator.minBestChain && inPlay;
     // Settling for the best found: a cabin in play first, then the longest chain.
-    const score = (reach >= generator.cabin.reachTrees ? 1000 : 0) + chain;
+    const score = (inPlay ? 1000 : 0) + chain;
     if (!chosen || score > chosen.score) chosen = { clearing, score };
     if (good) break;
   }
@@ -129,19 +143,18 @@ export function generateClearing(
     clearing: chosen.clearing,
     par: clearingPar(chosen.clearing, chainExponent, generator.aimSamples, rules),
     seed,
-    tutorial: false,
+    forage: forest.forage,
   };
 }
 
-function tutorialClearing(woodcutting: WoodcuttingData): Clearing {
-  const clearing = woodcutting.clearings.find((entry) => entry.id === woodcutting.tutorialClearing);
-  if (!clearing) throw new Error(`No clearing "${woodcutting.tutorialClearing}" in data`);
-  return clearing;
+/** The clearing every random one is laid out on (its size and tree shape). */
+function baseClearing(woodcutting: WoodcuttingData): Clearing {
+  return byId(woodcutting.clearings, woodcutting.baseClearing);
 }
 
 /**
- * Lays out a clearing on the tutorial clearing's ground: the cabin among the trees, then boulders,
- * then trees, all kept apart and away from the edges.
+ * Lays out a clearing on the base clearing's ground: the cabin among the trees, then boulders,
+ * then trees, all kept apart and away from the edges. Before they unlock, no cabin or boulders.
  */
 function layout(
   woodcutting: WoodcuttingData,
@@ -149,21 +162,25 @@ function layout(
   rng: Rng,
   id: string,
 ): Clearing {
-  const shape = tutorialClearing(woodcutting);
+  const shape = baseClearing(woodcutting);
   const { generator } = woodcutting;
-  const cabin = placeCabin(shape, generator.cabin, rng);
+  const cabin = forest.hazards ? placeCabin(shape, generator.cabin, rng) : undefined;
   const toCabin = (x: number, y: number) =>
-    Math.hypot(
-      Math.max(Math.abs(x - cabin.x) - cabin.width / 2, 0),
-      Math.max(Math.abs(y - cabin.y) - cabin.depth / 2, 0),
-    );
+    cabin
+      ? Math.hypot(
+          Math.max(Math.abs(x - cabin.x) - cabin.width / 2, 0),
+          Math.max(Math.abs(y - cabin.y) - cabin.depth / 2, 0),
+        )
+      : Infinity;
   const spot = () => ({
     x: Math.round(rng.range(generator.margin, shape.width - generator.margin)),
     y: Math.round(rng.range(generator.margin, shape.height - generator.margin)),
   });
   const boulders: Clearing['boulders'] = [];
   const { radius, gap } = generator.boulders;
-  const boulderCount = rng.int(generator.boulders.count.min, generator.boulders.count.max);
+  const boulderCount = forest.hazards
+    ? rng.int(generator.boulders.count.min, generator.boulders.count.max)
+    : 0;
   for (let index = 0; index < boulderCount; index++) {
     for (let tries = 0; tries < 100; tries++) {
       const { x, y } = spot();
@@ -196,7 +213,17 @@ function layout(
       break;
     }
   }
-  return { ...shape, id, trees, boulders, cabin };
+  return {
+    id,
+    width: shape.width,
+    height: shape.height,
+    canopyRadius: shape.canopyRadius,
+    trunkRadius: shape.trunkRadius,
+    canopyStart: shape.canopyStart,
+    trees,
+    boulders,
+    ...(cabin && { cabin }),
+  };
 }
 
 /** The cabin, somewhere among the trees, turned either way, kept `fenceGap` from the fence. */

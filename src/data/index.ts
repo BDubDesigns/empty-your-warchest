@@ -2,6 +2,7 @@
 // Code reads these; it never repeats them.
 
 import { archery } from './archery';
+import { banner } from './banner';
 import { brewing } from './brewing';
 import { camp } from './camp';
 import { castle } from './castle';
@@ -53,6 +54,7 @@ export const rawGameData: GameDataInput = {
   farming,
   siege,
   warchest,
+  banner,
   workers,
   tuning,
   graphics,
