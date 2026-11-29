@@ -29,8 +29,11 @@ export function lessonText(
   const amount = (count: { min: number; max: number }, item: string) => {
     const name = (items.find((entry) => entry.id === item)?.name ?? item).toLowerCase();
     const plural = count.max === 1 ? name : name.endsWith('s') ? name : `${name}s`;
+    // Word joiners keep a range like "1–2" on one line (a line can break after an en dash).
     const range =
-      count.min === count.max ? String(count.min) : `${String(count.min)}–${String(count.max)}`;
+      count.min === count.max
+        ? String(count.min)
+        : `${String(count.min)}\u2060–\u2060${String(count.max)}`;
     return `${range} ${plural}`;
   };
   const values: Record<(typeof lessonPlaceholders)[number], string> = {
