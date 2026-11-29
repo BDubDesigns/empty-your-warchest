@@ -46,7 +46,11 @@ async function open(
     camp.x + camp.width * station.camp.x,
     camp.y + camp.height * station.camp.y,
   );
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${station.id}`);
+  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
+  // can take well over the default 5 s while the loading card shows.
+  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${station.id}`, {
+    timeout: 30_000,
+  });
 }
 
 /** Draws back and shoots at the hunting stand. */
@@ -254,7 +258,11 @@ test('siege: the bell timer stands still while the leave card is up, and runs on
 }) => {
   test.setTimeout(240_000);
   // A guard rings the bell on the first spear; the reinforcements are far off, so the round
-  // doesn't end while it's watched.
+  // doesn't end while it's watched. Debug stands the bell behind the keep: in the open yard (the
+  // seed's pick about one round in four) that first spear breaks the bell, which then never rings.
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.siege.bellSpot', 'behind_keep');
+  });
   await open(
     page,
     'siege',

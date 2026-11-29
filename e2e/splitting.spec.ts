@@ -43,7 +43,11 @@ async function openWorkbench(page: Page, logs: number, splittingXp = 0) {
     camp.x + camp.width * bench.camp.x,
     camp.y + camp.height * bench.camp.y,
   );
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${bench.id}`);
+  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
+  // can take well over the default 5 s while the loading card shows.
+  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${bench.id}`, {
+    timeout: 30_000,
+  });
 }
 
 /** One stroke of the pump: a quick swipe down past the stroke, then the finger lifts. */
