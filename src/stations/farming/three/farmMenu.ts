@@ -1,5 +1,6 @@
 import { cropById, cropsOpen, farmStation, growth, isRipe, ripeAt, type Game } from '../../../core';
 import type { Crop } from '../../../data';
+import { clockText } from '../../../app/clockText';
 
 /** What the menu and the pin picker need from the farm screen. */
 export interface FarmMenuDeps {
@@ -181,12 +182,6 @@ export class PinPicker {
 /** A pin's label: its crop's picture and name, or none. */
 function pinText(crop: Crop | undefined): string {
   return crop ? `${crop.icon} ${crop.name}` : '📌 Pin';
-}
-
-/** Minutes left as "4:05" (or "0:12"). */
-export function clockText(minutes: number): string {
-  const seconds = Math.max(Math.ceil(minutes * 60), 0);
-  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') {

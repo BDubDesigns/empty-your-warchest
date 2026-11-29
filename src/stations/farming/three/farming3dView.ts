@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clockText } from '../../../app/clockText';
 import { gpuOf } from '../../../app/deviceHints';
 import { groundMesh } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
@@ -48,7 +49,7 @@ import {
 import type { SweepEvent } from '../logic/sweep';
 import { WateringCan } from './can';
 import { Clods, Seeds } from './clods';
-import { clockText, FarmMenu, PinPicker } from './farmMenu';
+import { FarmMenu, PinPicker } from './farmMenu';
 import { COLORS, Field, type PlotLook } from './field';
 import { FLAT, type SoilShape } from './soil';
 import { DigTools } from './tools';
@@ -455,8 +456,8 @@ export class Farming3DView implements ScreenView {
 
   /** The farm's clock now (minutes): what's banked, plus what the work clock owes, live. */
   #now(): number {
-    const { game, work, clock } = this.#deps;
-    return game.farm.minutes + work.owedAt(clock.now());
+    const { work, clock } = this.#deps;
+    return work.farmAt(clock.now());
   }
 
   // Planting and harvesting
@@ -1524,6 +1525,7 @@ export class Farming3DView implements ScreenView {
       status = `${crop.icon} Re-water: +${String(this.#rules.rewater.bonus)} at harvest`;
       hint = 'Sweep the can over the mound · soak it evenly';
     } else if (mode === 'farm') {
+      // Every plot growing: no hint, the plots' countdowns say it all.
       hint =
         ripe > 0
           ? 'Swipe across the ripe crops to harvest'
@@ -1531,7 +1533,7 @@ export class Farming3DView implements ScreenView {
             ? 'Tap an empty plot to dig and plant it'
             : empty > 0
               ? 'No seeds: birds drop them at the Hunting stand'
-              : 'Growing…';
+              : '';
     }
     if (sweep && !sweep.result) {
       const stats = sweep.grid.stats();
@@ -1559,6 +1561,7 @@ export class Farming3DView implements ScreenView {
       seedKey,
       this.#crop,
       ripe,
+      empty,
       ready,
       round?.dig.tool,
       round?.dig.canPlant,
@@ -1583,7 +1586,8 @@ export class Farming3DView implements ScreenView {
     ui.tools.hidden = mode !== 'round' && mode !== 'rewater';
     ui.toolTray.hidden = !digging && ui.cancel.hidden;
     ui.menuButton.hidden = mode !== 'farm';
-    ui.seeds.hidden = mode !== 'farm';
+    // The seeds only while there's a plot free to plant.
+    ui.seeds.hidden = mode !== 'farm' || empty === 0;
     for (const { crop, button } of ui.seedButtons) {
       button.hidden = !open.includes(crop);
       const count = game.inventory.count(crop.seed);
@@ -1635,7 +1639,16 @@ export class Farming3DView implements ScreenView {
       tag.style.transform = `translate(${px(front.x)}, ${px(front.y)}) translate(-50%, -60%)`;
       tag.dataset.x = String(Math.round(middle.x));
       tag.dataset.y = String(Math.round(middle.y));
+      // The picture fills the board as the camera sees it, its text the data's share of it.
       const board = this.#project(this.#field.signBoard(spot.plot));
+      const left = this.#project(this.#field.signBoard(spot.plot, -1));
+      const right = this.#project(this.#field.signBoard(spot.plot, 1));
+      const { board: boardSize, text: textShare } = this.#rules.looks.sign;
+      const width = Math.hypot(right.x - left.x, right.y - left.y);
+      const height = (width * boardSize.h) / boardSize.w;
+      sign.style.width = px(width);
+      sign.style.height = px(height);
+      sign.style.fontSize = px(height * textShare);
       sign.style.transform = `translate(${px(board.x)}, ${px(board.y)}) translate(-50%, -50%)`;
       const entry = game.farm.plots[spot.plot];
       const pin = entry?.pin === undefined ? undefined : cropById(this.#rules, entry.pin);

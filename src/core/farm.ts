@@ -174,6 +174,26 @@ export function ripeAt(farming: Pick<Farming, 'crops' | 'growSpeed'>, planting: 
   return planting.plantedAt + growMinutes(farming, planting);
 }
 
+/**
+ * Farm minutes until the first of the `open` plots is ripe at `now`: 0 if one already is, and
+ * undefined if nothing is planted.
+ */
+export function nextRipe(
+  farming: Pick<Farming, 'crops' | 'growSpeed'>,
+  farm: Readonly<FarmState>,
+  open: number,
+  now: number,
+): number | undefined {
+  let soonest: number | undefined;
+  for (const plot of farm.plots.slice(0, open)) {
+    const planting = plot.planting;
+    if (!planting) continue;
+    const left = isRipe(farming, planting, now) ? 0 : ripeAt(farming, planting) - now;
+    soonest = soonest === undefined ? left : Math.min(soonest, left);
+  }
+  return soonest;
+}
+
 /** How far a planting has grown at `now` (farm minutes): 0 just sown, 1 ripe. It never dies. */
 export function growth(
   farming: Pick<Farming, 'crops' | 'growSpeed'>,
@@ -209,9 +229,12 @@ export function stageOf(stages: Farming['looks']['stages'], grown: number): Grow
   return grown >= stages.sprout ? 'sprout' : 'seed';
 }
 
-/** What a ripe planting gives: its crop's yield a seed, plus the re-watering's bonus. */
+/**
+ * What a ripe planting gives: its crop's yield a seed, plus the re-watering's bonus, each item
+ * worth the crop's own grow minutes (never the stars' quicker ones) of XP.
+ */
 export function harvestOf(
-  farming: Pick<Farming, 'crops' | 'rewater'>,
+  farming: Pick<Farming, 'crops' | 'rewater' | 'xpPerGrowMinute'>,
   plot: number,
   planting: Planting,
 ): Harvest {
@@ -223,7 +246,7 @@ export function harvestOf(
     crop: crop.id,
     item: crop.item,
     count,
-    xp: count * crop.xp,
+    xp: count * crop.growMinutes * farming.xpPerGrowMinute,
     seeds: planting.seeds,
     stars: planting.stars,
     rewatered,

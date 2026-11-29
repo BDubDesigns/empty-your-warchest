@@ -116,7 +116,10 @@ export class Field {
       }));
       this.#plots.push({ soil, key: '', plants });
     }
-    this.#signs = new Signposts(spots.map((spot) => this.signBase(spot.plot)));
+    this.#signs = new Signposts(
+      looks.sign,
+      spots.map((spot) => this.signBase(spot.plot)),
+    );
     this.group.add(this.#signs.group);
 
     // The plants, every plot's, one instanced draw a part.
@@ -168,16 +171,20 @@ export class Field {
   signBase(plot: number): THREE.Vector3 {
     const spot = this.#spots[plot];
     const size = this.#looks.plotSize;
+    const { inset } = this.#looks.sign;
     return new THREE.Vector3(
-      (spot?.x ?? 0) - size / 2 + 0.16,
+      (spot?.x ?? 0) - size / 2 + inset.x,
       this.#looks.bedHeight,
-      (spot?.z ?? 0) + size / 2 - 0.12,
+      (spot?.z ?? 0) + size / 2 - inset.z,
     );
   }
 
-  /** The middle of a plot's sign board (where its picture goes). */
-  signBoard(plot: number): THREE.Vector3 {
-    return this.signBase(plot).add(new THREE.Vector3(0, SIGN.post - SIGN.board.h / 2, 0.03));
+  /** The middle of a plot's sign board (where its picture goes), or one of its side edges. */
+  signBoard(plot: number, side: -1 | 0 | 1 = 0): THREE.Vector3 {
+    const { post, board } = this.#looks.sign;
+    return this.signBase(plot).add(
+      new THREE.Vector3((side * board.w) / 2, post - board.h / 2, 0.03),
+    );
   }
 
   /** Grid squares a side in each plot's soil (a graphics tier's). */
@@ -379,9 +386,6 @@ export class Field {
   }
 }
 
-/** The signpost's sizes (m): a post, and the board on it. */
-const SIGN = { post: 0.5, board: { w: 0.34, h: 0.22, d: 0.03 } } as const;
-
 /** A wooden signpost at each base: a post and a board, one draw each (hidden ones squashed). */
 class Signposts {
   readonly group = new THREE.Group();
@@ -393,15 +397,19 @@ class Signposts {
   /** A touch of lean, so each looks pushed in by hand. */
   readonly #lean = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, 0.12, 0.04));
 
-  constructor(bases: readonly THREE.Vector3[]) {
+  readonly #sign: Farming['looks']['sign'];
+
+  constructor(sign: Farming['looks']['sign'], bases: readonly THREE.Vector3[]) {
+    this.#sign = sign;
     this.#bases = bases;
+    const { post, postWidth, board } = sign;
     this.#posts = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.045, SIGN.post, 0.045).translate(0, SIGN.post / 2, 0),
+      new THREE.BoxGeometry(postWidth, post, postWidth).translate(0, post / 2, 0),
       new THREE.MeshLambertMaterial({ color: COLORS.post }),
       bases.length,
     );
     this.#boards = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(SIGN.board.w, SIGN.board.h, SIGN.board.d),
+      new THREE.BoxGeometry(board.w, board.h, board.d),
       new THREE.MeshLambertMaterial({ color: COLORS.sign }),
       bases.length,
     );
@@ -419,7 +427,8 @@ class Signposts {
     const scale = new THREE.Vector3().setScalar(on ? 1 : 0);
     this.#matrix.compose(base, this.#lean, scale);
     this.#posts.setMatrixAt(index, this.#matrix);
-    const board = new THREE.Vector3(0, SIGN.post - SIGN.board.h / 2, 0.03)
+    const { post, board: size } = this.#sign;
+    const board = new THREE.Vector3(0, post - size.h / 2, 0.03)
       .applyQuaternion(this.#lean)
       .add(base);
     this.#matrix.compose(board, this.#lean, scale);

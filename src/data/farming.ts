@@ -30,7 +30,6 @@ export const farming = {
       starter: 4,
       growMinutes: 10,
       yield: 1,
-      xp: 12,
       icon: '🌿',
       look: {
         shape: 'rosette',
@@ -51,7 +50,6 @@ export const farming = {
       starter: 4,
       growMinutes: 6,
       yield: 1,
-      xp: 10,
       icon: '🌻',
       look: {
         shape: 'stalk',
@@ -88,6 +86,9 @@ export const farming = {
   },
   // Brandon's: 1 star is the normal pace, 2 grow 15% faster, 3 grow 25% faster.
   growSpeed: { one: 1, two: 1.15, three: 1.25 },
+  // Brandon's, Nov 28: an item harvested pays 8 XP a minute its crop grows (woad 80, a sunflower
+  // 48), near the other stations' 110 XP a minute of play.
+  xpPerGrowMinute: 8,
   rewater: { after: 0.5, bonus: 1 },
   worker: { stars: 1 },
   looks: {
@@ -117,6 +118,14 @@ export const farming = {
       rim: 0.35,
       glint: 0.8,
       moundRim: 0.45,
+    },
+    // Big enough for its icon and a two- or three-digit seed count to read on a phone.
+    sign: {
+      post: 0.62,
+      postWidth: 0.05,
+      inset: { x: 0.3, z: 0.12 },
+      board: { w: 0.56, h: 0.3, d: 0.035 },
+      text: 0.45,
     },
     holeDepth: 0.6,
     pileHeight: 0.17,

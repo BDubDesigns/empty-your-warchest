@@ -17,8 +17,8 @@ export const cropShapes = ['rosette', 'stalk'] as const;
 
 /**
  * A crop: planted from a `seed` (an item, from the bird hunt), each seed in the hole grows into one
- * plant giving `yield` of `item`, for `xp` each. It grows for `growMinutes` of the workers' time
- * (playing, and away up to their cap) at 1 star, faster with more. Open from `level` of Farming,
+ * plant giving `yield` of `item`. It grows for `growMinutes` of the workers' time (playing, and away
+ * up to their cap) at 1 star, faster with more. Open from `level` of Farming,
  * with `starter` seeds then.
  */
 const cropSchema = z.object({
@@ -30,7 +30,6 @@ const cropSchema = z.object({
   starter: z.number().int().nonnegative(),
   growMinutes: positive,
   yield: positiveInt,
-  xp: nonNegative,
   /** The picture on the signpost and the seed buttons. */
   icon: z.string().min(1),
   look: z.object({
@@ -152,6 +151,12 @@ export const farmingSchema = z.object({
    */
   growSpeed: starsSchema,
   /**
+   * XP, paid at harvest: each item harvested (the re-watering's bonus too) is worth its crop's
+   * `growMinutes` times this. The crop's own minutes, not the stars' quicker ones, so a better
+   * round never pays less a seed.
+   */
+  xpPerGrowMinute: nonNegative,
+  /**
    * Re-watering: once `after` of the growing is done, the plot can be watered again (the same
    * sweep, optional, never by a worker): that adds `bonus` crop to its harvest, however many seeds.
    */
@@ -199,6 +204,18 @@ export const farmingSchema = z.object({
       rim: fraction,
       glint: nonNegative,
       moundRim: fraction,
+    }),
+    /**
+     * Each plot's wooden signpost (m): a `post` tall and `postWidth` thick, standing `inset` in
+     * from the plot's near left corner, with a board `board.w` by `board.h` (and `board.d` thick)
+     * at its top. The board's picture (the pinned crop and its seeds) is `text` of its height.
+     */
+    sign: z.object({
+      post: positive,
+      postWidth: positive,
+      inset: z.object({ x: nonNegative, z: nonNegative }),
+      board: z.object({ w: positive, h: positive, d: positive }),
+      text: fraction,
     }),
     holeDepth: positive,
     pileHeight: positive,

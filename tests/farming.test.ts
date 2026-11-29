@@ -12,6 +12,7 @@ import {
   harvestOf,
   isRipe,
   newGameState,
+  nextRipe,
   plotCount,
   roundStars,
   seedsPerHole,
@@ -550,12 +551,32 @@ describe('growth and harvest', () => {
   });
 
   it('gives a crop a seed, and re-watering adds one, however many seeds', () => {
-    expect(harvestOf(rules, 0, planted(1))).toMatchObject({ count: 2, xp: 2 * woad.xp });
+    const perWoad = woad.growMinutes * rules.xpPerGrowMinute;
+    expect(harvestOf(rules, 0, planted(1))).toMatchObject({ count: 2, xp: 2 * perWoad });
     expect(harvestOf(rules, 0, planted(3, { seeds: 5, rewatered: true }))).toMatchObject({
       count: 5 + rules.rewater.bonus,
       rewatered: true,
     });
     expect(harvestOf(rules, 0, planted(1, { seeds: 1, rewatered: true })).count).toBe(2);
+  });
+
+  it('says when the first open plot is ripe: 0 if one is, nothing if none is planted', () => {
+    const farm = { minutes: 0, plots: [{}, { planting: planted(1) }, { planting: planted(3) }] };
+    expect(nextRipe(rules, { minutes: 0, plots: [{}] }, 4, 0)).toBeUndefined();
+    // The 3-star planting ripens first; a plot past the open ones doesn't count.
+    expect(nextRipe(rules, farm, 4, 5)).toBeCloseTo(woad.growMinutes / rules.growSpeed.three);
+    expect(nextRipe(rules, farm, 2, 5)).toBeCloseTo(woad.growMinutes);
+    expect(nextRipe(rules, farm, 4, 5 + woad.growMinutes * 2)).toBe(0);
+  });
+
+  it("pays XP an item from the crop's own grow minutes, so 3 stars never pay less a seed", () => {
+    expect(rules.xpPerGrowMinute).toBe(8);
+    expect(woad.growMinutes * rules.xpPerGrowMinute).toBe(80);
+    const one = harvestOf(rules, 0, planted(1, { seeds: 1 }));
+    const three = harvestOf(rules, 0, planted(3, { seeds: 1 }));
+    expect(three.xp).toBe(one.xp);
+    // The re-watering's bonus item counts as an item.
+    expect(harvestOf(rules, 0, planted(3, { seeds: 1, rewatered: true })).xp).toBe(2 * one.xp);
   });
 
   it('offers a re-water from half its growing until ripe, once', () => {
@@ -630,7 +651,9 @@ describe('growth and harvest', () => {
       item: 'sunflower_petals',
       count: 1,
     });
-    expect(game.xp('farming')).toBeGreaterThanOrEqual(sunflower.xp);
+    expect(game.xp('farming')).toBeGreaterThanOrEqual(
+      sunflower.growMinutes * rules.xpPerGrowMinute,
+    );
     expect(game.farm.plots[1]).toEqual({});
     expect(game.harvest(0, woad.growMinutes / 1.15)?.count).toBe(3);
     expect(game.inventory.count('woad')).toBe(3);
@@ -694,7 +717,7 @@ describe('farm workers, one a plot', () => {
     game.plant(1, 'woad', 0, { stars: 1, by: 'player' });
     game.work(woad.growMinutes + 1);
     expect(game.pile('farm')).toEqual([{ item: 'woad', count: 1 }]);
-    expect(game.pileXp('farm')).toBe(woad.xp);
+    expect(game.pileXp('farm')).toBe(woad.growMinutes * rules.xpPerGrowMinute);
     expect(game.farm.plots[1]?.planting?.by).toBe('worker');
     expect(game.inventory.count('woad_seed')).toBe(0);
     // Out of seeds: the plot waits empty after the next harvest.
