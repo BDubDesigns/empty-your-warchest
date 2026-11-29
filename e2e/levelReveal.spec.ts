@@ -127,13 +127,32 @@ for (const { tier, skill, from, to } of previews) {
     await page.getByRole('combobox', { name: 'Reveal skill' }).selectOption(skill);
     await page.getByRole('combobox', { name: 'Reveal from level' }).selectOption(String(from));
     await page.getByRole('combobox', { name: 'Reveal to level' }).selectOption(String(to));
+    // The first card: a tap just past the tap guard, mid-burst, skips it. Timed in the page,
+    // from the moment it shows, so a slow machine can't let the card finish first.
+    const skipAfter = (levelUps.reveal.tapGuard + 0.15) * 1000;
+    const skipped = page.evaluate(
+      (ms) =>
+        new Promise<string>((resolve) => {
+          const layer = document.querySelector<HTMLElement>('.lr-layer');
+          if (!layer) throw new Error('No reveal layer');
+          const watch = new MutationObserver(() => {
+            if (layer.hidden) return;
+            watch.disconnect();
+            window.setTimeout(() => {
+              const state = layer.dataset.state ?? '';
+              layer.click();
+              resolve(state);
+            }, ms);
+          });
+          watch.observe(layer, { attributes: true });
+        }),
+      skipAfter,
+    );
     await page.getByRole('button', { name: 'Preview level-up reveal' }).tap();
     const reveal = page.locator('.lr-layer');
-    await expect(reveal).toBeVisible();
+    expect(await skipped).not.toBe('ready');
     await expect(reveal).toHaveAttribute('data-tier', tier);
     await expect(reveal.locator('.lr-rays')).toBeVisible({ visible: tier === 'high' });
-    // The first card: a tap straight away skips it, everything in and the button up.
-    await reveal.tap();
     await expect(reveal).toHaveAttribute('data-state', 'ready');
     await expect(reveal.locator('.lr-page')).toHaveText('1 of 2');
     await expect(reveal.locator('.lr-unlock.lr-in')).toHaveCount(
