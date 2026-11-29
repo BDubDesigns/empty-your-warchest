@@ -2,8 +2,8 @@ import type { GameDataInput } from './schema';
 
 // The castle the siege will be fought at (Siege 2.0), built from the Quaternius kits: a curtain
 // wall with a walk and battlements round a courtyard, four round corner towers, a gatehouse, a
-// three-storey keep whose windows the captain shows at, an alarm bell, and the spear racks (a siege
-// keeps one of them). The War tent's siege is fought here; Debug → Castle preview shows it on its
+// three-storey keep whose windows the captain shows at, an alarm bell (at one of its spots), and the
+// spear racks (a siege keeps one of them). The War tent's siege is fought here; Debug → Castle preview shows it on its
 // own. Metres; the gate faces +z, toward the player. Looks and sizes here are first guesses, tuned
 // by eye from the preview.
 
@@ -125,10 +125,9 @@ export const castle = {
     { id: 'crate_1', piece: 'crate', at: [-6.6, 10.4], turn: 15 },
     { id: 'wagon', piece: 'wagon', at: [11, -3], turn: 160 },
   ],
-  // Its rope hangs to just in front of the frame, on the keep's side, where a guard rings it. In
-  // front of the keep's west end, where the siege tower sees it over the east wall (behind the
-  // keep, as it stood at first, no vantage point could): the bell can be broken before it rings.
-  bell: { id: 'alarm_bell', at: [-11, -3], turn: 90, size: [2.8, 3.8], bell: 1.1, rope: [0, 0.6] },
+  // Its rope hangs to just in front of the frame, where a guard rings it. Where it stands is one of
+  // the anchors' bell spots.
+  bell: { size: [2.8, 3.8], bell: 1.1, rope: [0, 0.6] },
   stairs: [{ id: 'west_stair', wall: 'west', start: 10, run: 10, width: 1.8 }],
   stairRise: 0.35,
   anchors: {
@@ -179,9 +178,10 @@ export const castle = {
       { id: 'south_west_top', tower: 'south_west', at: [0.6, 1.4] },
       { id: 'south_east_top', tower: 'south_east', at: [-0.6, 1.4] },
     ],
-    // The front battlement's ways to the bell's rope: through the south-west tower to the west
-    // walk, down its stair (the castle's only one) and across the courtyard; from the right of the
-    // gate, through the gatehouse first. From a front tower's top, down inside it.
+    // The front battlement's ways toward the bell: through the south-west tower to the west walk
+    // and down its stair (the castle's only one) to the courtyard; from the right of the gate,
+    // through the gatehouse first. From a front tower's top, down inside it. From the stair's foot
+    // each bell spot's approach crosses to its rope.
     bellRoutes: [
       {
         id: 'down_west_stair',
@@ -214,6 +214,30 @@ export const castle = {
         from: ['south_east_top'],
         points: [{ tower: 'south_east' }, { walk: 'front_right', at: 3.5 }],
         then: 'through_gatehouse',
+      },
+    ],
+    // Where the bell may stand, a siege picking one from its seed (Brandon, Nov 28: "harder or
+    // easier to hit the bell first sometimes"), from easy to hard:
+    // - the open yard in front of the keep, seen from the hill and the siege tower;
+    // - inside the gate, seen from the siege tower, and from the low ground once the gate's down;
+    // - in front of the keep's west end (where it stood first), seen from the siege tower over the
+    //   east wall, and the stair's foot is close: little time to break it;
+    // - behind the keep's east end, hidden from the hill by the keep; from the siege tower only its
+    //   top shows over the east wall's battlement (break that, or aim well), but it's the
+    //   longest run.
+    bellSpots: [
+      { id: 'open_yard', name: 'Open yard', at: [0, 0.5], turn: 0 },
+      { id: 'inside_gate', name: 'Inside the gate', at: [-2.2, 10], turn: 0 },
+      { id: 'west_yard', name: 'West yard', at: [-11, -3], turn: 90 },
+      {
+        id: 'behind_keep',
+        name: 'Behind the keep',
+        at: [10, -10],
+        turn: 90,
+        approach: [
+          [6.5, -2.5],
+          [6.5, -10],
+        ],
       },
     ],
   },

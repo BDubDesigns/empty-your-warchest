@@ -1,10 +1,12 @@
 import { Rng, type EventLogger } from '../../../core';
 import {
   bellRouteFrom,
+  bellSpotOf,
   layoutCastle,
   middleOf,
   pathLength,
   pointAlong,
+  type BellSpot,
   type Castle,
   type CastleLayout,
   type CastleVantage,
@@ -176,6 +178,8 @@ export interface SiegeOptions {
   vantage?: number;
   /** The round's objectives and where they are (for tests), instead of the seed's. */
   plan?: RoundPlan;
+  /** Debug: the bell spot (by id) the bell stands at, instead of the plan's. */
+  bellSpot?: string;
 }
 
 /** Fixed where it was built; loose (the physics moves it); fixed again where it settled; gone. */
@@ -338,6 +342,8 @@ export class SiegeRound {
   readonly castle: Castle;
   readonly layout: CastleLayout;
   readonly plan: RoundPlan;
+  /** Where the alarm bell stands this round, its rope and the ways there. */
+  readonly bell: BellSpot;
   readonly parts: PartState[] = [];
   readonly guards: GuardState[] = [];
   readonly spears: SpearState[] = [];
@@ -422,9 +428,11 @@ export class SiegeRound {
     this.#vantage = Math.min(Math.max(options.vantage ?? 0, 0), this.vantages.length - 1);
     this.#middle = middleOf(data.castle);
     // Where things go is drawn apart from the shots, so the shots don't move them.
-    this.plan =
+    const plan =
       options.plan ??
       planRound(this.rules, this.layout, new Rng((options.seed ^ 0x9e3779b9) >>> 0));
+    this.plan = options.bellSpot === undefined ? plan : { ...plan, bell: options.bellSpot };
+    this.bell = bellSpotOf(this.layout, this.plan.bell);
     const settings = this.rules.physics;
     this.#world = new physics.World({ x: 0, y: -settings.gravity, z: 0 });
     this.#world.timestep = settings.timestep;
@@ -443,7 +451,13 @@ export class SiegeRound {
       field,
     );
     this.#owners.set(ground.handle, { kind: 'ground' });
-    const bodies = castleBodies(this.castle, this.layout, this.rules.bodies, this.plan.rack);
+    const bodies = castleBodies(
+      this.castle,
+      this.layout,
+      this.rules.bodies,
+      this.plan.rack,
+      this.plan.bell,
+    );
     const solid = this.#material(this.rules.bodies.solid);
     const stone = this.#world.createRigidBody(physics.RigidBodyDesc.fixed());
     for (const shape of bodies.solids) {
@@ -589,6 +603,17 @@ export class SiegeRound {
       })),
       captainWindow: this.plan.captainWindow,
       rack: this.plan.rack,
+      // Where the bell stands (the seed's pick, or Debug's), and each post's run to its rope.
+      bellSpot: this.plan.bell,
+      bellSpotFrom: options.bellSpot === undefined ? 'seed' : 'debug',
+      bellRunMetres: Object.fromEntries(
+        this.bell.routes.flatMap((route) =>
+          route.from.map((post) => [
+            post,
+            round2(lengthAlong(route.points.map(({ at: [x, y, z] }) => ({ x, y, z })))),
+          ]),
+        ),
+      ),
       alarm: this.rules.alarm,
       guards: this.plan.guards.map((planned, index) => ({
         post: planned.slot.post,
@@ -1208,7 +1233,7 @@ export class SiegeRound {
           break;
         case 'ring': {
           state.walking = false;
-          const [x, , z] = this.layout.anchors.bell.at;
+          const [x, , z] = this.bell.at;
           const feet = this.#feetOf(state);
           state.facing = Math.atan2(x - feet.x, z - feet.z);
           break;
@@ -1736,6 +1761,7 @@ export class SiegeRound {
     this.#bellBroken = true;
     this.#hooks.logger.log('siege.bell', {
       event: 'broken',
+      spot: this.bell.id,
       knocked: bell.mode !== 'broken',
       runner: this.#runner,
       throws: this.#throws,
@@ -1870,7 +1896,7 @@ export class SiegeRound {
     this.guards.forEach((state, index) => {
       if (state.role !== 'guard' || state.down || state.alertedBy === undefined) return;
       const post = state.slot?.post;
-      const way = post === undefined ? undefined : bellRouteFrom(this.layout, post);
+      const way = post === undefined ? undefined : bellRouteFrom(this.bell, post);
       if (!way) return;
       const route = [this.#feetOf(state), ...way.points.map(({ at: [x, y, z] }) => ({ x, y, z }))];
       const metres = lengthAlong(route);
@@ -1944,6 +1970,7 @@ export class SiegeRound {
     this.#hooks.onEvent({ type: 'runner', guard: index, what: 'reached' });
     this.#hooks.logger.log('siege.bell', {
       event: 'rang',
+      spot: this.bell.id,
       guard: index,
       throws: this.#throws,
       done: this.done,

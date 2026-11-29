@@ -14,10 +14,11 @@ import {
   type FallStep,
   type Forage,
 } from '../src/stations/woodcutting';
+import { firstClearing } from './firstClearing';
 import { data, testLogger } from './helpers';
 
 const rules = data.woodcutting.forage;
-const tutorial = data.woodcutting.clearings[0] as Clearing;
+const tutorial = firstClearing;
 /** The tutorial clearing with a boulder in it. */
 const clearing: Clearing = {
   ...tutorial,
@@ -95,7 +96,8 @@ describe('seeding the forage', () => {
   });
 
   it('puts mushroom patches on open ground, clear of trunks, boulders and the cabin', () => {
-    const generated = generateClearing(data.woodcutting, 77).clearing;
+    // At level 10, with the cabin and boulders to keep clear of.
+    const generated = generateClearing(data.woodcutting, 77, 10).clearing;
     for (let seed = 1; seed <= 50; seed++) {
       const forage = seedForage(generated, rules, seed);
       expect(forage.patches.length).toBeGreaterThanOrEqual(rules.patches.count.min);

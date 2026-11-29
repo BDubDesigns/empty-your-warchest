@@ -114,7 +114,7 @@ test('a round that reaches a level with unlocks reveals them, once, after the ro
 // High previews Command (two unlocks a level, so there's a drip to see), Low woodcutting.
 const previews = [
   { tier: 'high', skill: 'command', from: 5, to: 10 },
-  { tier: 'low', skill: 'woodcutting', from: 10, to: 20 },
+  { tier: 'low', skill: 'woodcutting', from: 15, to: 20 },
 ];
 
 for (const { tier, skill, from, to } of previews) {

@@ -31,7 +31,7 @@ import {
   type PlacedCharacter,
 } from '../../../characters/view/characterKit';
 import type { Characters, Siege, SiegeFeel } from '../../../data';
-import type { GhostLine, HitBoxes } from '../feel';
+import type { BellSpotSetting, GhostLine, HitBoxes } from '../feel';
 import type { BodyShape } from '../logic/castleBodies';
 import { objectiveText } from '../logic/objectives';
 import { loadPhysics, type Physics } from '../logic/physics';
@@ -64,6 +64,8 @@ export interface Siege3DDeps {
   ghost: LiveChoice<GhostLine>;
   /** Debug: whether the guards' hit boxes (the rules' boxes) are drawn over them. */
   hitBoxes: LiveChoice<HitBoxes>;
+  /** Debug: where the bell stands (Random: the round's seed picks). */
+  bellSpot: LiveChoice<BellSpotSetting>;
   /** The graphics tier: what the siege draws (shadows, debris, dust). Calm frames feed its pick. */
   graphics: GraphicsSettings;
   haptics: Haptics;
@@ -696,7 +698,12 @@ export class Siege3DView implements ScreenView {
           this.#onEvent(event);
         },
       },
-      { aimed, seed: Date.now() >>> 0, vantage: this.#vantage },
+      {
+        aimed,
+        seed: Date.now() >>> 0,
+        vantage: this.#vantage,
+        ...(this.#deps.bellSpot.value !== 'random' && { bellSpot: this.#deps.bellSpot.value }),
+      },
     );
     this.#round = round;
     this.#vantage = round.vantage;
@@ -788,6 +795,11 @@ export class Siege3DView implements ScreenView {
         look.object.visible = true;
         tintObject(look.object, 0);
       }
+    }
+    // The bell only at the round's spot.
+    for (const part of castle.layout.parts) {
+      const look = part.kind === 'bell' ? castle.parts.get(part.id) : undefined;
+      if (look && 'object' in look) look.object.visible = part.owner === round.plan.bell;
     }
     for (const [id, rack] of castle.racks) {
       rack.visible = id === round.plan.rack;

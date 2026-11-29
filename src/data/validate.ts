@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { bellRouteFrom, castleProblems, layoutCastle, postSlots } from './castleLayout';
-import { gameDataShape, type GameData } from './schema';
+import { gameDataShape, lessonPlaceholders, type GameData } from './schema';
 import { levelUpProblems } from './unlockLevels';
 
 type Path = (string | number)[];
@@ -347,6 +347,28 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
         );
       }
     });
+    // Hand-made forage: on trees and boulders that are there, patches inside the clearing.
+    const boulderIds = new Set(clearing.boulders.map((boulder) => boulder.id));
+    const trees = new Set(clearing.trees.map((tree) => tree.id));
+    clearing.forage?.trees.forEach((entry, entryIndex) => {
+      if (!trees.has(entry.tree)) {
+        issue([...path, 'forage', 'trees', entryIndex], `Unknown tree "${entry.tree}"`);
+      }
+    });
+    clearing.forage?.boulders.forEach((entry, entryIndex) => {
+      if (!boulderIds.has(entry.boulder)) {
+        issue([...path, 'forage', 'boulders', entryIndex], `Unknown boulder "${entry.boulder}"`);
+      }
+    });
+    const patchIds = new Set<string>();
+    clearing.forage?.patches.forEach((patch, patchIndex) => {
+      const at = [...path, 'forage', 'patches', patchIndex];
+      if (patchIds.has(patch.id)) issue(at, `Duplicate patch "${patch.id}"`);
+      patchIds.add(patch.id);
+      if (patch.x > clearing.width || patch.y > clearing.height) {
+        issue(at, `Patch "${patch.id}" is outside the clearing`);
+      }
+    });
     const cabin = clearing.cabin;
     if (
       cabin &&
@@ -358,12 +380,80 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
       issue([...path, 'cabin'], 'The cabin is outside the clearing');
     }
   });
-  if (!woodcutting.clearings.some((clearing) => clearing.id === woodcutting.tutorialClearing)) {
-    issue(
-      ['woodcutting', 'tutorialClearing'],
-      `Unknown clearing "${woodcutting.tutorialClearing}"`,
-    );
+  const base = woodcutting.clearings.find((clearing) => clearing.id === woodcutting.baseClearing);
+  if (!base) {
+    issue(['woodcutting', 'baseClearing'], `Unknown clearing "${woodcutting.baseClearing}"`);
   }
+  woodcutting.clearings.forEach((clearing, index) => {
+    if (base && (clearing.width !== base.width || clearing.height !== base.height)) {
+      issue(['woodcutting', 'clearings', index], 'Every clearing must be the base clearing’s size');
+    }
+  });
+  // Tutorials: each on a known clearing, every tree of it in exactly one lesson, and one that
+  // teaches the cabin and boulders opens no earlier than they unlock.
+  const hazardsLevel = woodcutting.unlocks.find((unlock) => unlock.hazards)?.level;
+  const forageLevel = woodcutting.unlocks.find((unlock) => unlock.forage)?.level;
+  const forksLevel = woodcutting.unlocks.find((unlock) => unlock.forks)?.level;
+  const tutorialIds = new Set<string>();
+  const doneKeys = new Set<string>();
+  woodcutting.tutorials.forEach((tutorial, index) => {
+    const path = ['woodcutting', 'tutorials', index];
+    if (tutorialIds.has(tutorial.id)) issue([...path, 'id'], `Duplicate tutorial "${tutorial.id}"`);
+    tutorialIds.add(tutorial.id);
+    if (doneKeys.has(tutorial.done)) issue([...path, 'done'], `Duplicate flag "${tutorial.done}"`);
+    doneKeys.add(tutorial.done);
+    if (tutorial.level > data.tuning.xpCurve.maxLevel) {
+      issue([...path, 'level'], `Level ${String(tutorial.level)} is past the max level`);
+    }
+    const clearing = woodcutting.clearings.find((entry) => entry.id === tutorial.clearing);
+    if (!clearing) {
+      issue([...path, 'clearing'], `Unknown clearing "${tutorial.clearing}"`);
+      return;
+    }
+    const hazards = clearing.cabin !== undefined || clearing.boulders.length > 0;
+    if (hazards && (hazardsLevel === undefined || tutorial.level < hazardsLevel)) {
+      issue([...path, 'level'], 'Its cabin and boulders are not unlocked at this level');
+    }
+    const forked = clearing.trees.some((tree) => tree.forks);
+    if (forked && (forksLevel === undefined || tutorial.level < forksLevel)) {
+      issue([...path, 'level'], 'Its forked trees are not unlocked at this level');
+    }
+    if (clearing.forage && (forageLevel === undefined || tutorial.level < forageLevel)) {
+      issue([...path, 'level'], 'Its moss and mushrooms are not unlocked at this level');
+    }
+    const patches = new Set(clearing.forage?.patches.map((patch) => patch.id));
+    tutorial.lessons.forEach((lesson, lessonIndex) => {
+      for (const [, key] of lesson.text.matchAll(/\{(\w*)\}/g)) {
+        if (!(lessonPlaceholders as readonly string[]).includes(key ?? '')) {
+          issue([...path, 'lessons', lessonIndex, 'text'], `Unknown placeholder "{${key ?? ''}}"`);
+        }
+      }
+      lesson.patches.forEach((patch, patchIndex) => {
+        if (!patches.has(patch)) {
+          issue(
+            [...path, 'lessons', lessonIndex, 'patches', patchIndex],
+            `Unknown patch "${patch}"`,
+          );
+        }
+      });
+    });
+    const trees = new Set(clearing.trees.map((tree) => tree.id));
+    const taught = new Set<string>();
+    tutorial.lessons.forEach((lesson, lessonIndex) => {
+      const at = [...path, 'lessons', lessonIndex];
+      if (!lesson.trees.includes(lesson.tree)) {
+        issue([...at, 'tree'], `"${lesson.tree}" must be one of the lesson's trees`);
+      }
+      lesson.trees.forEach((tree, treeIndex) => {
+        if (!trees.has(tree)) issue([...at, 'trees', treeIndex], `Unknown tree "${tree}"`);
+        if (taught.has(tree)) issue([...at, 'trees', treeIndex], `"${tree}" is in two lessons`);
+        taught.add(tree);
+      });
+    });
+    for (const tree of trees) {
+      if (!taught.has(tree)) issue([...path, 'lessons'], `Tree "${tree}" is in no lesson`);
+    }
+  });
   const generator = woodcutting.generator;
   for (const key of ['trees', 'height', 'forkSpread'] as const) {
     if (generator[key].min > generator[key].max) {
@@ -404,9 +494,9 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   if (feel.timingWindow >= 1) {
     issue(['woodcutting', 'feel', 'timingWindow'], 'The green zone must be narrower than the bar');
   }
-  // The scenery is laid out round the tutorial clearing (every clearing shares its size).
+  // The scenery is laid out round the base clearing (every clearing shares its size).
   const scenery = woodcutting.scenery;
-  const size = woodcutting.clearings.find((entry) => entry.id === woodcutting.tutorialClearing);
+  const size = base;
   scenery.plants.forEach((plant, index) => {
     if (plant.height.min > plant.height.max) {
       issue(['woodcutting', 'scenery', 'plants', index, 'height'], 'min must not be more than max');
@@ -523,10 +613,13 @@ function checkSiege(data: GameData, issue: (path: Path, message: string) => void
       if (!posts.has(post)) issue([...path, 'posts', postIndex], `Unknown post "${post}"`);
     });
     if (!layout || objective.posts.some((post) => !posts.has(post))) return;
-    // Any of its guards may run for the bell.
+    // Any of its guards may run for the bell, wherever it stands.
     objective.posts.forEach((post, postIndex) => {
-      if (siege.alarm.runners > 0 && !bellRouteFrom(layout, post)) {
-        issue([...path, 'posts', postIndex], `No way to the bell from "${post}"`);
+      if (siege.alarm.runners === 0) return;
+      for (const spot of layout.anchors.bellSpots) {
+        if (!bellRouteFrom(spot, post)) {
+          issue([...path, 'posts', postIndex], `No way to the bell at "${spot.id}" from "${post}"`);
+        }
       }
     });
     const room = objective.posts.flatMap((post) => postSlots(layout, post, objective.slot)).length;

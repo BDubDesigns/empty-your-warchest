@@ -3,8 +3,8 @@ import type { Castle, CastleBuilding, CastleSide, CastleTower } from './schema';
 
 // The castle laid out from its data: where each wall runs and where it shows between its towers,
 // its walk and merlons, where the keep's kit pieces go, the stairs, and the siege's anchors (the
-// captain's windows, the spear rack, the bell and its rope, the guards' ways round and their ways to
-// the bell) as points in the world. Pure
+// captain's windows, the spear rack, the bell's spots and their ropes, the guards' ways round and
+// their ways to each bell spot) as points in the world. Pure
 // numbers: no rendering. `castleProblems` checks the castle holds together (the wall closes round
 // the courtyard, everything inside stands clear of the walls, a guard's way never jumps between
 // the ground and the walk); the data's validation fails loudly on any of them.
@@ -96,6 +96,22 @@ export interface BellRoute {
   points: WayPoint[];
 }
 
+/** A spot the alarm bell may stand at (a siege picks one), laid out. */
+export interface BellSpot {
+  id: string;
+  name: string;
+  /** Its frame's foot (its middle, on the ground) and turn (radians). */
+  at: Vec3;
+  turn: number;
+  /** Where its ringer stands at its rope (his feet). */
+  rope: Vec3;
+  /**
+   * The ways to its rope, one for each of the castle's bell routes (by its id): the route and
+   * the ones it goes on by, then across the courtyard by the spot's approach.
+   */
+  routes: BellRoute[];
+}
+
 export interface CaptainWindow {
   building: string;
   /** The window's middle, in the wall's outer face, and the way it looks out (x, z). */
@@ -111,8 +127,9 @@ export interface CaptainWindow {
  * over its gate, in rows, its top row carrying the parapet (its merlons stand on that). A
  * building's top storeys may be blocks too (`chunks`). Then each loose merlon (on a gatehouse or a
  * solid tower), each gate's leaves, each tower's tile roof, each building's roof, and the bell on
- * its frame. Slits, doorways and ivy are fixed to the chunk they're on (`of`) and go with it.
- * What's `solid` in the data (and a building's lower storeys) stays whole. Every part is drawn on
+ * its frame at each spot it may stand at. Slits, doorways and ivy are fixed to the chunk they're
+ * on (`of`) and go with it. What's `solid` in the data (and a building's lower storeys) stays
+ * whole. Every part is drawn on
  * its own: the parts of a shape as instances of it, so many cost one draw.
  */
 export const castlePartKinds = [
@@ -149,7 +166,7 @@ export interface CastlePart {
   /** Unique: its owner's id, its kind and its number ("north.wallChunk.3"). */
   id: string;
   kind: CastlePartKind;
-  /** The wall, tower, building or bell it belongs to. */
+  /** The wall, tower, building or bell spot it belongs to. */
   owner: string;
   /**
    * Where it stands: its foot's middle, turned `turn` radians about y (a tower's wedge: the
@@ -191,12 +208,11 @@ export interface CastleLayout {
     captainWindows: CaptainWindow[];
     /** Where the spear rack may stand: each a prop, its foot and turn (radians). */
     spearRacks: { id: string; at: Vec3; turn: number }[];
-    /** The bell's foot and turn, and where its ringer stands at its rope (his feet). */
-    bell: { at: Vec3; turn: number; rope: Vec3 };
     guardPaths: { id: string; loop: boolean; points: WayPoint[] }[];
     /** A guard's place on a tower's top: where his feet are, and the tower. */
     lookouts: { id: string; tower: string; at: Vec3 }[];
-    bellRoutes: BellRoute[];
+    /** Where the bell may stand, each with its rope and its ways there. */
+    bellSpots: BellSpot[];
   };
 }
 
@@ -599,12 +615,25 @@ export function layoutCastle(castle: Castle): CastleLayout {
     loop: path.loop,
     points: lay(path.points),
   }));
-  const rope = bellRope(castle);
-  const bellRoutes = castle.anchors.bellRoutes.map((route) => ({
-    id: route.id,
-    from: [...route.from],
-    points: [...lay(routeChain(castle, route)), { at: rope, level: 'ground' as const }],
-  }));
+  const bellSpots = castle.anchors.bellSpots.map((spot): BellSpot => {
+    const rope = bellRope(castle, spot);
+    const across = spot.approach.map((point): WayPoint => ({
+      at: [point[0], 0, point[1]],
+      level: 'ground',
+    }));
+    return {
+      id: spot.id,
+      name: spot.name,
+      at: [spot.at[0], 0, spot.at[1]],
+      turn: spot.turn * DEG,
+      rope,
+      routes: castle.anchors.bellRoutes.map((route) => ({
+        id: route.id,
+        from: [...route.from],
+        points: [...lay(routeChain(castle, route)), ...across, { at: rope, level: 'ground' }],
+      })),
+    };
+  });
 
   return {
     ring: ringed.ring,
@@ -616,23 +645,23 @@ export function layoutCastle(castle: Castle): CastleLayout {
     anchors: {
       captainWindows,
       spearRacks,
-      bell: {
-        at: [castle.bell.at[0], 0, castle.bell.at[1]],
-        turn: castle.bell.turn * DEG,
-        rope,
-      },
       guardPaths,
       lookouts,
-      bellRoutes,
+      bellSpots,
     },
   };
 }
 
 type RouteWaypoint = Castle['anchors']['bellRoutes'][number]['points'][number];
+type CastleBellSpot = Castle['anchors']['bellSpots'][number];
 
-/** Where the bell's ringer stands, at its rope: `rope` from the frame's middle, turned with it. */
-function bellRope(castle: Castle): Vec3 {
-  const { at, turn, rope } = castle.bell;
+/**
+ * Where the bell's ringer stands at its rope, with the bell at `spot`: `rope` from the frame's
+ * middle, turned with it.
+ */
+function bellRope(castle: Castle, spot: CastleBellSpot): Vec3 {
+  const { at, turn } = spot;
+  const rope = castle.bell.rope;
   const angle = turn * DEG;
   // The frame's own x (along it) and z (out of it), turned about y as three.js turns them.
   const x = rope[0] * Math.cos(angle) + rope[1] * Math.sin(angle);
@@ -657,9 +686,19 @@ function routeChain(
   return points;
 }
 
-/** The way from post `post` (a guard path or a lookout) to the bell's rope, if it has one. */
-export function bellRouteFrom(layout: CastleLayout, post: string): BellRoute | undefined {
-  return layout.anchors.bellRoutes.find((route) => route.from.includes(post));
+/** The bell spot `id`. Throws if the castle has none of that id. */
+export function bellSpotOf(layout: CastleLayout, id: string): BellSpot {
+  const spot = layout.anchors.bellSpots.find((candidate) => candidate.id === id);
+  if (!spot) throw new Error(`No bell spot "${id}"`);
+  return spot;
+}
+
+/**
+ * The way from post `post` (a guard path or a lookout) to the rope of the bell at `spot`, if it
+ * has one.
+ */
+export function bellRouteFrom(spot: BellSpot, post: string): BellRoute | undefined {
+  return spot.routes.find((route) => route.from.includes(post));
 }
 
 /** A wedge's angle round its tower, and its rows' height, for a round tower that comes apart. */
@@ -1141,15 +1180,17 @@ function layParts(castle: Castle, walls: LaidWall[], buildings: LaidBuilding[]):
       on: [...under.values()],
     });
   }
-  const bell = castle.bell;
-  add({
-    kind: 'bell',
-    owner: bell.id,
-    at: [bell.at[0], 0, bell.at[1]],
-    turn: bell.turn * DEG,
-    size: [bell.size[0], bell.size[1], 1],
-    shape: 'bell',
-  });
+  // The bell on its frame, at each spot it may stand at (a siege keeps the one it picks).
+  for (const spot of castle.anchors.bellSpots) {
+    add({
+      kind: 'bell',
+      owner: spot.id,
+      at: [spot.at[0], 0, spot.at[1]],
+      turn: spot.turn * DEG,
+      size: [castle.bell.size[0], castle.bell.size[1], 1],
+      shape: 'bell',
+    });
+  }
 
   // Ivy on the outer faces, scattered by a seeded draw so it's the same every time.
   const rng = new Rng(castle.vines.seed);
@@ -1295,7 +1336,9 @@ export function castleProblems(castle: Castle): CastleProblem[] {
   castle.props.forEach((prop, index) => {
     unique(['props', index, 'id'], prop.id);
   });
-  unique(['bell', 'id'], castle.bell.id);
+  castle.anchors.bellSpots.forEach((spot, index) => {
+    unique(['anchors', 'bellSpots', index, 'id'], spot.id);
+  });
   castle.stairs.forEach((stair, index) => {
     unique(['stairs', index, 'id'], stair.id);
   });
@@ -1592,12 +1635,41 @@ export function castleProblems(castle: Castle): CastleProblem[] {
   castle.vines.pieces.forEach((piece, index) => {
     if (!(piece in castle.pieces)) issue(['vines', 'pieces', index], `Unknown piece "${piece}"`);
   });
-  if (
-    !inCourtyard(castle.bell.at, castle.bell.size[0] / 2) ||
-    inBuilding(castle.bell.at, castle.bell.size[0] / 2)
-  ) {
-    issue(['bell', 'at'], 'The bell must stand in the courtyard, clear of walls and buildings');
-  }
+  // Each bell spot in the courtyard, clear of the walls, buildings, stairs and props (the spear
+  // racks among them): its frame reaches half its width from its middle, a prop's box half its
+  // diagonal from the box's middle.
+  const frameReach = castle.bell.size[0] / 2;
+  const propReach = castle.props.flatMap((prop) => {
+    const box = castle.boxes[prop.piece];
+    if (!box) return [];
+    const angle = prop.turn * DEG;
+    const [mx, , mz] = box.middle;
+    const middle: Vec2 = [
+      prop.at[0] + mx * Math.cos(angle) + mz * Math.sin(angle),
+      prop.at[1] - mx * Math.sin(angle) + mz * Math.cos(angle),
+    ];
+    return [{ id: prop.id, middle, reach: Math.hypot(box.size[0], box.size[2]) / 2 }];
+  });
+  castle.anchors.bellSpots.forEach((spot, index) => {
+    const path = ['anchors', 'bellSpots', index];
+    if (!inCourtyard(spot.at, frameReach) || inBuilding(spot.at, frameReach)) {
+      issue(
+        [...path, 'at'],
+        `Bell spot "${spot.id}" must stand in the courtyard, clear of walls and buildings`,
+      );
+    }
+    for (const stair of layout.stairs) {
+      if (insideBox(spot.at, stair, frameReach)) {
+        issue([...path, 'at'], `Bell spot "${spot.id}" stands on stair "${stair.id}"`);
+      }
+    }
+    for (const prop of propReach) {
+      const apart = Math.hypot(spot.at[0] - prop.middle[0], spot.at[1] - prop.middle[1]);
+      if (apart < frameReach + prop.reach) {
+        issue([...path, 'at'], `Bell spot "${spot.id}" stands on prop "${prop.id}"`);
+      }
+    }
+  });
 
   const stairOk = new Set<string>();
   castle.stairs.forEach((stair, index) => {
@@ -1696,10 +1768,7 @@ export function castleProblems(castle: Castle): CastleProblem[] {
     }
     return undefined;
   };
-  const rope = layout.anchors.bell.rope;
-  if (!inCourtyard([rope[0], rope[2]]) || inBuilding([rope[0], rope[2]])) {
-    issue(['bell', 'rope'], 'The rope must hang in the courtyard, clear of buildings');
-  }
+  // The bell routes' own points, once.
   castle.anchors.bellRoutes.forEach((route, index) => {
     const path = ['anchors', 'bellRoutes', index];
     route.points.forEach((point, pointIndex) => {
@@ -1717,30 +1786,65 @@ export function castleProblems(castle: Castle): CastleProblem[] {
         issue(here, `Stair "${point.stair}" is broken`);
       }
     });
-    const laid = layout.anchors.bellRoutes[index];
-    if (!laid) return;
-    const points = laid.points;
-    if (points.at(-2)?.level !== 'ground') {
-      issue(path, 'End on the courtyard’s ground, to cross to the bell’s rope');
+  });
+  // Then each way to each spot's rope: the routes' own steps (the same at every spot, so checked
+  // at the first), and from where they end across the courtyard to the rope (at each).
+  layout.anchors.bellSpots.forEach((spot, spotIndex) => {
+    const spotPath = ['anchors', 'bellSpots', spotIndex];
+    const own = castle.anchors.bellSpots[spotIndex];
+    own?.approach.forEach((point, pointIndex) => {
+      if (!inCourtyard(point) || inBuilding(point)) {
+        issue(
+          [...spotPath, 'approach', pointIndex],
+          'On the ground in the courtyard, clear of buildings',
+        );
+      }
+    });
+    const rope: Vec2 = [spot.rope[0], spot.rope[2]];
+    if (!inCourtyard(rope) || inBuilding(rope)) {
+      issue([...spotPath, 'at'], 'The rope must hang in the courtyard, clear of buildings');
     }
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1];
-      const b = points[i];
-      if (!a || !b) continue;
-      const problem = stepProblem(a, b);
-      if (problem) issue(path, `${problem} (point ${String(i - 1)})`);
-    }
-    // From each of its posts onto its first point.
-    const first = points[0];
-    route.from.forEach((post, postIndex) => {
-      if (!first) return;
-      const lookout = layout.anchors.lookouts.find((entry) => entry.id === post);
-      const guardPath = layout.anchors.guardPaths.find((entry) => entry.id === post);
-      const end: WayPoint | undefined = lookout
-        ? { at: lookout.at, level: 'walk', tower: lookout.tower }
-        : guardPath?.points.at(-1);
-      const problem = end && stepProblem(end, first);
-      if (problem) issue([...path, 'from', postIndex], `From "${post}": ${problem}`);
+    // Where each route's own points end: the rest is the spot's approach and its rope.
+    const across = (own?.approach.length ?? 0) + 1;
+    castle.anchors.bellRoutes.forEach((route, index) => {
+      const path = ['anchors', 'bellRoutes', index];
+      const laid = spot.routes[index];
+      if (!laid) return;
+      const points = laid.points;
+      const ends = points.length - across;
+      if (spotIndex === 0) {
+        if (points[ends - 1]?.level !== 'ground') {
+          issue(path, 'End on the courtyard’s ground, to cross to the bell’s rope');
+        }
+        for (let i = 1; i < ends; i++) {
+          const a = points[i - 1];
+          const b = points[i];
+          if (!a || !b) continue;
+          const problem = stepProblem(a, b);
+          if (problem) issue(path, `${problem} (point ${String(i - 1)})`);
+        }
+        // From each of its posts onto its first point.
+        const first = points[0];
+        route.from.forEach((post, postIndex) => {
+          if (!first) return;
+          const lookout = layout.anchors.lookouts.find((entry) => entry.id === post);
+          const guardPath = layout.anchors.guardPaths.find((entry) => entry.id === post);
+          const end: WayPoint | undefined = lookout
+            ? { at: lookout.at, level: 'walk', tower: lookout.tower }
+            : guardPath?.points.at(-1);
+          const problem = end && stepProblem(end, first);
+          if (problem) issue([...path, 'from', postIndex], `From "${post}": ${problem}`);
+        });
+      }
+      for (let i = Math.max(ends, 1); i < points.length; i++) {
+        const a = points[i - 1];
+        const b = points[i];
+        if (!a || !b) continue;
+        const problem = stepProblem(a, b);
+        if (problem) {
+          issue(spotPath, `${problem} (from route "${route.id}", point ${String(i - 1)})`);
+        }
+      }
     });
   });
 

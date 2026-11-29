@@ -79,6 +79,7 @@ function siege({
   plan,
   vantage: at,
   feel = game.siege.feel,
+  bellSpot,
 }: Partial<{
   spears: number;
   aimed: number;
@@ -87,6 +88,7 @@ function siege({
   plan: RoundPlan;
   vantage: number;
   feel: SiegeFeel;
+  bellSpot: string;
 }> = {}) {
   const { logger } = testLogger();
   const logs: LogEvent[] = [];
@@ -107,7 +109,13 @@ function siege({
       finish: (result) => finished.push(result),
       onEvent: (event) => events.push(event),
     },
-    { aimed, seed, ...(plan && { plan }), ...(at !== undefined && { vantage: at }) },
+    {
+      aimed,
+      seed,
+      ...(plan && { plan }),
+      ...(at !== undefined && { vantage: at }),
+      ...(bellSpot !== undefined && { bellSpot }),
+    },
   );
   return { round, warchest, events, finished, logs };
 }
@@ -134,6 +142,33 @@ function shoot(round: SiegeRound, target: Vec3, mode: ThrowMode = 'aimed', watch
   run(round, watch);
   return shot;
 }
+
+/** The middle of the round's bell, under its frame's beam: where a spear at it aims. */
+function bellMiddle(round: SiegeRound): Vec3 {
+  const [x, , z] = round.bell.at;
+  const { size, bell } = data.castle.bell;
+  return { x, y: size[1] - bell / 2, z };
+}
+
+/**
+ * Whether the round's bell can be seen from vantage `index`: a ray from there at its middle first
+ * meets its frame (its beam and roof reach a little past its posts) or nothing.
+ */
+function seesBell(round: SiegeRound, index: number): boolean {
+  const [ex, ey, ez] = data.castle.vantages[index]?.at ?? [0, 0, 0];
+  const to = bellMiddle(round);
+  const hit = round.rayHit(
+    { x: ex, y: ey, z: ez },
+    { x: to.x - ex, y: to.y - ey, z: to.z - ez },
+    Math.hypot(to.x - ex, to.y - ey, to.z - ez),
+  );
+  const reach = data.castle.bell.size[0] / 2 + 0.5;
+  return !hit || (Math.hypot(hit.x - to.x, hit.z - to.z) <= reach && hit.y > 0.05);
+}
+
+/** A gate still standing. */
+const isStandingGate = (part: { kind: string; mode: string }) =>
+  part.kind === 'gate' && part.mode !== 'broken';
 
 /** Guard `index`'s box middle now. */
 function guardAt(round: SiegeRound, index: number): Vec3 {
@@ -166,19 +201,25 @@ function dropColumnUnder(round: SiegeRound, index: number): number {
 }
 
 describe('the castle as bodies', () => {
-  it('makes every part that can come apart a body, and the round’s spear rack', () => {
+  it('makes every part that can come apart a body, the bell at the round’s spot, and its rack', () => {
     const plan = planWith(1);
-    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, plan.rack);
+    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, plan.rack, plan.bell);
     const breakable = LAYOUT.parts.filter((part) => castleBreakableKinds.includes(part.kind));
-    expect(bodies.parts).toHaveLength(breakable.length + 1);
+    const bells = LAYOUT.parts.filter((part) => part.kind === 'bell');
+    expect(bells).toHaveLength(data.castle.anchors.bellSpots.length);
+    expect(bodies.parts).toHaveLength(breakable.length - bells.length + 1 + 1);
     expect(bodies.parts.at(-1)).toMatchObject({ kind: 'rack', id: plan.rack });
+    // One bell: at the plan's spot, where the layout has it.
+    const bell = bodies.parts.filter((part) => part.kind === 'bell');
+    expect(bell.map((part) => part.owner)).toEqual([plan.bell]);
+    expect(bell[0]?.foot).toEqual(LAYOUT.anchors.bellSpots.find((s) => s.id === plan.bell)?.at);
     expect(bodies.parts.every((part) => part.shapes.length > 0)).toBe(true);
     // The keep's lower storeys, the wall inside the towers, the stair and the props never break.
     expect(bodies.solids.length).toBeGreaterThan(10);
   });
 
   it('rests each part on what it is built on', () => {
-    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, undefined);
+    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, undefined, undefined);
     const byId = (id: string) => bodies.parts.findIndex((part) => part.id === id);
     const part = (id: string) => bodies.parts[byId(id)];
     // A wall's upper chunk on the one under it; a battlement on its column's top chunk.
@@ -216,7 +257,7 @@ describe('the castle as bodies', () => {
   });
 
   it('knows which block of the keep a point is in', () => {
-    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, undefined);
+    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, undefined, undefined);
     const window = LAYOUT.anchors.captainWindows[0];
     if (!window) throw new Error('No captain window');
     const inside: [number, number, number] = [
@@ -229,7 +270,7 @@ describe('the castle as bodies', () => {
   });
 
   it('knows where a guard stands: on a wall’s walk, or on a tower’s top', () => {
-    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, undefined);
+    const bodies = castleBodies(data.castle, LAYOUT, data.siege.bodies, undefined, undefined);
     const walk = LAYOUT.anchors.guardPaths.find((path) => path.id === 'front_left_walk');
     const [x, y, z] = walk?.points[0]?.at ?? [0, 0, 0];
     const under = bodies.parts.filter((part) => standsOn(part, [x, y, z], 0.2));
@@ -893,7 +934,7 @@ describe('the alarm', () => {
     // The nearest by his way there.
     const metres = (index: number) => {
       const guard = round.guards[index];
-      const way = bellRouteFrom(LAYOUT, guard?.slot?.post ?? '');
+      const way = bellRouteFrom(round.bell, guard?.slot?.post ?? '');
       const at = guardAt(round, index);
       const points: [number, number, number][] = [
         [at.x, at.y - (guard?.feet ?? 0), at.z],
@@ -945,7 +986,7 @@ describe('the alarm', () => {
     expect(until(round, () => round.alarm === 'rang', 60 * 10)).toBe(true);
     const ringer = round.guards.find((guard) => guard.mood === 'ring');
     expect(ringer).toBeDefined();
-    const rope = LAYOUT.anchors.bell.rope;
+    const rope = round.bell.rope;
     const ringerAt = guardAt(round, round.guards.indexOf(ringer as never));
     // At the rope (drawn between the last two steps: within a step's run of it).
     expect(Math.hypot(ringerAt.x - rope[0], ringerAt.z - rope[2])).toBeLessThan(0.6);
@@ -1019,6 +1060,7 @@ describe('the alarm', () => {
       captainWindow: undefined,
       rack: 'spear_rack',
       guards: base.guards.map((guard) => ({ ...guard, objective: 1 })),
+      bell: base.bell,
     };
     // He takes a moment to react, so the volley that alerts him still brings him down.
     const feel = tuned({ ...LOUD, reactSeconds: 0.6, runnerDelaySeconds: 1, runnerSpeed: 30 });
@@ -1051,8 +1093,7 @@ describe('the alarm', () => {
     const runner = round.runner;
     expect(runner).toBeDefined();
     // The bell itself, from a vantage point it can be seen from.
-    const { at, size, bell: across } = data.castle.bell;
-    const bell = { x: at[0], y: size[1] - across / 2, z: at[1] };
+    const bell = bellMiddle(round);
     const from = data.castle.vantages.findIndex((vantage) =>
       round.sees({ x: vantage.at[0], y: vantage.at[1], z: vantage.at[2] }, bell, 1),
     );
@@ -1141,6 +1182,109 @@ describe('the alarm', () => {
     expect(second.guards).toEqual(first.guards);
     expect(second.result).toEqual(first.result);
   });
+
+  it('stands the bell at a spot picked from the seed: the same seed, the same spot', () => {
+    const spots = LAYOUT.anchors.bellSpots.map((spot) => spot.id);
+    const picks = Array.from({ length: 60 }, (_, seed) => planWith(seed).bell);
+    // Every spot comes up, and each seed always picks the same one.
+    expect(new Set(picks)).toEqual(new Set(spots));
+    expect(Array.from({ length: 60 }, (_, seed) => planWith(seed).bell)).toEqual(picks);
+    // The round stands it there, and only there.
+    const { round } = siege({ seed: 3 });
+    expect(round.bell.id).toBe(planWith(3).bell);
+    expect(
+      round.parts.filter((part) => part.kind === 'bell').map((part) => part.body.owner),
+    ).toEqual([round.bell.id]);
+    round.dispose();
+  });
+
+  it('logs where the bell stands at the round’s start, and Debug can stand it elsewhere', () => {
+    const seeded = siege({ seed: 3 });
+    const start = seeded.logs.find((event) => event.type === 'siege.roundStart');
+    const runs = start?.data?.bellRunMetres as Record<string, number>;
+    expect(start?.data).toMatchObject({ bellSpot: planWith(3).bell, bellSpotFrom: 'seed' });
+    for (const post of [
+      'front_left_walk',
+      'front_right_walk',
+      'south_west_top',
+      'south_east_top',
+    ]) {
+      expect(runs[post]).toBeGreaterThan(10);
+    }
+    seeded.round.dispose();
+    const other = LAYOUT.anchors.bellSpots.find((spot) => spot.id !== planWith(3).bell);
+    if (!other) throw new Error('One bell spot only');
+    const forced = siege({ seed: 3, bellSpot: other.id });
+    expect(forced.round.bell.id).toBe(other.id);
+    expect(forced.round.plan).toEqual({ ...planWith(3), bell: other.id });
+    expect(forced.logs.find((event) => event.type === 'siege.roundStart')?.data).toMatchObject({
+      bellSpot: other.id,
+      bellSpotFrom: 'debug',
+    });
+    forced.round.dispose();
+    expect(() => siege({ seed: 3, bellSpot: 'the_moon' })).toThrow('No bell spot "the_moon"');
+  });
+
+  it('at every spot, the runner reaches its rope and rings the bell', () => {
+    for (const spot of LAYOUT.anchors.bellSpots) {
+      const feel = tuned({ ...LOUD, runnerSpeed: 30 });
+      const { round, logs } = siege({ plan: planWith(7, { bell: spot.id }), feel });
+      shoot(round, FIELD, 'aimed', 0);
+      expect(until(round, () => round.alarm === 'rang', 60 * 10)).toBe(true);
+      const ringer = round.guards.findIndex((guard) => guard.mood === 'ring');
+      const at = guardAt(round, ringer);
+      expect(Math.hypot(at.x - spot.rope[0], at.z - spot.rope[2])).toBeLessThan(0.6);
+      // He went the way the layout has from his post.
+      const started = logs.find((event) => event.type === 'siege.runner')?.data;
+      const way = bellRouteFrom(spot, String(started?.post));
+      expect(way?.points.at(-1)?.at).toEqual(spot.rope);
+      round.dispose();
+    }
+  });
+
+  it('every spot is seen from a vantage point, and a barrage from there breaks the bell', () => {
+    const seenFrom: Record<string, string[]> = {};
+    for (const spot of LAYOUT.anchors.bellSpots) {
+      // Quiet: no runner, so only the spears decide.
+      const { round } = siege({ plan: planWith(7, { bell: spot.id }), feel: QUIET });
+      const sees = data.castle.vantages.flatMap((_, index) =>
+        seesBell(round, index) ? [index] : [],
+      );
+      seenFrom[spot.id] = sees.map((index) => data.castle.vantages[index]?.id ?? '');
+      expect(sees.length).toBeGreaterThan(0);
+      round.setVantage(sees[0] ?? 0);
+      for (let tries = 0; tries < 4 && round.alarm !== 'broken'; tries++) {
+        shoot(round, bellMiddle(round), 'barrage', 120);
+      }
+      expect(round.alarm).toBe('broken');
+      round.dispose();
+    }
+    // The easy one from two vantage points; the hard one hidden from the hill by the keep.
+    expect(seenFrom).toEqual({
+      open_yard: ['hill', 'tower'],
+      inside_gate: ['tower'],
+      west_yard: ['tower'],
+      behind_keep: ['tower'],
+    });
+  });
+
+  it('inside the gate, the bell is seen from the low ground once the gate is down', () => {
+    const { round } = siege({
+      plan: planWith(7, { bell: 'inside_gate' }),
+      feel: QUIET,
+      vantage: LOW,
+    });
+    expect(seesBell(round, LOW)).toBe(false);
+    const gate = LAYOUT.parts.find((part) => part.kind === 'gate');
+    if (!gate) throw new Error('No gate');
+    const [x, , z] = gate.at;
+    for (let tries = 0; tries < 6 && round.parts.some(isStandingGate); tries++) {
+      shoot(round, { x, y: gate.size[1] / 2, z }, 'aimed', 90);
+    }
+    expect(round.parts.some(isStandingGate)).toBe(false);
+    expect(seesBell(round, LOW)).toBe(true);
+    round.dispose();
+  });
 });
 
 describe('siege stars and rewards', () => {
@@ -1208,10 +1352,10 @@ describe('siege data', () => {
       const objective = battlement(raw);
       objective.posts = ['south_west_top'];
     }, 'Room for 1 guards');
-    // Any of its guards may run for the bell: each post needs a way there.
+    // Any of its guards may run for the bell: each post needs a way to each of its spots.
     fails((raw) => {
       battlement(raw).posts.push('round_the_keep');
-    }, 'No way to the bell from "round_the_keep"');
+    }, 'No way to the bell at "behind_keep" from "round_the_keep"');
   });
 
   it('fails on picking more objectives than the pool has', () => {

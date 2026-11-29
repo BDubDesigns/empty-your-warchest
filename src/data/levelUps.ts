@@ -8,7 +8,10 @@ import type { GameDataInput } from './schema';
 export const levelUps = {
   unlocks: {
     woodcutting: [
+      { level: 5, text: 'Moss and mushrooms to forage', icon: '🍄' },
+      { level: 10, text: 'Cabins and boulders', icon: '🛖' },
       { level: 10, text: 'Bigger clearings: up to 20 trees', icon: '🌲' },
+      { level: 15, text: 'Forked trees', icon: '🌳' },
       { level: 20, text: 'Fast fall: a switch for faster falling trees', icon: '⚡' },
       { level: 30, text: 'More forked trees', icon: '🌳' },
       { level: 40, text: 'Denser clearings: up to 22 trees', icon: '🌲' },

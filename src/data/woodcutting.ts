@@ -1,6 +1,6 @@
 import type { GameDataInput } from './schema';
 
-// The hand-made tutorial clearing, the generator for every round after it, and the feel. All
+// The hand-made tutorial clearings, the generator for every other round, and the feel. All
 // numbers are first guesses, meant to be tuned on a phone.
 export const woodcutting = {
   recipe: 'fell_tree',
@@ -10,39 +10,249 @@ export const woodcutting = {
     { trees: 5, text: 'Huge!' },
     { trees: 6, text: 'Paul Bunyan!' },
   ],
+  // The tutorials' hand-made clearings (Brandon, Nov 28: authored, guided, with obvious chains).
+  // Each lesson's trees stand well over a falling tree's reach (height + canopy + trunk, 125–135)
+  // from every other lesson's, so no shot can do anything but the lesson (a unit test sweeps every
+  // aim from every tree to prove it).
   clearings: [
     {
-      id: 'first_clearing',
+      id: 'tutorial_chains',
       width: 360,
       height: 640,
       canopyRadius: 28,
       trunkRadius: 7,
       canopyStart: 0.3,
       trees: [
-        // A diagonal run that chains when aimed down-right.
-        { id: 'a1', x: 70, y: 110, height: 100 },
-        { id: 'a2', x: 140, y: 170, height: 100 },
-        { id: 'a3', x: 210, y: 230, height: 100 },
-        { id: 'a4', x: 280, y: 290, height: 90 },
-        // A column along the left edge.
-        { id: 'b1', x: 60, y: 300, height: 110 },
-        { id: 'b2', x: 60, y: 400, height: 110 },
-        { id: 'b3', x: 65, y: 505, height: 100 },
-        // A loose cluster to find a line through.
-        // Forked: falls as two trunks fanning out.
-        { id: 'c1', x: 180, y: 380, height: 120, forks: [-25, 25] },
-        { id: 'c2', x: 250, y: 430, height: 100 },
-        { id: 'c3', x: 300, y: 520, height: 100 },
-        { id: 'c4', x: 170, y: 560, height: 100 },
-        // Loners.
-        { id: 'd1', x: 290, y: 120, height: 110, forks: [-30, 30] },
-        { id: 'd2', x: 170, y: 300, height: 90 },
-        { id: 'd3', x: 300, y: 610, height: 90 },
+        // A straight row of 3.
+        { id: 'a1', x: 90, y: 80, height: 90 },
+        { id: 'a2', x: 160, y: 80, height: 90 },
+        { id: 'a3', x: 230, y: 80, height: 90 },
+        // A row of 4 at a slight angle, spaced wider: an aim that's off grows at every knock
+        // (about ±6° works), so it needs care.
+        { id: 'b1', x: 40, y: 215, height: 90 },
+        { id: 'b2', x: 132, y: 240, height: 90 },
+        { id: 'b3', x: 224, y: 264, height: 90 },
+        { id: 'b4', x: 315, y: 289, height: 90 },
+        // A long row of 5, to show what a long chain is worth (5 × 5 logs).
+        { id: 'c1', x: 40, y: 470, height: 90 },
+        { id: 'c2', x: 110, y: 470, height: 90 },
+        { id: 'c3', x: 180, y: 470, height: 90 },
+        { id: 'c4', x: 250, y: 470, height: 90 },
+        { id: 'c5', x: 320, y: 470, height: 90 },
       ],
-      // The tutorial has no hazards; random clearings bring the cabin and boulders.
+    },
+    {
+      id: 'tutorial_forks',
+      width: 360,
+      height: 640,
+      canopyRadius: 28,
+      trunkRadius: 7,
+      canopyStart: 0.3,
+      trees: [
+        // A forked tree: its two trunks fall 25° either side of the aim, each onto a row of 2.
+        { id: 'g1', x: 180, y: 110, height: 100, forks: [-25, 25] },
+        { id: 'g2', x: 210, y: 173, height: 90 },
+        { id: 'g3', x: 237, y: 232, height: 90 },
+        { id: 'g4', x: 150, y: 173, height: 90 },
+        { id: 'g5', x: 123, y: 232, height: 90 },
+        // Another, its rows fanning out to the right, with the cabin close on its clockwise side.
+        { id: 'h1', x: 70, y: 450, height: 100, forks: [-25, 25] },
+        { id: 'h2', x: 133, y: 420, height: 90 },
+        { id: 'h3', x: 192, y: 393, height: 90 },
+        { id: 'h4', x: 133, y: 480, height: 90 },
+        { id: 'h5', x: 192, y: 507, height: 90 },
+      ],
+      cabin: { x: 100, y: 590, width: 96, depth: 64, height: 60 },
+    },
+    {
+      id: 'tutorial_hazards',
+      width: 360,
+      height: 640,
+      canopyRadius: 28,
+      trunkRadius: 7,
+      canopyStart: 0.3,
+      trees: [
+        // Too far to reach the row itself: it has to go through the boulder.
+        { id: 'd1', x: 60, y: 130, height: 90 },
+        { id: 'd2', x: 205, y: 130, height: 90 },
+        { id: 'd3', x: 258, y: 130, height: 90 },
+        // A row with the cabin right behind its first tree.
+        { id: 'e1', x: 125, y: 520, height: 90 },
+        { id: 'e2', x: 195, y: 520, height: 90 },
+        { id: 'e3', x: 265, y: 520, height: 90 },
+      ],
+      // The boulder rolls at most a roll (260) from here: never near the cabin's row.
+      boulders: [{ id: 'r1', x: 140, y: 130, radius: 20 }],
+      cabin: { x: 44, y: 520, width: 64, depth: 96, height: 60 },
+    },
+    {
+      id: 'tutorial_forage',
+      width: 360,
+      height: 640,
+      canopyRadius: 28,
+      trunkRadius: 7,
+      canopyStart: 0.3,
+      trees: [
+        // A row of mossy trees.
+        { id: 'f1', x: 90, y: 150, height: 90 },
+        { id: 'f2', x: 160, y: 150, height: 90 },
+        { id: 'f3', x: 230, y: 150, height: 90 },
+        // A mushroom tree knocking the next onto a patch it can't reach itself.
+        { id: 'm1', x: 100, y: 450, height: 90 },
+        { id: 'm2', x: 170, y: 450, height: 90 },
+      ],
+      forage: {
+        trees: [
+          { tree: 'f1', moss: 2 },
+          { tree: 'f2', moss: 1 },
+          { tree: 'f3', moss: 2 },
+          { tree: 'm1', mushrooms: 1 },
+        ],
+        patches: [{ id: 'p1', x: 250, y: 450 }],
+      },
     },
   ],
-  tutorialClearing: 'first_clearing',
+  baseClearing: 'tutorial_chains',
+  // Tutorial 1 opens the very first round, the moss and mushrooms one the first round at level 5,
+  // the cabin and boulders one at 10, and the forked trees one at 15, each when what it teaches
+  // unlocks. Aims are
+  // degrees (0 right, 90 down the screen); `tolerance` is how close the aim must be for the guide
+  // to say it's lined up (every aim that close works, see the tests). XP (Brandon, Nov 28: each
+  // step a round or two after the last; a guess, to tune): a typical round banks about 45 logs
+  // (225 XP). Tutorial 1 banks 50 logs and a 13-log star bonus (315 XP), + 50 = 365, level 4;
+  // a round later 590, level 6 (5 needs 388). The moss tutorial banks 13 logs and a 3-log bonus
+  // (80 XP), + 150 = 820, level 8; two rounds later 1,270, level 10 (needs 1,154; one is 1,045).
+  tutorials: [
+    {
+      id: 'chains',
+      name: 'Tutorial: Chains',
+      banner: 'Chains',
+      done: 'tutorial.woodcutting',
+      level: 1,
+      clearing: 'tutorial_chains',
+      xp: 50,
+      lessons: [
+        {
+          id: 'row',
+          text: 'Fell the ringed tree along the row: each knocks over the next',
+          tree: 'a1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['a1', 'a2', 'a3'],
+        },
+        {
+          id: 'angled_row',
+          text: 'Aim true and chop on yellow: a sloppy chop throws the aim off',
+          tree: 'b1',
+          aim: 15.7,
+          tolerance: 3,
+          trees: ['b1', 'b2', 'b3', 'b4'],
+        },
+        {
+          id: 'long_row',
+          text: 'The longer the chain, the richer the haul: fell all five',
+          tree: 'c1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['c1', 'c2', 'c3', 'c4', 'c5'],
+        },
+      ],
+    },
+    {
+      id: 'forage',
+      name: 'Tutorial: Moss and Mushrooms',
+      banner: 'Moss and Mushrooms',
+      done: 'tutorial.woodcutting.forage',
+      level: 5,
+      clearing: 'tutorial_forage',
+      xp: 150,
+      lessons: [
+        {
+          id: 'moss',
+          // {moss}, {redCaps} and {patch} are filled in from the forage rules (see lessonText).
+          text: 'Each mossy tree drops {moss} for brewing: fell the row',
+          tree: 'f1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['f1', 'f2', 'f3'],
+        },
+        {
+          id: 'mushrooms',
+          text: 'A mushroom tree drops {redCaps} and a patch yields {patch}: land a tree on it',
+          tree: 'm1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['m1', 'm2'],
+          patches: ['p1'],
+        },
+      ],
+    },
+    {
+      id: 'hazards',
+      name: 'Tutorial: Cabins and Boulders',
+      banner: 'Cabins and Boulders',
+      done: 'tutorial.woodcutting.hazards',
+      level: 10,
+      clearing: 'tutorial_hazards',
+      xp: 0,
+      lessons: [
+        {
+          id: 'boulder',
+          text: 'Knock the boulder and it rolls on through the trees beyond',
+          tree: 'd1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['d1', 'd2', 'd3'],
+        },
+        {
+          id: 'cabin',
+          text: 'Fell it clear of the cabin: a cabin hit caps the round at 1 star',
+          tree: 'e1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['e1', 'e2', 'e3'],
+        },
+      ],
+    },
+    {
+      id: 'forks',
+      name: 'Tutorial: Forked Trees',
+      banner: 'Forked Trees',
+      done: 'tutorial.woodcutting.forks',
+      level: 15,
+      clearing: 'tutorial_forks',
+      xp: 0,
+      lessons: [
+        {
+          id: 'fork',
+          text: 'A forked tree (×2) falls as two trunks: each knocks over its own row',
+          tree: 'g1',
+          aim: 90,
+          tolerance: 8,
+          trees: ['g1', 'g2', 'g3', 'g4', 'g5'],
+        },
+        {
+          id: 'fork_cabin',
+          text: 'Its trunks fall either side of the aim: keep both clear of the cabin',
+          tree: 'h1',
+          aim: 0,
+          tolerance: 8,
+          trees: ['h1', 'h2', 'h3', 'h4', 'h5'],
+        },
+      ],
+    },
+  ],
+  // Long enough to see what went wrong; after a cabin hit, to watch it come down.
+  tutorialRetry: { seconds: 1.6, cabinSeconds: 3.2 },
+  // A tutorial's words around its lessons (Brandon, Nov 28: short, plain, a little old-timey).
+  tutorialText: {
+    lesson: 'Tutorial · Lesson {n} of {count}',
+    linedUp: 'Lined up! Tap Chop',
+    aim: 'pull back to match the arrow',
+    retry: 'Not quite! Try again',
+    cabinRetry: 'Cabin hit! Try again',
+    reward: 'Lessons learned: +{xp} XP',
+  },
   generator: {
     trees: { min: 14, max: 18 },
     height: { min: 90, max: 120 },
@@ -65,7 +275,14 @@ export const woodcutting = {
   stars: { two: 0.4, three: 0.7, cabinCap: 1 },
   starBonus: { two: 0.1, three: 0.25 },
   unlocks: [
+    // Below 5 clearings are bare trees (Brandon, Nov 28): the moss tutorial teaches foraging.
+    { level: 5, forage: true },
+    // Below 10, no cabin or boulders either (Brandon, Nov 28): the cabin tutorial teaches them.
+    { level: 10, hazards: true },
     { level: 10, trees: { min: 16, max: 20 } },
+    // Forked trees are their own later mechanic (Brandon, Nov 28: with cabins they're frustrating
+    // before you can aim well). When tree tiers come, this moves to the second wood.
+    { level: 15, forks: true },
     { level: 20, fastFall: true },
     { level: 30, forkedShare: 0.2 },
     { level: 40, trees: { min: 18, max: 22 } },
@@ -199,5 +416,14 @@ export const woodcutting = {
     fellRestGap: 0.07,
     fellRestSpread: 0.8,
     fellRestFallSeconds: 0.55,
+    // Forked trees outlined in gold (Brandon, Nov 28: "a little rough to tell which one is a
+    // double"): about 2 clearing units, a couple of pixels on a phone at the overview.
+    forkOutlineWidth: 0.07,
+    // A Y-shaped oak (Brandon, Nov 28): one trunk to 42% of the height, then two limbs.
+    forkHeight: 0.42,
+    // A forked pine is a twin-leader pine: one trunk to 60% of the height, then two leaders leaning
+    // 20° apart while it stands (they swing out to their fall lines as it falls).
+    pineForkHeight: 0.6,
+    pineLean: 20,
   },
 } satisfies GameDataInput['woodcutting'];

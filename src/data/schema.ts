@@ -253,6 +253,27 @@ const clearingSchema = z.object({
       height: positive,
     })
     .optional(),
+  /**
+   * A hand-made clearing's forage, laid out by hand: what each listed tree drops (moss on its
+   * trunk, red caps at its foot), the moss on listed boulders, and mushroom patches (the forage
+   * rules' size). A hand-made clearing without it forages nothing; random clearings are seeded
+   * from the forage rules' shares instead, once foraging unlocks.
+   */
+  forage: z
+    .object({
+      trees: z
+        .array(
+          z.object({
+            tree: id,
+            moss: z.number().int().min(0).default(0),
+            mushrooms: z.number().int().min(0).default(0),
+          }),
+        )
+        .default([]),
+      boulders: z.array(z.object({ boulder: id, moss: positiveInt })).default([]),
+      patches: z.array(z.object({ id, x: nonNegative, y: nonNegative })).default([]),
+    })
+    .optional(),
 });
 
 /** Feel numbers for the woodcutting mini game. The debug menu can override them live. */
@@ -348,12 +369,35 @@ export const woodcuttingFeelSchema = z.object({
   fellRestGap: nonNegative,
   fellRestSpread: nonNegative,
   fellRestFallSeconds: positive,
+  /**
+   * A forked tree is outlined in gold while it stands, so the doubles stand out: this wide (world
+   * units; a clearing unit is 1/30). Only looks.
+   */
+  forkOutlineWidth: nonNegative,
+  /**
+   * A forked tree is one straight trunk up to the fork, this share of its height up, then a limb
+   * to each canopy (only looks; a change shows from the next clearing).
+   */
+  forkHeight: z.number().min(0.3).max(0.6),
+  /**
+   * A forked pine is a twin-leader pine instead: one trunk to `pineForkHeight` of its height, then
+   * two leaders leaning `pineLean` degrees out while it stands, each with its own crown. They
+   * swing out to their own fall lines as it falls, so each crown lands where the rules say.
+   */
+  pineForkHeight: z.number().min(0.4).max(0.8),
+  pineLean: z.number().min(0).max(45),
 });
 
 /** A min–max range. */
 const rangeSchema = z.object({ min: nonNegative, max: nonNegative });
 /** A whole-number min–max range, at least 1. */
 const countRange = z.object({ min: positiveInt, max: positiveInt });
+
+/**
+ * What a tutorial lesson's text can say about foraging, as `{moss}`, `{redCaps}` and `{patch}`,
+ * filled in from the forage rules when shown (so a retune updates the text).
+ */
+export const lessonPlaceholders = ['moss', 'redCaps', 'patch'] as const;
 
 /** The low plants and stones scattered outside the woodcutting fence (models picked by name). */
 export const sceneryPlantKinds = [
@@ -443,10 +487,75 @@ export const woodcuttingSchema = z.object({
   /** Words shouted as a chain grows: the last one whose `trees` is reached shows. */
   comboCallouts: z.array(z.object({ trees: z.number().int().min(2), text: z.string().min(1) })),
   clearings: z.array(clearingSchema).min(1),
-  /** The first round ever plays this hand-made clearing; every round after is generated. */
-  tutorialClearing: id,
   /**
-   * Random clearings. They share the tutorial clearing's size and tree shape (canopy, trunk), so
+   * The hand-made clearing whose ground every random clearing is laid out on: they share its size
+   * and tree shape (canopy, trunk), so the view and the rules see the same kind of forest every
+   * round. Every hand-made clearing has its size too (the scenery is laid out round it).
+   */
+  baseClearing: id,
+  /**
+   * Guided tutorials, each on its own hand-made clearing. The first round at or above a
+   * tutorial's `level` plays it (level 1: the very first round), until it's finished; then `done`
+   * is set and `xp` is given once, like a quest reward. Each lesson asks for one shot: touch
+   * `tree`, fell it at `aim` (degrees: 0 right, 90 down the screen, toward the camera) and every
+   * one of `trees` must go down (and a falling tree must land on every one of `patches`, the
+   * clearing's mushroom patches). The guide shows that aim, and says when the aim is within
+   * `tolerance` degrees of it (every aim that close fells them all, so it never lies). A try that
+   * leaves any of them standing, or hits the cabin, stands its trees back up (boulders back where
+   * they were) and the lesson goes again, as often as it takes; a try that fells more is fine.
+   * Only lesson trees stand in a tutorial clearing, so the round ends with the last lesson.
+   */
+  tutorials: z
+    .array(
+      z.object({
+        id,
+        /** Shown on the round summary. */
+        name: z.string().min(1),
+        /** The scroll banner's title while it plays (its line says which lesson is on). */
+        banner: z.string().min(1),
+        /** The one-time flag set when it's finished (in the save). */
+        done: z.string().min(1),
+        level: positiveInt,
+        clearing: id,
+        xp: nonNegative,
+        lessons: z
+          .array(
+            z.object({
+              id,
+              /** One short line, shown while the lesson is on. */
+              text: z.string().min(1),
+              tree: id,
+              aim: z.number().min(-180).max(360),
+              tolerance: z.number().positive().max(45),
+              trees: z.array(id).min(1),
+              patches: z.array(id).default([]),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1),
+  /**
+   * A missed tutorial try: seconds its trees stay down (the "Not quite" shows) before they stand
+   * back up, and after a cabin hit (long enough to watch the cabin come down).
+   */
+  tutorialRetry: z.object({ seconds: positive, cabinSeconds: positive }),
+  /**
+   * A tutorial's own words around its lessons. `lesson` is the scroll banner's line under its title
+   * (`{n}` the lesson on, `{count}` how many); `linedUp` shows once the aim is lined up; `aim` is
+   * added after the lesson's line while aiming; `retry` and `cabinRetry` show when a try misses or
+   * hits the cabin; `reward` is on the round summary (`{xp}` the XP it gave).
+   */
+  tutorialText: z.object({
+    lesson: z.string().includes('{n}').includes('{count}'),
+    linedUp: z.string().min(1),
+    aim: z.string().min(1),
+    retry: z.string().min(1),
+    cabinRetry: z.string().min(1),
+    reward: z.string().includes('{xp}'),
+  }),
+  /**
+   * Random clearings. They share the base clearing's size and tree shape (canopy, trunk), so
    * the view and the rules see the same kind of forest every round.
    */
   generator: z.object({
@@ -467,9 +576,10 @@ export const woodcuttingSchema = z.object({
     /** Fall directions tried per tree when looking for chains (for the check and for par). */
     aimSamples: positiveInt,
     /**
-     * Every random clearing has a cabin among the trees: at least `fenceGap` from the fence, `gap`
-     * clear of every trunk, turned either way, and within falling reach of at least `reachTrees`
-     * trees (a layout without that is rerolled), so it's always in play.
+     * Once unlocked (see `unlocks`), every random clearing has a cabin among the trees: at least
+     * `fenceGap` from the fence, `gap` clear of every trunk, turned either way, and within falling
+     * reach of at least `reachTrees` trees (a layout without that is rerolled), so it's always in
+     * play.
      */
     cabin: z.object({
       width: positive,
@@ -509,6 +619,12 @@ export const woodcuttingSchema = z.object({
       forkedShare: fraction.optional(),
       /** Unlocks the fast-fall switch (see `fastFall`). */
       fastFall: z.literal(true).optional(),
+      /** From this level random clearings have the cabin and boulders (none before). */
+      hazards: z.literal(true).optional(),
+      /** From this level random clearings have moss and mushrooms to forage (none before). */
+      forage: z.literal(true).optional(),
+      /** From this level random clearings have forked trees (none before). */
+      forks: z.literal(true).optional(),
     }),
   ),
   /** The fall and chain speeds the fast-fall switch uses (the faster feel from before Nov 23). */
@@ -643,6 +759,38 @@ export const warchestSchema = z.object({
   }),
   /** Vibration pulses when the HUD chest opens and when its lid slams, in milliseconds. */
   haptics: z.object({ openMs: nonNegative, slamMs: nonNegative }),
+});
+
+/**
+ * The parchment scroll banner any screen can unroll (src/app/scrollBanner.ts): a title and an
+ * optional line under it, e.g. a tutorial's name and lesson, or a castle's name before a siege. It
+ * opens big in the middle like a title card, then shrinks and slides down to dock at the bottom of
+ * the screen, under the screen's lowest controls.
+ */
+export const bannerSchema = z.object({
+  /** Seconds it takes to unroll, or to roll back up. */
+  rollSeconds: positive,
+  /** Its width (px) is the words' plus `padding` (room for the rolls), at least `minWidth`. */
+  padding: nonNegative,
+  minWidth: positive,
+  /** Px it keeps clear of the screen's sides. */
+  margin: nonNegative,
+  /**
+   * The title card: `scale` times its docked size (less if the screen is too narrow), held in the
+   * middle `holdSeconds` after it unrolls, then `moveSeconds` to shrink and slide down to its dock.
+   * Skipped (straight to docked) when the phone asks for reduced motion.
+   */
+  card: z.object({
+    scale: z.number().min(1).max(4),
+    holdSeconds: nonNegative,
+    moveSeconds: positive,
+  }),
+  /**
+   * Docked: `gap` px above the bottom safe area (the gesture bar) and at least `gap` px under the
+   * screen's lowest controls, at `scale` times its drawn size. Where the strip under the controls
+   * is too short it shrinks to fit, down to `minScale`.
+   */
+  dock: z.object({ gap: nonNegative, scale: positive, minScale: positive }),
 });
 
 /** Feel numbers for splitting. The debug menu can override them live. */
@@ -2092,12 +2240,9 @@ export const castleSchema = z.object({
   /**
    * The alarm bell: a timber frame `size` (width, height), its bell `bell` m across. Its rope
    * hangs from the bell to where its ringer stands, `rope` m from the frame's middle (along the
-   * frame, and out of it), turned with it.
+   * frame, and out of it), turned with it. Where it stands is one of the anchors' bell spots.
    */
   bell: z.object({
-    id,
-    at: castlePoint,
-    turn: z.number().default(0),
     size: z.tuple([positive, positive]),
     bell: positive,
     rope: castlePoint,
@@ -2109,7 +2254,8 @@ export const castleSchema = z.object({
    * What the siege plays with: the windows the captain shows at (a building's side, storey and
    * module, counted from 0 as its facade is), the places the spear rack may stand (props; a siege
    * picks one), the guards' ways round, their lookouts on the towers (standing `at` m from a
-   * tower's middle, on its top), and the ways from their posts to the alarm bell's rope.
+   * tower's middle, on its top), the ways from their posts into the courtyard toward the alarm
+   * bell, and the spots the bell may stand at (a siege picks one).
    */
   anchors: z.object({
     captainWindows: z
@@ -2127,7 +2273,10 @@ export const castleSchema = z.object({
       z.object({ id, loop: z.boolean(), points: z.array(castleWaypointSchema).min(2) }),
     ),
     lookouts: z.array(z.object({ id, tower: id, at: castlePoint })).default([]),
-    /** The ways to the bell's rope, from the guards' posts (see the route waypoints). */
+    /**
+     * The ways toward the bell, from the guards' posts down into the courtyard (see the route
+     * waypoints): each bell spot's runner goes on from where they end, across to its rope.
+     */
     bellRoutes: z
       .array(
         z.object({
@@ -2138,6 +2287,22 @@ export const castleSchema = z.object({
         }),
       )
       .default([]),
+    /**
+     * Where the alarm bell may stand (a siege picks one from its seed): its frame's middle on the
+     * courtyard's ground, turned `turn` degrees, and `approach`, the way across the courtyard
+     * (points on its ground) from where each of the bell routes ends to its rope.
+     */
+    bellSpots: z
+      .array(
+        z.object({
+          id,
+          name,
+          at: castlePoint,
+          turn: z.number().default(0),
+          approach: z.array(castlePoint).default([]),
+        }),
+      )
+      .min(1),
   }),
   vantages: z.array(castleVantageSchema).min(1),
   /** The castle's own stonework (drawn in code) in the kit's materials. */
@@ -2260,6 +2425,7 @@ export const gameDataShape = z.object({
   siege: siegeSchema,
   runner: runnerSchema,
   warchest: warchestSchema,
+  banner: bannerSchema,
   workers: workersSchema,
   tuning: tuningSchema,
   graphics: graphicsSchema,
@@ -2323,6 +2489,11 @@ export type Crop = Farming['crops'][number];
 export type CropShape = Crop['look']['shape'];
 export type WoodcuttingForage = GameData['woodcutting']['forage'];
 export type WoodcuttingFellRest = GameData['woodcutting']['fellRest'];
+export type WoodcuttingTutorial = GameData['woodcutting']['tutorials'][number];
+export type TutorialLesson = WoodcuttingTutorial['lessons'][number];
+export type WoodcuttingTutorialRetry = GameData['woodcutting']['tutorialRetry'];
+export type WoodcuttingTutorialText = GameData['woodcutting']['tutorialText'];
+export type BannerData = GameData['banner'];
 export type Gate = z.output<typeof gateSchema>;
 export type Roll = z.output<typeof rollSchema>;
 export type GateOp = Gate['op'];
