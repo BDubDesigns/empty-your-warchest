@@ -417,7 +417,7 @@ describe('lesson text', () => {
 
   it('says how much moss and how many red caps, from the forage rules', () => {
     expect(lessonText(moss, woodcutting.forage, data.items)).toBe(
-      'Each mossy tree drops 1–2 moss for brewing: fell the row',
+      'Each mossy tree drops 1\u2060–\u20602 moss for brewing: fell the row',
     );
     expect(lessonText(mushrooms, woodcutting.forage, data.items)).toBe(
       'A mushroom tree drops 1 red cap and a patch yields 3: land a tree on it',

@@ -53,11 +53,41 @@ body {
   display: block;
 }
 
+/*
+ * The top bar's rows, from the kit's sizes (src/app/ui/tokens.ts), so what sits under it follows
+ * the density: row 1 is Back to camp (a small kit button) and the chest, row 2 is Debug and, on a
+ * narrow phone, the level bar. --bar-clear is the first free line under the level bar, a HUD gap
+ * below it; --bar-clear-debug is under Debug too (when it shows). All in px from under the safe
+ * area (add --safe-top).
+ */
+body {
+  --bar-row-1: var(--hud-gap);
+  --bar-row-2: calc(var(--bar-row-1) + var(--size-button-sm) + var(--hud-gap));
+  --level-bar-top: calc(var(--bar-row-1) + (var(--size-button-sm) - var(--size-level-bar)) / 2);
+  --bar-clear: calc(var(--level-bar-top) + var(--size-level-bar) + var(--hud-gap));
+  --bar-clear-debug: max(var(--bar-clear), calc(var(--bar-row-2) + var(--debug-room)));
+  /* The chest (src/app/warchestHud.ts, CHEST_SIZE square), a little under row 1's top so the open
+   * lid stays on screen. */
+  --chest-top: calc(var(--bar-row-1) + 10px);
+  --chest-size: 46px;
+}
+
+/* Too narrow for the level bar to fit between Back to camp and the chest: it takes row 2, and
+ * clear of the chest's count (at the chest's middle) above it. */
+@media (max-width: 400px) {
+  body {
+    --level-bar-top: max(
+      var(--bar-row-2),
+      calc(var(--chest-top) + (var(--chest-size) + var(--pill-height)) / 2 + var(--space-2))
+    );
+  }
+}
+
 /* Back to camp: a kit button (src/app/ui), placed top left. */
 .shell-button {
   position: absolute;
-  top: calc(var(--safe-top) + 12px);
-  left: calc(var(--safe-left) + 12px);
+  top: calc(var(--safe-top) + var(--bar-row-1));
+  left: calc(var(--safe-left) + var(--hud-gap));
 }
 
 .screen-hint {
@@ -157,7 +187,7 @@ body:not([data-view='camp']) #build-label {
  * far the recipe card shifts to clear it. Hidden (src/debug/menu.ts), it takes none, and the HUD
  * pieces that work round it use the room. */
 body {
-  --debug-room: 48px;
+  --debug-room: calc(36px + var(--hud-gap));
   --debug-nudge: var(--space-3);
 }
 
@@ -170,8 +200,8 @@ body[data-debug-button='hidden'] {
  * bottom-left corner. */
 .debug-toggle {
   position: absolute;
-  top: calc(var(--safe-top) + 68px);
-  left: calc(var(--safe-left) + 12px);
+  top: calc(var(--safe-top) + var(--bar-row-2));
+  left: calc(var(--safe-left) + var(--hud-gap));
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid var(--muted);
@@ -366,6 +396,8 @@ body[data-debug-button='hidden'] {
 }
 
 .w3d-ui {
+  /* The live stars' bottom: a star meter with its bar (4 px, 3 px under the stars). */
+  --w3d-stars-bottom: calc(var(--bar-clear) + var(--meter-height) + 7px);
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -685,10 +717,10 @@ body[data-debug-button='hidden'] {
    top is fine. */
 .warchest-hud {
   position: absolute;
-  top: calc(var(--safe-top) + 22px);
+  top: calc(var(--safe-top) + var(--chest-top));
   right: calc(var(--safe-right) + 40px);
-  height: 46px;
-  min-width: 46px;
+  height: var(--chest-size);
+  min-width: var(--chest-size);
   padding-right: 52px;
   display: flex;
   align-items: center;
@@ -945,8 +977,15 @@ body[data-debug-button='hidden'] {
  * Debug, a rare setting. */
 .w3d-fast {
   position: absolute;
-  top: calc(var(--safe-top) + 112px);
-  left: calc(var(--safe-left) + 12px);
+  /* Under Debug, and under the live stars (they nearly meet across on a 412 px phone). */
+  top: calc(
+    var(--safe-top) +
+      max(
+        calc(var(--bar-row-2) + var(--debug-room)),
+        calc(var(--w3d-stars-bottom) + var(--space-1))
+      )
+  );
+  left: calc(var(--safe-left) + var(--hud-gap));
 }
 
 /* A level-up callout (the kit's flash) across the top of the clearing. */
@@ -961,15 +1000,18 @@ body[data-debug-button='hidden'] {
    chest, always in view so the player watches it climb. Only to look at, never to tap. */
 .skill-bar {
   position: absolute;
-  top: calc(var(--safe-top) + 16px);
+  /* In row 1 between Back to camp and the chest, or row 2 on a narrow phone (--level-bar-top). */
+  top: calc(var(--safe-top) + var(--level-bar-top));
   left: 50%;
   /* Room for "Woodcutting 99" between the top-left button and the chest's count. */
   width: 104px;
+  height: var(--size-level-bar);
   transform: translateX(-50%);
   display: grid;
+  align-content: center;
   gap: 4px;
   justify-items: center;
-  padding: 6px 8px 7px;
+  padding: 0 8px 1px;
   z-index: 4;
 }
 
@@ -1071,14 +1113,6 @@ body[data-debug-button='hidden'] {
   }
 }
 
-/* Too narrow for it to fit between the top-left button and the chest: drop to the next row, beside
-   Debug. */
-@media (max-width: 400px) {
-  .skill-bar {
-    top: calc(var(--safe-top) + 70px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .skill-bar-fill {
     transition: none;
@@ -1089,7 +1123,7 @@ body[data-debug-button='hidden'] {
  * round's logs land. */
 .w3d-live-stars {
   position: absolute;
-  top: calc(var(--safe-top) + 68px);
+  top: calc(var(--safe-top) + var(--bar-clear));
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
@@ -1099,7 +1133,7 @@ body[data-debug-button='hidden'] {
  * with margins (not a transform, which its press uses). */
 .w3d-fell-rest {
   position: absolute;
-  top: calc(var(--safe-top) + 124px);
+  top: calc(var(--safe-top) + var(--w3d-stars-bottom) + var(--space-2));
   left: 0;
   right: 0;
   width: max-content;
@@ -1121,25 +1155,16 @@ body[data-debug-button='hidden'] {
 
 /* While it shows, the fast-fall switch moves down out of its way. */
 .w3d-ui:has(.w3d-fell-rest:not([hidden])) .w3d-fast {
-  top: calc(var(--safe-top) + 172px);
+  top: calc(
+    var(--safe-top) + var(--w3d-stars-bottom) + var(--space-2) + var(--size-button-sm) +
+      var(--space-1)
+  );
 }
 
 @media (max-width: 400px) {
-  .w3d-live-stars {
-    top: calc(var(--safe-top) + 122px);
-  }
-
   /* The level bar and stars take the second row there: the fast-fall switch goes under them. */
   .w3d-fast {
-    top: calc(var(--safe-top) + 186px);
-  }
-
-  .w3d-fell-rest {
-    top: calc(var(--safe-top) + 178px);
-  }
-
-  .w3d-ui:has(.w3d-fell-rest:not([hidden])) .w3d-fast {
-    top: calc(var(--safe-top) + 226px);
+    top: calc(var(--safe-top) + var(--w3d-stars-bottom) + var(--hud-gap));
   }
 }
 
@@ -1159,7 +1184,7 @@ body[data-debug-button='hidden'] {
 
 /* The bottom of the HUD is in the kit's zones (src/app/ui/hud.ts): hint, sum, picker, buttons. */
 .sp-hud {
-  --hud-bottom: 28px;
+  --hud-bottom: calc(var(--space-5) + var(--space-1));
 }
 
 .sp-ui button {
@@ -1172,7 +1197,7 @@ body[data-debug-button='hidden'] {
 
 .sp-log-name {
   position: absolute;
-  top: calc(var(--safe-top) + 66px);
+  top: calc(var(--safe-top) + var(--bar-clear));
   left: 0;
   right: 0;
   text-align: center;
@@ -1184,7 +1209,7 @@ body[data-debug-button='hidden'] {
 /* The stars this plan would earn (the kit's star meter), lighting up as you turn the cuts. */
 .sp-stars {
   position: absolute;
-  top: calc(var(--safe-top) + 90px);
+  top: calc(var(--safe-top) + var(--bar-clear) + var(--text-md) * 1.2 + var(--space-2));
   left: 50%;
   transform: translateX(-50%);
 }
@@ -1192,23 +1217,12 @@ body[data-debug-button='hidden'] {
 /* The turn of the cuts, in whole degrees, on a big kit pill: so you can see exactly where you are. */
 .sp-turn {
   position: absolute;
-  top: calc(var(--safe-top) + 148px);
+  top: calc(
+    var(--safe-top) + var(--bar-clear) + var(--text-md) * 1.2 + var(--meter-height) + 2 *
+      var(--space-2)
+  );
   left: 50%;
   transform: translateX(-50%);
-}
-
-@media (max-width: 400px) {
-  .sp-log-name {
-    top: calc(var(--safe-top) + 120px);
-  }
-
-  .sp-stars {
-    top: calc(var(--safe-top) + 144px);
-  }
-
-  .sp-turn {
-    top: calc(var(--safe-top) + 202px);
-  }
 }
 
 /* The plan as a sum, on a kit panel: staves × each kept grain (cut ones struck through) = the
@@ -1219,7 +1233,7 @@ body[data-debug-button='hidden'] {
   align-items: center;
   max-width: 100%;
   gap: 6px;
-  padding: 6px 8px 6px 14px;
+  padding: var(--pad-hint-y) var(--space-2) var(--pad-hint-y) calc(var(--pad-hint-x) + 2px);
   font: 800 var(--text-md) / 1.2 var(--font-body);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1361,12 +1375,12 @@ body[data-debug-button='hidden'] {
 
 /* A head chip (the kit's): the cut it makes, drawn on a log end, over its count. */
 .sp-head {
-  width: 54px;
+  width: calc(var(--size-chip) + 2px);
 }
 
 .sp-head-icon {
-  width: 36px;
-  height: 36px;
+  width: calc(var(--size-chip) - 16px);
+  height: calc(var(--size-chip) - 16px);
   transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -1395,7 +1409,7 @@ body[data-debug-button='hidden'] {
 }
 
 .sp-head-label {
-  font-size: 15px;
+  font-size: var(--text-md);
   font-weight: 900;
 }
 
@@ -1404,7 +1418,7 @@ body[data-debug-button='hidden'] {
 }
 
 .sp-head-locked .sp-head-label {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 /* The split's flashes (the kit's), over the log. */
@@ -1423,6 +1437,22 @@ body[data-debug-button='hidden'] {
 
 .fm-ui {
   --fm-width: min(92vw, 380px);
+  /*
+   * The bottom stack, from the kit's sizes: Lay the rack on the bottom edge with the fuel line
+   * over it, the fuel spots over that, then the heat bars, then the hint, a HUD gap apart.
+   */
+  --fm-edge: calc(var(--space-4) + var(--space-1));
+  --fm-bars: 72px;
+  --fm-spot: 60px;
+  --fm-spots-bottom: calc(
+    var(--fm-edge) + var(--size-button-lg) + var(--space-2) + var(--text-sm) * 1.2 + var(--space-1)
+  );
+  /* A spot's height is inside its 2 px border. */
+  --fm-heat-bottom: calc(var(--fm-spots-bottom) + var(--fm-spot) + 4px + var(--space-2));
+  /* Its padding, bars, marks (and the gap over them), best line (and its gap) and border. */
+  --fm-heat-height: calc(
+    var(--space-2) + var(--fm-bars) + 2px + var(--text-md) + 4px + var(--text-xs) * 1.3 + 6px + 2px
+  );
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1442,15 +1472,7 @@ body[data-debug-button='hidden'] {
  * of Debug. The planning view fits the pit into the band between them and the hint (see
  * #fitPlan), so the tray never covers the coals or the rack. */
 .hud-tray.fm-dock {
-  top: calc(var(--safe-top) + 112px);
-}
-
-/* On a narrow phone the level bar takes the second row (src/app/skillBar.ts): the tray goes under
- * it, a clear gap below. */
-@media (max-width: 400px) {
-  .hud-tray.fm-dock {
-    top: calc(var(--safe-top) + 122px);
-  }
+  top: calc(var(--safe-top) + var(--bar-clear-debug));
 }
 
 /* A rack size chip (the kit's): its staves, then the word, on one line. */
@@ -1471,32 +1493,28 @@ body[data-debug-button='hidden'] {
 /* The hot streak, on a kit pill under the level bar. */
 .fm-streak {
   position: absolute;
-  top: calc(var(--safe-top) + 66px);
+  top: calc(var(--safe-top) + var(--bar-clear));
   left: 50%;
   transform: translateX(-50%);
 }
 
 .fm-hint {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(var(--safe-bottom) + 316px);
+  left: var(--hud-gap);
+  right: var(--hud-gap);
+  bottom: calc(var(--safe-bottom) + var(--fm-heat-bottom) + var(--fm-heat-height) + var(--hud-gap));
 }
 
 .fm-hint[data-phase='cook'] {
-  top: calc(var(--safe-top) + 112px);
+  top: calc(var(--safe-top) + var(--bar-clear-debug));
   bottom: auto;
 }
 
-/* On a narrow phone the level bar takes the second row: the streak goes under it, and the cooking
- * hint under the streak while it shows. */
+/* On a narrow phone the level bar takes the second row, with the streak under it: the cooking hint
+ * goes under the streak while it shows. */
 @media (max-width: 400px) {
-  .fm-streak {
-    top: calc(var(--safe-top) + 122px);
-  }
-
   .fm-ui:has(.fm-streak:not([hidden])) .fm-hint[data-phase='cook'] {
-    top: calc(var(--safe-top) + 160px);
+    top: calc(var(--safe-top) + var(--bar-clear) + var(--pill-height) + var(--hud-gap));
   }
 }
 
@@ -1508,10 +1526,10 @@ body[data-debug-button='hidden'] {
 .fm-heat {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 178px);
+  bottom: calc(var(--safe-bottom) + var(--fm-heat-bottom));
   transform: translateX(-50%);
   width: var(--fm-width);
-  padding: 8px 10px 6px;
+  padding: var(--space-2) 10px 6px;
 }
 
 .fm-heat-bars,
@@ -1524,7 +1542,7 @@ body[data-debug-button='hidden'] {
 }
 
 .fm-heat-bars {
-  height: 72px;
+  height: var(--fm-bars);
 }
 
 .fm-bar {
@@ -1560,9 +1578,7 @@ body[data-debug-button='hidden'] {
 .fm-bar-mark {
   margin-top: 2px;
   text-align: center;
-  font:
-    900 14px system-ui,
-    sans-serif;
+  font: 900 var(--text-md) / 1 var(--font-body);
 }
 
 .fm-bar-mark[data-finish='hardened'] {
@@ -1589,7 +1605,7 @@ body[data-debug-button='hidden'] {
 .fm-spots {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 108px);
+  bottom: calc(var(--safe-bottom) + var(--fm-spots-bottom));
   transform: translateX(-50%);
   display: flex;
   gap: clamp(4px, calc(30px / var(--fm-spots, 3)), 10px);
@@ -1605,11 +1621,12 @@ body[data-debug-button='hidden'] {
   align-items: center;
   justify-content: center;
   gap: 4px 6px;
-  min-height: 60px;
+  min-height: var(--fm-spot);
   border: 2px dashed rgb(255 196 140 / 0.55);
   border-radius: 14px;
   background: rgb(22 14 10 / 0.62);
   touch-action: manipulation;
+  container-type: inline-size;
 }
 
 .fm-spot:active {
@@ -1633,6 +1650,15 @@ body[data-debug-button='hidden'] {
   border: 2px solid rgb(255 255 255 / 0.25);
 }
 
+/* A spot too narrow for two logs side by side (a big rack on a small phone) stacks them one a row:
+ * thinner, so three still fit in its height and it never grows into the heat bars over it. */
+@container (max-width: 40px) {
+  .fm-log {
+    height: 6px;
+    border-radius: 4px;
+  }
+}
+
 .fm-log-on {
   border-color: #5b3e27;
   background: linear-gradient(180deg, #a87a4e, #6b4426);
@@ -1640,22 +1666,11 @@ body[data-debug-button='hidden'] {
 }
 
 /* A short phone: the bars and the fuel spots step down, so the pit keeps its band between the
- * rack sizes and the hint. */
+ * rack sizes and the hint (the stack over them follows). */
 @media (max-height: 700px) {
-  .fm-heat-bars {
-    height: 48px;
-  }
-
-  .fm-spot {
-    min-height: 48px;
-  }
-
-  .fm-heat {
-    bottom: calc(var(--safe-bottom) + 166px);
-  }
-
-  .fm-hint {
-    bottom: calc(var(--safe-bottom) + 276px);
+  .fm-ui {
+    --fm-bars: 48px;
+    --fm-spot: 48px;
   }
 }
 
@@ -1663,17 +1678,15 @@ body[data-debug-button='hidden'] {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--safe-bottom) + 20px);
+  bottom: calc(var(--safe-bottom) + var(--fm-edge));
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .fm-fuel {
-  font:
-    700 13px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+  font: 700 var(--text-sm) / 1.2 var(--font-body);
+  text-shadow: var(--shadow-text);
 }
 
 /* The grab ring round the rack's handle while it cooks: grab anywhere inside it. */
@@ -1705,6 +1718,18 @@ body[data-debug-button='hidden'] {
 }
 
 .br-ui {
+  /*
+   * The bottom stack, from the kit's sizes: the fill pill, Ladle and Bottle it on the bottom edge,
+   * the shelf a HUD gap over them, the hint a HUD gap over the shelf (its jars, its padding and its
+   * 2 px trim).
+   */
+  --br-edge: calc(var(--space-4) + var(--space-1));
+  --br-jar-icon: var(--size-chip);
+  --br-jar-height: calc(var(--br-jar-icon) + var(--space-5) + var(--space-1));
+  --br-shelf-bottom: calc(var(--br-edge) + var(--size-button) + var(--hud-gap));
+  --br-hint-bottom: calc(
+    var(--br-shelf-bottom) + var(--br-jar-height) + 2 * var(--pad-tray) + 4px + var(--hud-gap)
+  );
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -1724,33 +1749,14 @@ body[data-debug-button='hidden'] {
  * pot's. */
 .br-recipe {
   position: absolute;
-  top: calc(var(--safe-top) + 64px);
+  top: calc(var(--safe-top) + var(--bar-clear));
   /* A little right of centre, so it clears Debug at the top left (when that shows). */
   left: calc(50% + var(--debug-nudge));
   transform: translateX(-50%);
-  gap: 4px;
-  padding: 6px 12px 4px;
+  gap: var(--space-1);
+  padding: var(--pad-hint-y) var(--pad-hint-x) var(--space-1);
   /* Only to read: a stir or a drag that starts over it still reaches the pot. */
   pointer-events: none;
-}
-
-/* The skill bar drops to the second row on narrow screens (see .skill-bar): the card goes below it. */
-@media (max-width: 400px) {
-  .br-recipe {
-    top: calc(var(--safe-top) + 122px);
-    left: 50%;
-    padding-top: 4px;
-  }
-
-  /* A smaller map, so the card clears the pot. */
-  .br-map {
-    width: 100px;
-    height: 100px;
-  }
-
-  .br-map-bar {
-    height: 76px;
-  }
 }
 
 /* Room for the bottle's cork under the name. */
@@ -1777,7 +1783,7 @@ body[data-debug-button='hidden'] {
 }
 
 .br-swatch-name {
-  font-size: 11px;
+  font-size: var(--text-xs);
   opacity: 0.75;
 }
 
@@ -1850,6 +1856,46 @@ body[data-debug-button='hidden'] {
   height: 100px;
 }
 
+/* The skill bar drops to the second row on narrow screens (see .skill-bar): the card goes below it,
+ * with a smaller map. (After the map's own size, which these override.) */
+@media (max-width: 400px) {
+  .br-recipe {
+    left: 50%;
+    padding-top: var(--space-1);
+  }
+
+  .br-map {
+    width: 100px;
+    height: 100px;
+  }
+
+  .br-map-bar {
+    height: 76px;
+  }
+}
+
+/* A short phone: a still smaller map and bottle, so the card leaves the pot room to be framed
+ * between it and the hint. */
+@media (max-width: 400px) and (max-height: 700px) {
+  .br-map {
+    width: 76px;
+    height: 76px;
+  }
+
+  .br-map-bar {
+    height: 52px;
+  }
+
+  .br-bottle {
+    width: 38px;
+    height: 50px;
+  }
+
+  .br-recipe .br-swatches {
+    padding-top: 10px;
+  }
+}
+
 .br-map-ring {
   min-height: 15px;
   font-weight: 700;
@@ -1878,23 +1924,27 @@ body[data-debug-button='hidden'] {
 
 .br-hint {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(var(--safe-bottom) + 196px);
+  left: var(--hud-gap);
+  right: var(--hud-gap);
+  bottom: calc(var(--safe-bottom) + var(--br-hint-bottom));
 }
 
 /* The shelf: a tile per ingredient, its colour behind its icon. Drag the icon onto the pot. */
 .hud-tray.br-dock {
-  bottom: calc(var(--safe-bottom) + 90px);
+  bottom: calc(var(--safe-bottom) + var(--br-shelf-bottom));
 }
 
 /* A jar (a kit chip): its colour (what it adds to the pot) in a disc behind its icon. */
 .br-jar {
   align-content: start;
-  /* Five tiles fit on the tray across a narrow phone (12 px either side, then the tray's padding). */
-  width: min(72px, calc((100vw - 92px) / 5));
+  /* Five tiles fit on the tray across a narrow phone: the screen less the HUD gaps, the tray's
+   * padding and trim, the four gaps between and a little to spare. */
+  width: min(
+    calc(var(--br-jar-icon) * 1.4),
+    calc((100vw - 2 * var(--hud-gap) - 2 * var(--pad-tray) - 4 * var(--space-2) - 20px) / 5)
+  );
   min-width: 0;
-  min-height: 80px;
+  min-height: var(--br-jar-height);
   padding: 3px 2px 2px;
   /* The finger drags, never scrolls or zooms. */
   touch-action: none;
@@ -1904,8 +1954,8 @@ body[data-debug-button='hidden'] {
 }
 
 .br-jar-icon {
-  width: 52px;
-  height: 52px;
+  width: var(--br-jar-icon);
+  height: var(--br-jar-icon);
   border-radius: 50%;
   background: radial-gradient(
     circle,
@@ -1980,20 +2030,21 @@ body[data-debug-button='hidden'] {
   position: absolute;
   left: calc(var(--safe-left) + var(--hud-gap));
   right: calc(var(--safe-right) + var(--hud-gap));
-  bottom: calc(var(--safe-bottom) + 20px);
+  bottom: calc(var(--safe-bottom) + var(--br-edge));
   box-sizing: border-box;
   width: auto;
   align-items: center;
 }
 
-/* How full the pot is, on a kit panel. */
+/* How full the pot is, on a kit panel, as tall as a tag button; wide enough for "Fill 10 / 10". */
 .br-fill {
   position: relative;
   flex: none;
-  min-width: 96px;
-  height: 30px;
+  min-width: 7.4em;
+  height: var(--size-tag);
   padding-inline: var(--space-3);
   overflow: hidden;
+  font-size: var(--text-sm);
 }
 
 .br-fill-bar {
@@ -2008,9 +2059,8 @@ body[data-debug-button='hidden'] {
   position: relative;
   display: block;
   white-space: nowrap;
-  line-height: 28px;
   text-align: center;
-  font: 700 var(--text-sm) / 28px var(--font-body);
+  font: 700 var(--text-sm) / calc(var(--size-tag) - 2px) var(--font-body);
 }
 
 .br-ladle-button {
@@ -2018,7 +2068,7 @@ body[data-debug-button='hidden'] {
 }
 
 .br-ladle-count {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* Siege (src/stations/siege/three/siege3dView.ts). */
@@ -2047,21 +2097,14 @@ body[data-debug-button='hidden'] {
  * points (word chips on a kit tray: tap one to shoot from there), the throws or the timer, and the
  * objectives. At the bottom: the hint, then the controls. */
 .sg-hud {
-  /* Clear of Debug at the top left (when that shows). */
-  --hud-top: calc(64px + var(--debug-room));
-  --hud-bottom: 14px;
+  /* Under the level bar, and clear of Debug at the top left (when that shows). */
+  --hud-top: var(--bar-clear-debug);
+  --hud-bottom: calc(var(--space-3) + 2px);
 }
 
 .sg-hud > .ui-hud-top {
   flex-direction: column;
   gap: var(--space-2);
-}
-
-/* On a narrow phone the level bar takes the second row: the top zone starts under it. */
-@media (max-width: 400px) {
-  .sg-hud {
-    --hud-top: 122px;
-  }
 }
 
 /* The throws, and once the bell has rung the time left until reinforcements arrive (a red kit
@@ -2106,7 +2149,7 @@ body[data-debug-button='hidden'] {
   right: 12px;
   text-align: center;
   white-space: pre-line;
-  font: 800 30px / 1.25 var(--font-display);
+  font: 800 var(--text-callout) / 1.25 var(--font-display);
   text-shadow: var(--shadow-flash);
   animation: sg-title 2.4s ease-out forwards;
 }
@@ -2145,7 +2188,7 @@ body[data-debug-button='hidden'] {
 }
 
 .sg-mode-name {
-  font-size: 16px;
+  font-size: calc(var(--text-md) + 1px);
 }
 
 /* A short line: fewer spears left than the throw takes. */
@@ -2224,7 +2267,7 @@ body[data-debug-button='hidden'] {
 /* Time left, and birds hit of arrows shot (a kit pill). */
 .ar-status {
   position: absolute;
-  top: calc(var(--safe-top) + 70px);
+  top: calc(var(--safe-top) + var(--bar-clear));
   left: 50%;
   transform: translateX(-50%);
 }
@@ -2232,15 +2275,15 @@ body[data-debug-button='hidden'] {
 /* The hunt's flashes (the kit's), under the status. */
 .ar-flash {
   position: absolute;
-  top: calc(var(--safe-top) + 104px);
+  top: calc(var(--safe-top) + var(--bar-clear) + var(--pill-height) + var(--space-2));
   left: 0;
   right: 0;
 }
 
 .ar-hint {
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: var(--space-4);
+  right: var(--space-4);
   bottom: calc(var(--safe-bottom) + 34%);
 }
 
@@ -2251,11 +2294,11 @@ body[data-debug-button='hidden'] {
 
 /* An arrow kind (a kit chip): how many, over its name. */
 .ar-kind {
-  min-width: 56px;
+  min-width: calc(var(--size-chip) + 4px);
 }
 
 .ar-kind-count {
-  font-size: 18px;
+  font-size: var(--text-lg);
 }
 
 /* The fletcher's bench (src/stations/fletching/three/fletching3dView.ts). The end card shares the
@@ -2281,8 +2324,14 @@ body[data-debug-button='hidden'] {
   display: none !important;
 }
 
-/* The batch being made; under it, the staves and feathers there are; then the hot streak. Kit pills,
- * stacked under the level bar. */
+/* The batch being made; under it, the staves and feathers there are; then the hot streak; then the
+ * batch picker. Kit pills, stacked under the level bar (wherever it is) from their heights. */
+.fl-ui {
+  --fl-supplies: calc(var(--bar-clear) + var(--pill-height) + var(--space-2));
+  --fl-streak: calc(var(--fl-supplies) + var(--pill-sm-height) + var(--space-2));
+  --fl-dock: calc(var(--fl-streak) + var(--pill-height) + var(--space-2));
+}
+
 .fl-status,
 .fl-supplies,
 .fl-streak {
@@ -2292,41 +2341,20 @@ body[data-debug-button='hidden'] {
 }
 
 .fl-status {
-  top: calc(var(--safe-top) + 70px);
+  top: calc(var(--safe-top) + var(--bar-clear));
 }
 
 .fl-supplies {
-  top: calc(var(--safe-top) + 102px);
+  top: calc(var(--safe-top) + var(--fl-supplies));
 }
 
 .fl-streak {
-  top: calc(var(--safe-top) + 130px);
-}
-
-/* On a narrow phone the level bar takes the second row: the pills and the batch picker go under it. */
-@media (max-width: 400px) {
-  .fl-status {
-    top: calc(var(--safe-top) + 122px);
-  }
-
-  .fl-supplies {
-    top: calc(var(--safe-top) + 154px);
-  }
-
-  .fl-streak {
-    top: calc(var(--safe-top) + 182px);
-  }
+  top: calc(var(--safe-top) + var(--fl-streak));
 }
 
 /* The batch picker (its buttons are the fire pit's rack sizes, .fm-size). */
 .hud-tray.fl-dock {
-  top: calc(var(--safe-top) + 160px);
-}
-
-@media (max-width: 400px) {
-  .hud-tray.fl-dock {
-    top: calc(var(--safe-top) + 186px);
-  }
+  top: calc(var(--safe-top) + var(--fl-dock));
 }
 
 /* The made batch's count, big, as it pours into the chest. */
@@ -2337,7 +2365,7 @@ body[data-debug-button='hidden'] {
   right: 0;
   text-align: center;
   color: var(--brass-light);
-  font: 900 34px / 1.1 var(--font-display);
+  font: 900 calc(var(--text-callout) + 4px) / 1.1 var(--font-display);
   text-shadow:
     var(--shadow-flash),
     0 0 18px rgb(243 154 59 / 0.6);
@@ -2373,24 +2401,28 @@ body[data-debug-button='hidden'] {
 /* The bench's flashes (the kit's), over the arrow. */
 .fl-flash {
   position: absolute;
-  top: calc(var(--safe-top) + 228px);
+  /* Under the batch picker: its chips, padding and trim. */
+  top: calc(
+    var(--safe-top) + var(--fl-dock) + var(--size-chip) + 2 * var(--pad-tray) + 4px + var(--hud-gap)
+  );
   left: 0;
   right: 0;
 }
 
 .fl-hint {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: calc(var(--safe-bottom) + 96px);
+  left: var(--space-4);
+  right: var(--space-4);
+  /* Over the tools, two HUD gaps clear. */
+  bottom: calc(var(--safe-bottom) + var(--space-4) + var(--size-button) + 2 * var(--hud-gap));
 }
 
 /* Bare (no feathers) bottom left; the bucket bottom right, over the bucket. */
 .fl-tools {
   position: absolute;
-  left: calc(var(--safe-left) + 12px);
-  right: calc(var(--safe-right) + 12px);
-  bottom: calc(var(--safe-bottom) + 16px);
+  left: calc(var(--safe-left) + var(--hud-gap));
+  right: calc(var(--safe-right) + var(--hud-gap));
+  bottom: calc(var(--safe-bottom) + var(--space-4));
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -2648,7 +2680,7 @@ body[data-debug-button='hidden'] {
 .lr-card {
   gap: 6px;
   width: min(100%, 360px);
-  padding: 26px 18px 20px;
+  padding: calc(var(--pad-card-top) + 2px) calc(var(--pad-card) + 2px) calc(var(--pad-card) + 4px);
 }
 
 .lr-go .lr-card {
@@ -2670,7 +2702,8 @@ body[data-debug-button='hidden'] {
 .lr-burst {
   position: absolute;
   left: 50%;
-  top: 112px;
+  /* The card's top padding, then the kicker, the title and half the number. */
+  top: calc(var(--pad-card-top) + 88px);
   width: 0;
   height: 0;
   pointer-events: none;
@@ -2832,9 +2865,9 @@ body[data-debug-button='hidden'] {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: calc(var(--space-2) + 2px) var(--space-3);
   font-weight: 700;
-  font-size: 16px;
+  font-size: calc(var(--text-md) + 1px);
   line-height: 1.3;
   opacity: 0;
   transform: translateY(14px) scale(0.92);

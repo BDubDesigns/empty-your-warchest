@@ -6,8 +6,17 @@
  *               (.ui-pill-danger); .ui-pill-sm for a quiet second line, .ui-pill-lg for a big
  *               readout.
  *   .ui-meter   the live stars: three stars that light up gold, a bar to the next, a line under.
- * A station's CSS only places them.
+ * A station's CSS only places them; --pill-height, --pill-sm-height and --meter-height are their
+ * heights, for stacking pieces under one.
  */
+:root {
+  /* Its line, its padding (a pixel more under), and its border. */
+  --pill-height: calc(var(--text-sm) * 1.25 + 2 * var(--pad-pill-y) + 3px);
+  --pill-sm-height: calc(var(--text-xs) * 1.25 + 2 * var(--pad-pill-y) - 1px);
+  /* Its stars, its line under, its padding and gap, and its border (with no bar). */
+  --meter-height: calc(var(--text-lg) + var(--text-xs) * 1.2 + 2 * var(--pad-pill-y) + 8px);
+}
+
 .ui-panel,
 .ui-hint,
 .ui-pill {
@@ -30,7 +39,7 @@
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;
-  padding: 6px var(--space-3);
+  padding: var(--pad-hint-y) var(--pad-hint-x);
   border-radius: var(--radius-md);
   font: 600 var(--text-md) / 1.35 var(--font-body);
   text-align: center;
@@ -84,7 +93,7 @@
 .ui-pill {
   width: max-content;
   max-width: 100%;
-  padding: var(--space-1) var(--space-3) 5px;
+  padding: var(--pad-pill-y) var(--pad-pill-x) calc(var(--pad-pill-y) + 1px);
   border-radius: var(--radius-pill);
   font: 700 var(--text-sm) / 1.25 var(--font-body);
   font-variant-numeric: tabular-nums;
@@ -98,7 +107,7 @@
 }
 
 .ui-pill-sm {
-  padding: 2px 10px 3px;
+  padding: calc(var(--pad-pill-y) - 2px) calc(var(--pad-pill-x) - 2px) calc(var(--pad-pill-y) - 1px);
   border-color: rgb(201 162 74 / 0.55);
   color: var(--parchment-shade);
   font-size: var(--text-xs);
@@ -150,7 +159,7 @@
   gap: 3px;
   width: max-content;
   min-width: 104px;
-  padding: 5px var(--space-2) 6px;
+  padding: calc(var(--pad-pill-y) + 1px) var(--space-2) calc(var(--pad-pill-y) + 2px);
 }
 
 .ui-meter-row {

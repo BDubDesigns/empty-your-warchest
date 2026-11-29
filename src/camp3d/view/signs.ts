@@ -1,4 +1,4 @@
-import { aimSign, setSign, tokens, uiSign, type Sign } from '../../app/ui';
+import { aimSign, cssPx, setSign, tokens, uiSign, type Sign } from '../../app/ui';
 import type { Game } from '../../core';
 import type { CampTap } from '../../data';
 import type { ScreenBox } from '../logic/pick';
@@ -9,10 +9,6 @@ import { campSignText, signsNear } from '../logic/signs';
 // time the camera moves. DOM, not a texture in the scene, so the words stay sharp at any zoom and
 // pixel ratio and cost no draw calls or texture memory on the Low tier. They take no touches: a tap
 // on one reaches the canvas, and the camp counts it as a tap on its station.
-
-/** How near the screen's edges a sign may go (the kit's HUD gutter), and its post's height. */
-const EDGE = tokens.space.hud;
-const POST = tokens.size.signPost;
 
 /** Where a point in the scene is on the screen (CSS px in the canvas), if it's in front. */
 export type Project = (at: readonly [number, number, number]) => [number, number] | undefined;
@@ -63,6 +59,11 @@ export class CampSigns {
    * has its sign hidden.
    */
   place(project: Project, boxes: readonly ScreenBox[], width: number, height: number): void {
+    // How near the screen's edges a sign may go (the kit's HUD gutter, smaller on a compact phone),
+    // and its post's height, as the page has them now.
+    const edge = cssPx(this.#layer, '--hud-gap', tokens.space.hud);
+    const first = this.#signs[0]?.sign.root;
+    const post = first ? cssPx(first, '--ui-sign-post', 0) : 0;
     for (const { tap, sign } of this.#signs) {
       const at = project(tap.sign);
       const box = boxes.find((one) => one.station === tap.station);
@@ -71,9 +72,9 @@ export class CampSigns {
       sign.root.hidden = off;
       if (!at || off) continue;
       const half = sign.root.offsetWidth / 2;
-      const tall = sign.root.offsetHeight + POST;
-      const x = Math.min(width - half - EDGE, Math.max(half + EDGE, at[0]));
-      const y = Math.min(height - EDGE, Math.max(tall + EDGE, at[1]));
+      const tall = sign.root.offsetHeight + post;
+      const x = Math.min(width - half - edge, Math.max(half + edge, at[0]));
+      const y = Math.min(height - edge, Math.max(tall + edge, at[1]));
       sign.root.style.transform = `translate(${(x - half).toFixed(1)}px, ${(y - tall).toFixed(1)}px)`;
       // Over its spot (not moved along), the post points straight down, as it always has.
       aimSign(sign, at[0] - x, Math.max(at[1], (box.top + box.bottom) / 2) - y);

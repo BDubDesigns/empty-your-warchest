@@ -6,6 +6,10 @@
  *
  * The look is wood and parchment, from the scroll banner: dark stained wood with gold trim, ink
  * brown on parchment, cream on wood, and raised brass for the main action.
+ *
+ * Two densities: these are the regular sizes, and `compact` (below) takes over on a short or
+ * narrow screen, so the UI scales down with the phone instead of needing a big one. Touch areas
+ * never go under `size.touch`.
  */
 export const tokens = {
   color: {
@@ -58,12 +62,29 @@ export const tokens = {
     /** Numbers and small text. */
     body: 'system-ui, sans-serif',
   },
-  /** Type sizes in px. */
-  text: { xs: 11, sm: 13, md: 15, lg: 18, xl: 22, xxl: 28 },
+  /**
+   * Type sizes in px. `icon` (and its small and large) is a glyph on an icon button; `callout` and
+   * `shout` are the big floating words (a callout flash, a wall broken).
+   */
+  text: {
+    xs: 11,
+    sm: 13,
+    md: 15,
+    lg: 18,
+    xl: 22,
+    xxl: 28,
+    iconSm: 18,
+    icon: 24,
+    iconLg: 28,
+    callout: 30,
+    shout: 40,
+  },
   /**
    * Control sizes in px: button heights and the square icon button. `tag` is the small button on a
-   * thing in the scene (a plot's Skip); its touch area still reaches `touch` round it. `signPost`
-   * is how long a sign's post (its pointer) is.
+   * thing in the scene (a plot's Skip); its touch area still reaches `touch` round it. `touch` is
+   * the floor for anything tapped, in either density (iOS asks 44 pt and Android 48 dp; 40 is ours
+   * for small phones). `wide` is the main action's least width, `levelBar` a station's level bar
+   * and `star` a card's big stars.
    */
   size: {
     buttonSm: 44,
@@ -73,7 +94,29 @@ export const tokens = {
     chip: 52,
     tag: 30,
     touch: 40,
-    signPost: 8,
+    wide: 160,
+    levelBar: 38,
+    star: 48,
+  },
+  /**
+   * The padding inside the kit's pieces, in px: a button's sides (and the small and tag sizes'), a
+   * chip's top and sides, a hint's and a pill's, round a tray's chips, and a card's sides, top and
+   * the gap between its lines.
+   */
+  pad: {
+    button: 16,
+    buttonSm: 12,
+    tag: 8,
+    chipY: 4,
+    chipX: 8,
+    hintY: 6,
+    hintX: 12,
+    pillY: 4,
+    pillX: 12,
+    tray: 8,
+    card: 16,
+    cardTop: 24,
+    cardGap: 10,
   },
   shadow: {
     /** Under a raised control: a hard lip, then a soft drop. */
@@ -108,6 +151,60 @@ export const tokens = {
   },
 } as const;
 
+/**
+ * The compact density: on a screen under `below` px tall or wide (a cheap 360×640 phone, or
+ * 320×568), these replace the regular sizes. Smaller type, less padding, smaller gaps (the HUD's
+ * edge gap too) and lower buttons; never a touch area under `size.touch`. Debug → UI kit can force
+ * either density (`data-density` on the page's root) to judge it on any phone.
+ */
+export const compact = {
+  below: { height: 720, width: 380 },
+  space: { 1: 3, 2: 6, 3: 8, 4: 12, 5: 16, hud: 8 },
+  text: {
+    sm: 12,
+    md: 13,
+    lg: 16,
+    xl: 19,
+    xxl: 24,
+    iconSm: 16,
+    icon: 20,
+    iconLg: 24,
+    callout: 26,
+    shout: 34,
+  },
+  size: {
+    buttonSm: 40,
+    button: 46,
+    buttonLg: 52,
+    icon: 44,
+    chip: 44,
+    wide: 132,
+    levelBar: 34,
+    star: 38,
+  },
+  pad: {
+    button: 10,
+    buttonSm: 8,
+    tag: 6,
+    chipY: 3,
+    chipX: 5,
+    hintY: 4,
+    hintX: 8,
+    pillY: 3,
+    pillX: 9,
+    tray: 5,
+    card: 12,
+    cardTop: 16,
+    cardGap: 6,
+  },
+} as const satisfies {
+  below: { height: number; width: number };
+  space: Partial<Record<keyof typeof tokens.space, number>>;
+  text: Partial<Record<keyof typeof tokens.text, number>>;
+  size: Partial<Record<keyof typeof tokens.size, number>>;
+  pad: Partial<Record<keyof typeof tokens.pad, number>>;
+};
+
 /** A motion token in milliseconds (`'1200ms'` is 1200), for the timers that match it. */
 export function ms(time: string): number {
   const match = /^(\d+(?:\.\d+)?)ms$/.exec(time);
@@ -124,21 +221,29 @@ export function hex(color: string): number {
 const kebab = (name: string): string => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const px = (value: number): string => `${String(value)}px`;
 
+/** The px groups' CSS names: `--space-2`, `--text-md`, `--size-button-sm`, `--pad-chip-y`. */
+function pxProperties(
+  groups: Partial<Record<'space' | 'radius' | 'text' | 'size' | 'pad', Record<string, number>>>,
+): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [group, values] of Object.entries(groups)) {
+    for (const [name, value] of Object.entries(values)) {
+      // The shell's long-standing name stays as it was (--hud-gap).
+      const prop = group === 'space' && name === 'hud' ? '--hud-gap' : `--${group}-${kebab(name)}`;
+      out.push([prop, px(value)]);
+    }
+  }
+  return out;
+}
+
 /** Every token as a CSS custom property, `[name, value]`, in a stable order. */
 export function tokenProperties(): [string, string][] {
   const out: [string, string][] = [];
   // The shell's long-standing names stay as they were (--bg, --fg, --accent, --hud-gap...).
   for (const [name, value] of Object.entries(tokens.color)) out.push([`--${kebab(name)}`, value]);
-  for (const [name, value] of Object.entries(tokens.space)) {
-    out.push([name === 'hud' ? '--hud-gap' : `--space-${name}`, px(value)]);
-  }
-  for (const [name, value] of Object.entries(tokens.radius))
-    out.push([`--radius-${name}`, px(value)]);
+  out.push(...pxProperties({ space: tokens.space, radius: tokens.radius }));
   for (const [name, value] of Object.entries(tokens.font)) out.push([`--font-${name}`, value]);
-  for (const [name, value] of Object.entries(tokens.text)) out.push([`--text-${name}`, px(value)]);
-  for (const [name, value] of Object.entries(tokens.size)) {
-    out.push([`--size-${kebab(name)}`, px(value)]);
-  }
+  out.push(...pxProperties({ text: tokens.text, size: tokens.size, pad: tokens.pad }));
   for (const [name, value] of Object.entries(tokens.shadow)) out.push([`--shadow-${name}`, value]);
   for (const [name, value] of Object.entries(tokens.motion)) {
     out.push([`--motion-${kebab(name)}`, value]);
@@ -146,15 +251,50 @@ export function tokenProperties(): [string, string][] {
   return out;
 }
 
+/** The compact density's properties: only the ones it changes. */
+export function compactProperties(): [string, string][] {
+  const { space, text, size, pad } = compact;
+  return pxProperties({ space, text, size, pad });
+}
+
+/** The media query under which the compact density applies (unless the page forces one). */
+export function compactQuery(): string {
+  // Just under each width, so a phone exactly `below` px stays regular.
+  const under = (value: number) => px(value - 0.02);
+  return `(max-height: ${under(compact.below.height)}), (max-width: ${under(compact.below.width)})`;
+}
+
 /** The contents of tokens.css. */
 export function tokenCss(): string {
-  const lines = tokenProperties().map(([name, value]) => `  ${name}: ${value};`);
+  const block = (props: [string, string][], indent: string) =>
+    props.map(([name, value]) => `${indent}${name}: ${value};`);
   return [
     '/* Generated from src/app/ui/tokens.ts: change it there, then run',
     ' * UPDATE_TOKENS=1 npx vitest run tests/uiTokens.test.ts */',
     ':root {',
-    ...lines,
+    ...block(tokenProperties(), '  '),
+    '}',
+    '',
+    '/* Compact: a short or narrow screen, unless the page forces regular (Debug → UI kit). */',
+    `@media ${compactQuery()} {`,
+    "  :root:not([data-density='regular']) {",
+    ...block(compactProperties(), '    '),
+    '  }',
+    '}',
+    '',
+    '/* Compact forced, on any screen. */',
+    ":root[data-density='compact'] {",
+    ...block(compactProperties(), '  '),
     '}',
     '',
   ].join('\n');
+}
+
+/**
+ * A px token as it is now on `element` (`'--hud-gap'` is 12, or 8 when compact), for code that
+ * measures the layout. Falls back to the regular value if it can't be read.
+ */
+export function cssPx(element: Element, name: string, fallback: number): number {
+  const value = Number.parseFloat(getComputedStyle(element).getPropertyValue(name));
+  return Number.isFinite(value) ? value : fallback;
 }

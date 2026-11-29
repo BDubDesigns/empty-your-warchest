@@ -7,6 +7,8 @@
  * A screen's CSS only places it.
  */
 .ui-sign {
+  /* The post's length: read by the screens that place signs (the post's foot is the spot). */
+  --ui-sign-post: 8px;
   position: relative;
   box-sizing: border-box;
   width: max-content;
@@ -32,7 +34,7 @@
   top: 100%;
   left: 50%;
   width: 4px;
-  height: var(--size-sign-post);
+  height: var(--ui-sign-post);
   margin-left: -2px;
   border-radius: 0 0 2px 2px;
   background: var(--wood-deep);

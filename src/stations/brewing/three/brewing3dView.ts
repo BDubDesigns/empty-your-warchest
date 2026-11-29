@@ -1,12 +1,15 @@
 import * as THREE from 'three';
+import { fitToBand, measureBand, screenY, type Band, type ViewFit } from '../../../app/cameraFit';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
 import { countOf } from '../../../app/leaveGuard';
 import { capturePointer } from '../../../app/pointer';
 import type { ScreenView } from '../../../app/screen';
 import {
+  cssPx,
   fillCardStars,
   fitTray,
+  tokens,
   uiButton,
   uiCard,
   uiChip,
@@ -46,7 +49,11 @@ const LIQUID_LOW = 0.55;
 const LIQUID_HIGH = 0.12;
 /** Pixels across the canvas the liquid's surface is drawn on. */
 const SURFACE_PX = 512;
-/** The camera: how far it looks down, how far back it sits, where it looks, and its lift. */
+/**
+ * The camera: how far it looks down, how far back it sits, where it looks, and its lift. The
+ * distance and lift are where it starts; once the screen is laid out it fits the pot's rim to the
+ * free band between the recipe card and the hint (data.brewing.frame).
+ */
 const CAMERA_ELEVATION = 58 * DEG;
 const CAMERA_DISTANCE = 7.2;
 const CAMERA_TARGET = new THREE.Vector3(0, 0.9, 0);
@@ -172,6 +179,11 @@ export class Brewing3DView implements ScreenView {
   readonly #icons = new Map<string, string>();
   #tiles = new Map<string, Tile>();
   #drag: Drag | undefined;
+  /** Where the camera is, and the fit it's heading for (the pot's rim in the free band). */
+  #view = { distance: CAMERA_DISTANCE, lift: CAMERA_LIFT };
+  #framing: ViewFit = { lift: CAMERA_LIFT, zoom: 1 };
+  /** The free band, re-measured now and then. */
+  #band: Band = { top: 0, bottom: 0, at: -Infinity };
 
   private constructor(element: HTMLElement, deps: Brewing3DDeps, hud: WarchestHud) {
     this.#element = element;
@@ -321,6 +333,9 @@ export class Brewing3DView implements ScreenView {
     this.#ui.target.style.background = labToHex(this.#round.target);
     this.#element.dataset.target = labToHex(this.#round.target);
     this.#buildShelf(this.#round);
+    // The pot starts framed (the hint is in place first, as its top is the band's bottom).
+    this.#updateUi();
+    this.#settleCamera();
   }
 
   // The colour map
@@ -811,7 +826,7 @@ export class Brewing3DView implements ScreenView {
     this.#updateSpoon(dt);
     this.#coals.intensity = 5 + Math.sin(time / 180) * 0.8 + Math.sin(time / 67) * 0.5;
     this.#updateUi();
-    this.#updateCamera();
+    this.#updateCamera(dt);
     this.#renderer.render(this.#scene, this.#camera);
   }
 
@@ -925,10 +940,72 @@ export class Brewing3DView implements ScreenView {
     this.#spoon.rotation.y = -this.#spoonAngle;
   }
 
-  #updateCamera(): void {
+  /**
+   * Places the camera. With a `dt` it also eases toward the fit (all the way for `Infinity`), while
+   * a brew is on: the end card covers the pot, which then stays where it was.
+   */
+  #updateCamera(dt = 0): void {
+    const view = this.#view;
+    const { clientWidth: width, clientHeight: height } = this.#element;
+    if (dt > 0 && this.#round?.phase === 'brew') {
+      this.#fitRim();
+      const ease = 1 - Math.exp(-this.#deps.game.data.brewing.frame.ease * dt);
+      view.distance += (CAMERA_DISTANCE * this.#framing.zoom - view.distance) * ease;
+      view.lift += (this.#framing.lift - view.lift) * ease;
+    }
+    if (width > 0 && height > 0) {
+      this.#camera.setViewOffset(width, height, 0, height * view.lift, width, height);
+    }
     const back = new THREE.Vector3(0, Math.sin(CAMERA_ELEVATION), Math.cos(CAMERA_ELEVATION));
-    this.#camera.position.copy(CAMERA_TARGET).addScaledVector(back, CAMERA_DISTANCE);
+    this.#camera.position.copy(CAMERA_TARGET).addScaledVector(back, view.distance);
     this.#camera.lookAt(CAMERA_TARGET);
+  }
+
+  /**
+   * Works out where the camera should head so the pot's rim (from its back edge to its front, with
+   * the data's margin) sits in the free band between the recipe card and the hint, stepping back
+   * if the band is too short. The card never covers the rim, on a short phone or a tall one.
+   */
+  #fitRim(): void {
+    const { clientWidth: width, clientHeight: height } = this.#element;
+    if (width === 0 || height === 0) return;
+    if (performance.now() - this.#band.at > 250) this.#measureBand();
+    this.#camera.updateMatrixWorld();
+    const { rimMargin, maxStepBack, minBand } = this.#deps.game.data.brewing.frame;
+    const reach = POT_RADIUS + 0.1 + rimMargin;
+    const y = 0.25 + RIM_Y;
+    const back = screenY(this.#camera, new THREE.Vector3(0, y, -reach), height);
+    const front = screenY(this.#camera, new THREE.Vector3(0, y, reach), height);
+    const view = this.#view;
+    const zoom = view.distance / CAMERA_DISTANCE;
+    const fit = fitToBand(
+      back,
+      front,
+      this.#band,
+      { zoom, lift: view.lift, height },
+      maxStepBack,
+      minBand,
+    );
+    if (fit) this.#framing = fit;
+  }
+
+  /** The free band: under the recipe card, over the hint (or the shelf when the hint is empty). */
+  #measureBand(): void {
+    const ui = this.#ui;
+    const tray = ui.shelf.closest('.hud-tray');
+    this.#band = measureBand(
+      this.#element,
+      ui.recipe,
+      ui.hint.offsetParent ? ui.hint : tray instanceof HTMLElement ? tray : undefined,
+      // The gap as it is now: smaller when the HUD is compact.
+      cssPx(this.#element, '--hud-gap', tokens.space.hud),
+    );
+  }
+
+  /** Jumps the camera to its fit (a few passes, as each one is worked out from where it is). */
+  #settleCamera(): void {
+    this.#band.at = -Infinity;
+    for (let pass = 0; pass < 4; pass++) this.#updateCamera(Infinity);
   }
 
   #resize(): void {
@@ -938,8 +1015,8 @@ export class Brewing3DView implements ScreenView {
     this.#camera.aspect = width / height;
     // Narrow portrait screens: widen the view so the pot fits across.
     this.#camera.fov = width / height < 0.6 ? 52 : 42;
-    this.#camera.setViewOffset(width, height, 0, height * CAMERA_LIFT, width, height);
     this.#camera.updateProjectionMatrix();
+    this.#settleCamera();
   }
 
   #play(name: string, volume: number, detune = 0): void {
@@ -1102,6 +1179,7 @@ export class Brewing3DView implements ScreenView {
     return {
       jar,
       root,
+      recipe,
       cardName,
       target,
       map,

@@ -6,7 +6,8 @@
  *   .ui-btn-danger     red lacquer: the one big irreversible action (the siege's Fire).
  *   .ui-btn-hold       a primary that fills in, left to right, before it can be pressed.
  * Sizes: .ui-btn-tag (30px, on a thing in the scene, with a 40px touch area), .ui-btn-sm (44px),
- * the default (56px), .ui-btn-lg (64px); .ui-btn-wide for the main action.
+ * the default (56px), .ui-btn-lg (64px); .ui-btn-wide for the main action. Compact (tokens.ts)
+ * makes each lower, never under the 40px touch floor.
  * A toggle (aria-pressed='true') stays pressed in and lit gold. Disabled reads as dull, flat wood.
  */
 .ui-btn {
@@ -23,7 +24,7 @@
   min-height: var(--ui-btn-height);
   margin: 0;
   /* A little more under the label than over it: the lip takes the bottom 3px. */
-  padding: 0 var(--space-4) 3px;
+  padding: 0 var(--pad-button) 3px;
   border: 2px solid var(--gold-deep);
   border-radius: var(--radius-md);
   font: 700 var(--text-lg) / 1.1 var(--font-display);
@@ -100,7 +101,7 @@
   min-height: var(--size-icon);
   padding: 0 0 3px;
   color: var(--gold);
-  font: 700 24px / 1 var(--font-body);
+  font: 700 var(--text-icon) / 1 var(--font-body);
 }
 
 .ui-btn-danger {
@@ -119,7 +120,7 @@
 
 .ui-btn-sm {
   --ui-btn-height: var(--size-button-sm);
-  padding: 0 var(--space-3) 2px;
+  padding: 0 var(--pad-button-sm) 2px;
   font-size: var(--text-sm);
 }
 
@@ -129,7 +130,7 @@
   height: var(--size-button-sm);
   min-height: var(--size-button-sm);
   padding: 0 0 2px;
-  font-size: 18px;
+  font-size: var(--text-icon-sm);
 }
 
 /* A tag: a small button on a thing in the scene (a plot's Skip), so a row of them doesn't crowd.
@@ -137,7 +138,7 @@
 .ui-btn-tag {
   --ui-btn-height: var(--size-tag);
   gap: var(--space-1);
-  padding: 0 var(--space-2) 2px;
+  padding: 0 var(--pad-tag) 2px;
   border-width: 1px;
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
@@ -159,11 +160,11 @@
   min-width: var(--size-button-lg);
   height: var(--size-button-lg);
   min-height: var(--size-button-lg);
-  font-size: 28px;
+  font-size: var(--text-icon-lg);
 }
 
 .ui-btn-wide {
-  min-width: 160px;
+  min-width: var(--size-wide);
 }
 
 /* A row of buttons on a card (Back to camp · Next): they share its width, and a long label

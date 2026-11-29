@@ -1170,6 +1170,18 @@ const brewingSchema = z.object({
   icons: z.object({ px: positiveInt, outline: nonNegative, halo: nonNegative }),
   /** Grass round the cauldron, trodden bare round its fire. */
   yard: z.object({ radius: positive, wear: fraction }),
+  /**
+   * How the camera frames the pot: its rim (plus `rimMargin`, in world units, round it) is fitted
+   * between the recipe card and the hint, stepping back at most `maxStepBack` times as far as the
+   * plain view when the band is too short for it. `ease` is how fast (per second) it settles, and
+   * a band under `minBand` px is too short to fit anything.
+   */
+  frame: z.object({
+    rimMargin: nonNegative,
+    maxStepBack: z.number().min(1),
+    ease: positive,
+    minBand: nonNegative,
+  }),
   feel: brewingFeelSchema,
 });
 

@@ -6,7 +6,7 @@ import { Flashes, type FlashTone } from './flash';
 import { hudLayout } from './hud';
 import { setMeterStar, uiHint, uiPill, uiStarMeter } from './panel';
 import { aimSign, setSign, uiSign } from './sign';
-import { tokens } from './tokens';
+import { compact, compactQuery, tokens } from './tokens';
 import { scrollTray } from './tray';
 import './kitPage.css';
 
@@ -147,6 +147,54 @@ function demoFlashes(): HTMLElement {
   return box;
 }
 
+type Density = 'auto' | 'compact' | 'regular';
+
+/**
+ * Which density the whole game uses (`data-density` on the page's root; see tokens.css): the
+ * screen's own (auto), or compact or regular forced, so compact can be judged on a big phone. It
+ * lasts until the page reloads.
+ */
+function densityPicker(): HTMLElement {
+  const root = document.documentElement;
+  const now = el('p', 'kit-text');
+  const buttons = new Map<Density, HTMLButtonElement>();
+  const show = () => {
+    const picked = (root.dataset.density as Density | undefined) ?? 'auto';
+    for (const [density, button] of buttons) {
+      button.setAttribute('aria-pressed', String(density === picked));
+    }
+    const small = window.matchMedia(compactQuery()).matches;
+    const used = picked === 'auto' ? (small ? 'compact' : 'regular') : picked;
+    now.textContent =
+      `Now ${used}. Auto is compact under ${String(compact.below.height)} px tall or ` +
+      `${String(compact.below.width)} px wide; this screen is ` +
+      `${String(window.innerWidth)} × ${String(window.innerHeight)}.`;
+  };
+  const labels: [Density, string][] = [
+    ['auto', 'Auto'],
+    ['compact', 'Compact'],
+    ['regular', 'Regular'],
+  ];
+  for (const [density, label] of labels) {
+    buttons.set(
+      density,
+      uiButton(label, {
+        variant: 'secondary',
+        size: 'sm',
+        onTap: () => {
+          if (density === 'auto') delete root.dataset.density;
+          else root.dataset.density = density;
+          show();
+        },
+      }),
+    );
+  }
+  show();
+  const box = el('div', 'kit-stack');
+  box.append(row(...buttons.values()), now);
+  return box;
+}
+
 /**
  * Debug → UI kit: every kit component in every state on one scrolling page, to judge the look
  * and screenshot it. Resolves once it's closed.
@@ -225,6 +273,10 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
 
     const body = el('div', 'kit-body');
     body.append(
+      section(
+        'Density: the screen picks it, or force one (the whole game, until a reload)',
+        densityPicker(),
+      ),
       section('Colours', swatches),
       section(
         'Type',
