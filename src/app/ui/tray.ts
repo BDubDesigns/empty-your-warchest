@@ -29,8 +29,17 @@ export function scrollTray(row: HTMLElement): { tray: HTMLElement; sync: () => v
   };
   row.addEventListener('scroll', sync, { passive: true });
   new ResizeObserver(sync).observe(row);
-  // A row whose buttons are swapped (a picker that re-lists itself) re-checks by itself.
-  new MutationObserver(sync).observe(row, { childList: true });
+  // A row whose chips are swapped (a picker that re-lists itself) re-checks by itself, and brings
+  // the picked chip into view, so a long row never opens with the pick off the edge.
+  new MutationObserver(() => {
+    const picked = row.querySelector<HTMLElement>(':scope > [aria-checked="true"]');
+    if (picked && row.scrollWidth > row.clientWidth + 1) {
+      const chip = picked.getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      row.scrollLeft += chip.left + chip.width / 2 - (box.left + box.width / 2);
+    }
+    sync();
+  }).observe(row, { childList: true });
   return { tray, sync };
 }
 

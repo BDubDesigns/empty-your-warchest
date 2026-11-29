@@ -10,7 +10,6 @@ import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import {
-  fitTray,
   holdZone,
   hudLayout,
   scrollTray,
@@ -2108,7 +2107,8 @@ export class Siege3DView implements ScreenView {
     const chip = (className: string, onTap: () => void, size?: 'sm') =>
       uiChip({ role: 'radio', className, onTap, onDown: unlock, ...(size ? { size } : {}) });
     const root = el('div', 'sg-ui');
-    // The bottom of the HUD in the kit's zones: the hint, then the shooting controls.
+    // The HUD in the kit's zones: the spots and the round's state up top; the hint, then the
+    // shooting controls, at the bottom.
     const hud = hudLayout('sg-hud');
     // The vantage points: tap one to shoot from there.
     const vantages = el('div', 'sg-vantages');
@@ -2240,19 +2240,12 @@ export class Siege3DView implements ScreenView {
     confirmButtons.append(keepFighting, confirmWithdraw);
     confirm.append(confirmTitle, confirmText, confirmButtons);
     confirm.hidden = true;
+    // Up top, stacked under the level bar: the vantage points, the throws (or the timer), and
+    // the objectives.
+    hud.top.append(scrollTray(vantages).tray, status, timer, objectives);
     hud.hint.append(hint);
     hud.actions.append(controls);
-    root.append(
-      crosshair,
-      fitTray(vantages, 'sg-vantage-dock'),
-      status,
-      timer,
-      objectives,
-      title,
-      hud.root,
-      card,
-      confirm,
-    );
+    root.append(crosshair, title, hud.root, card, confirm);
     this.#element.append(root);
     return {
       root,

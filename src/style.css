@@ -1522,10 +1522,15 @@ body:not([data-view='camp']) #build-label {
 /* The plan as a sum: staves × each kept grain (cut ones struck through) = the total. */
 .sp-sum {
   display: flex;
+  /* A long sum (many grains on a narrow phone) wraps onto a second line rather than off screen. */
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  box-sizing: border-box;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   padding: 6px 8px 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-lg);
   background: rgb(22 18 12 / 0.78);
   box-shadow:
     0 4px 14px rgb(0 0 0 / 0.35),
@@ -1812,6 +1817,14 @@ body:not([data-view='camp']) #build-label {
 /* The rack sizes sit on a tray (.hud-tray-fit); this puts the tray. */
 .hud-tray.fm-dock {
   top: calc(var(--safe-top) + 96px);
+}
+
+/* On a narrow phone the level bar takes the second row (src/app/skillBar.ts): the tray goes under
+ * it, a clear gap below. */
+@media (max-width: 400px) {
+  .hud-tray.fm-dock {
+    top: calc(var(--safe-top) + 122px);
+  }
 }
 
 /* A rack size chip (the kit's): its staves over the word. */
@@ -2421,22 +2434,26 @@ body:not([data-view='camp']) #build-label {
   display: none !important;
 }
 
-/* The vantage points: tap one to shoot from there. */
-/* The vantage points (word chips on a kit tray): tap one to shoot from there. */
-.hud-tray.sg-vantage-dock {
-  top: calc(var(--safe-top) + 104px);
-}
-
-/* The bottom of the HUD is in the kit's zones (src/app/ui/hud.ts): the hint, then the controls. */
+/* The HUD is in the kit's zones (src/app/ui/hud.ts). Up top, under the level bar: the vantage
+ * points (word chips on a kit tray: tap one to shoot from there), the throws or the timer, and the
+ * objectives. At the bottom: the hint, then the controls. */
 .sg-hud {
   --hud-bottom: 14px;
 }
 
+.sg-hud > .ui-hud-top {
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* On a narrow phone the level bar takes the second row: the top zone starts under it. */
+@media (max-width: 400px) {
+  .sg-hud {
+    --hud-top: 122px;
+  }
+}
+
 .sg-status {
-  position: absolute;
-  top: calc(var(--safe-top) + 150px);
-  left: 0;
-  right: 0;
   text-align: center;
   font:
     700 13px system-ui,
@@ -2446,10 +2463,6 @@ body:not([data-view='camp']) #build-label {
 
 /* Once the bell has rung: the time left until reinforcements arrive, where the throws were. */
 .sg-timer {
-  position: absolute;
-  top: calc(var(--safe-top) + 148px);
-  left: 50%;
-  transform: translateX(-50%);
   padding: 5px 14px;
   border: 2px solid #ff8a6a;
   border-radius: 999px;
@@ -2482,10 +2495,6 @@ body:not([data-view='camp']) #build-label {
 
 /* The round's objectives, just under the throws (or the reinforcements' timer), each ticked off. */
 .sg-objectives {
-  position: absolute;
-  top: calc(var(--safe-top) + 186px);
-  left: 12px;
-  right: 12px;
   margin-block: 0;
   list-style: none;
   text-align: center;
