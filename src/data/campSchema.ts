@@ -1,0 +1,256 @@
+import { z } from 'zod';
+
+// The camp: the Phaser camp's chest spot (until the castle camp replaces it), and the castle camp, a
+// three.js diorama of your castle (Castle Camp & Raids, C1). Its own file, like the farm's, so the
+// shared schema stays small. Metres; the gate faces +z, toward the camera; y is up.
+
+const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'Use a lower_snake_case id');
+const name = z.string().min(1);
+const fraction = z.number().min(0).max(1);
+const positive = z.number().positive();
+const positiveInt = z.number().int().positive();
+const nonNegative = z.number().nonnegative();
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a #rrggbb colour');
+const vec2 = z.tuple([z.number(), z.number()]);
+const vec3 = z.tuple([z.number(), z.number(), z.number()]);
+const size2 = z.tuple([positive, positive]);
+
+/** A spot in the Phaser camp, as a fraction of the portrait screen (0,0 top-left; 1,1 bottom-right). */
+export const campSpotSchema = z.object({ x: fraction, y: fraction });
+
+/**
+ * A piece set down in the camp: a kit piece (`node`, a node of the camp's kit) or a model file
+ * (`model`, a key of `models`), at `at` from what it belongs to (a building's plot, or an outside
+ * spot), turned `turn` degrees and scaled `scale`. `decor` pieces are left out on the Low tier.
+ */
+const campPieceSchema = z
+  .object({
+    node: name.optional(),
+    model: id.optional(),
+    at: vec3.default([0, 0, 0]),
+    turn: z.number().default(0),
+    scale: positive.default(1),
+    /** A model's height (m), when it's a model file (they come in their own sizes). */
+    height: positive.optional(),
+    decor: z.boolean().default(false),
+  })
+  .refine((piece) => (piece.node === undefined) !== (piece.model === undefined), {
+    message: 'A piece is a kit node or a model, not both',
+  });
+
+/** A facade letter's pieces: a wall piece, and what goes in it (a window, a door), offset in it. */
+const facadePieceSchema = z.object({
+  node: name,
+  turn: z.number().default(0),
+  offset: vec3.default([0, 0, 0]),
+});
+
+/**
+ * A family of wall pieces for the houses: what each facade letter puts in a 2 m module (`-` plain,
+ * `w` a window, `d` a door), the post at each corner, and the gable that closes a roof's end.
+ */
+const wallKitSchema = z.object({
+  letters: z.record(z.string().length(1), z.array(facadePieceSchema).min(1)),
+  corner: name,
+  gable: name,
+});
+
+/** One storey's string of facade letters per side, front (+z) first, as the castle's keep. */
+const facadesSchema = z.object({
+  front: z.array(z.string().min(1)).min(1),
+  back: z.array(z.string().min(1)).min(1),
+  left: z.array(z.string().min(1)).min(1),
+  right: z.array(z.string().min(1)).min(1),
+});
+
+/**
+ * A building in the camp. A `house` is kit walls `modules` (x, z) modules round and `storeys` high
+ * under a tile roof (`roof`, stretched to the walls plus `overhang`), as the siege castle's keep is
+ * built; a `tent` is a canvas ridge tent `size` (x, z, height); `open` is only its props (the fire
+ * pit), `size` (x, z, height) giving its tap box. Every building has `props` round it, and its
+ * `station` (none for the keep) opens when it's tapped.
+ */
+const buildingBase = {
+  id,
+  name,
+  station: id.optional(),
+  props: z.array(campPieceSchema).default([]),
+};
+/**
+ * A house's walls and roof. The roof's ridge runs along z (its gables, if it has them, face front
+ * and back), or along x turned 90; a tower's pointed roof has none.
+ */
+const houseShape = {
+  walls: id,
+  modules: z.tuple([positiveInt, positiveInt]),
+  storeys: positiveInt,
+  facades: facadesSchema,
+  roof: z.object({
+    node: name,
+    turn: z.union([z.literal(0), z.literal(90)]).default(0),
+    overhang: nonNegative,
+    gables: z.boolean().default(true),
+  }),
+};
+const campBuildingSchema = z.discriminatedUnion('kind', [
+  z.object({ ...buildingBase, kind: z.literal('house'), ...houseShape }),
+  z.object({
+    ...buildingBase,
+    kind: z.literal('tent'),
+    size: vec3,
+    color: hexColor,
+  }),
+  z.object({
+    ...buildingBase,
+    kind: z.literal('open'),
+    size: vec3,
+  }),
+]);
+
+/**
+ * A place outside the walls, along the path, where an outside station is: the `forest` (trees
+ * scattered over `size` round it, clear of the path), a hunting `stand` (a platform on posts,
+ * `height` up, `size` across, with a ladder), or the `fields` (`rows` furrows over `size`, fenced).
+ * `at` is where it stands (its tap spot), `tap` its tap box (x, z, height).
+ */
+const outsideBase = {
+  id,
+  name,
+  station: id,
+  at: vec2,
+  tap: vec3,
+  props: z.array(campPieceSchema).default([]),
+};
+const campOutsideSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...outsideBase,
+    kind: z.literal('forest'),
+    /** The woods: their middle and size (x, z), and the clearing kept round `at`. */
+    woods: z.object({ at: vec2, size: size2, clear: positive }),
+  }),
+  z.object({
+    ...outsideBase,
+    kind: z.literal('stand'),
+    height: positive,
+    size: size2,
+  }),
+  z.object({
+    ...outsideBase,
+    kind: z.literal('fields'),
+    size: size2,
+    rows: positiveInt,
+    /** Fence pieces round the field (one every `fence.every` m), set back `fence.out` from it. */
+    fence: z.object({ node: name, every: positive, out: nonNegative }),
+  }),
+]);
+
+/** What each graphics tier draws (only looks: the camp is the same on both). */
+const campTierSchema = z.object({
+  shadows: z.boolean(),
+  /** Every colour map's size (px), unless `textureSizes` names it. */
+  textureSize: z.union([z.literal(256), z.literal(512), z.literal(1024)]),
+  textureSizes: z.record(z.string(), z.union([z.literal(256), z.literal(512), z.literal(1024)])),
+  /** The tree model and how many trees: in the woods, and round the camp. */
+  trees: z.object({ model: z.string().min(1), woods: positiveInt, round: z.number().int() }),
+  /** The `decor` pieces are drawn. */
+  decor: z.boolean(),
+  /** The canvas's pixels per CSS pixel, at most. */
+  pixelRatio: positive,
+  antialias: z.boolean(),
+});
+
+export const campSchema = z.object({
+  /** Where the chest that opens the warchest view sits (the Phaser camp). */
+  chest: campSpotSchema,
+  /** The castle camp's kit (tools/camp/build.py) and the model files its pieces may use. */
+  kit: z.string().min(1),
+  models: z.record(id, z.string().min(1)),
+  /** The houses' wall families, by id. */
+  wallKits: z.record(id, wallKitSchema),
+  /** A module's width and a storey's height (m): the kit's wall pieces' size. */
+  module: positive,
+  storey: positive,
+  buildings: z.array(campBuildingSchema).min(1),
+  /**
+   * The keep: the building in the middle of the back, where the warchest is (later: tap its
+   * chest). It stands on no plot.
+   */
+  keep: z.object({ building: id, at: vec2 }),
+  /**
+   * The plots inside the walls, each `size` (x, z) round `at`. Each station building is on one; a
+   * plot with no `building` is empty (drawn as a staked-out patch, room for the next station).
+   */
+  plots: z.array(z.object({ id, at: vec2, size: size2, building: id.optional() })).min(1),
+  /**
+   * The palisade: sharpened stakes round a rounded rectangle `halfSize` (x, z) about `middle`,
+   * its corners `corner` m round, one every `stake.every` m, each `stake.radius` thick and
+   * `stake.height` tall to its tip (`stake.tip` of that is the point), leaning and varying by the
+   * seed. It's drawn only; building it comes later (C2). The gate is in the front (+z) middle: a
+   * gap `gate.width` wide between two plank towers (`gate.tower`) with pointed tile roofs, its two
+   * leaves standing open `gate.open` degrees.
+   */
+  palisade: z.object({
+    middle: vec2,
+    halfSize: size2,
+    corner: positive,
+    seed: z.number().int(),
+    stake: z.object({
+      radius: positive,
+      height: positive,
+      tip: positive,
+      every: positive,
+      sides: z.number().int().min(3),
+      /** How much the stakes' heights vary (a share) and how far they lean (degrees). */
+      vary: fraction,
+      lean: nonNegative,
+    }),
+    gate: z.object({
+      width: positive,
+      /** Each tower: a house (one module square), on either side of the gap. */
+      tower: z.object(houseShape),
+      /** The leaves' height and thickness, and the beam over the gap (its height and size). */
+      leaf: z.object({ height: positive, thickness: positive }),
+      beam: z.object({ at: positive, size: positive }),
+      /** How far the gate's leaves stand open (degrees). */
+      open: z.number().min(0).max(120),
+    }),
+  }),
+  /** The ways people walk, `width` m wide: the lane from the gate to the keep, the path out. */
+  paths: z.array(z.object({ id, width: positive, points: z.array(vec2).min(2) })).min(1),
+  outside: z.array(campOutsideSchema),
+  /**
+   * The camera: above, looking down `pitch` degrees from the gate side, a `fov` (vertical,
+   * degrees) narrow enough that it reads as a diorama. It backs off until `fit` (x, z, m) fits on
+   * the screen round what it looks at. It starts looking at `start` and a one-finger drag pans
+   * it, the ground under the finger staying under it, within `pan` (min, max x and z). A touch that
+   * moves less than `tapPx` is a tap; a tap off every building picks the nearest within `snapPx`.
+   * Let go mid-drag and it glides on, slowing by `glide` a second.
+   */
+  camera: z.object({
+    fov: positive,
+    pitch: z.number().min(10).max(89),
+    fit: size2,
+    start: vec2,
+    pan: z.object({ min: vec2, max: vec2 }),
+    tapPx: positive,
+    snapPx: nonNegative,
+    glide: fraction,
+  }),
+  scene: z.object({
+    sky: hexColor,
+    skyLight: hexColor,
+    groundLight: hexColor,
+    hemisphere: positive,
+    sun: z.object({ color: hexColor, intensity: positive, from: vec3 }),
+    shadowMap: z.object({ size: positiveInt, halfWidth: positive, bias: z.number() }),
+    fog: z.tuple([positive, positive]),
+    /** The grass round it all (m across), and the trees round the camp: between `near` and `far` from its middle. */
+    ground: positive,
+    trees: z.object({ seed: z.number().int(), near: positive, far: positive, height: size2 }),
+    timber: z.object({ material: name, tile: positive, band: z.tuple([fraction, fraction]) }),
+    /** The furrows' earth, and the green of what grows in them. */
+    earth: hexColor,
+    crops: hexColor,
+  }),
+  tiers: z.object({ high: campTierSchema, low: campTierSchema }),
+});

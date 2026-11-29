@@ -33,6 +33,16 @@ describe('camp layout', () => {
         mechanic: 'woodcutting3d',
         camp: { x: 0.2, y: 0.7 },
       });
+      // And its building in the castle camp, on the empty plot.
+      raw.camp.buildings.push({
+        id: 'sawmill',
+        name: 'Sawmill',
+        station: 'sawmill',
+        kind: 'open',
+        size: [4, 4, 2],
+      });
+      const plot = raw.camp.plots.find((entry) => entry.id === 'front_right');
+      if (plot) plot.building = 'sawmill';
     });
     checkMechanics(withSawmill);
     expect(campSpots(withSawmill)).toContainEqual(

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { campSchema } from './campSchema';
 import { charactersSchema } from './characterSchema';
 import { farmingSchema } from './farmingSchema';
 import { levelUpsSchema } from './levelUpsSchema';
@@ -66,11 +67,6 @@ export const stationSchema = z.object({
 export const newGameSchema = z.object({
   /** In the warchest from the start (e.g. a brewing kit, so the cauldron can be tried at once). */
   inventory: z.array(itemStackSchema),
-});
-
-export const campSchema = z.object({
-  /** Where the chest that opens the warchest view sits. */
-  chest: campSpotSchema,
 });
 
 export const recipeSchema = z.object({
@@ -2458,6 +2454,10 @@ export type CastleVantage = Castle['vantages'][number];
 export type CastlePiece = Castle['roof']['piece'];
 export type Camp = GameData['camp'];
 export type CampSpot = Camp['chest'];
+export type CampBuilding = Camp['buildings'][number];
+export type CampOutside = Camp['outside'][number];
+export type CampPiece = CampBuilding['props'][number];
+export type CampTier = Camp['tiers']['high'];
 export type Clearing = GameData['woodcutting']['clearings'][number];
 export type ClearingTree = Clearing['trees'][number];
 export type WoodcuttingFeel = GameData['woodcutting']['feel'];
