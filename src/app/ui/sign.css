@@ -1,0 +1,58 @@
+/*
+ * Sign (sign.ts): a wooden board over a thing in the scene, on a short post that points at it.
+ *   .ui-sign          the board: the panel's dark wood and gold edge, the name in Cinzel.
+ *   .ui-sign-detail   a quieter second line (a level, what it makes); empty, it's gone.
+ *   .ui-sign-locked   not open yet: greyed, as a locked chip.
+ * A screen's CSS only places it.
+ */
+.ui-sign {
+  position: relative;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 180px;
+  padding: 3px var(--space-2) 4px;
+  border: 1px solid var(--gold-deep);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, var(--wood-light), var(--wood-mid) 55%, var(--wood-dark));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    var(--shadow-panel);
+  color: var(--parchment);
+  text-align: center;
+  text-shadow: var(--shadow-text);
+  pointer-events: none;
+}
+
+/* The post, down to what it names. */
+.ui-sign::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 4px;
+  height: 8px;
+  margin-left: -2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--wood-deep);
+}
+
+.ui-sign-name {
+  font: 700 var(--text-sm) / 1.25 var(--font-display);
+  white-space: nowrap;
+}
+
+.ui-sign-detail {
+  margin-top: 1px;
+  color: var(--parchment-shade);
+  font: 600 var(--text-xs) / 1.25 var(--font-body);
+  white-space: nowrap;
+}
+
+.ui-sign-detail:empty {
+  display: none;
+}
+
+.ui-sign-locked {
+  border-color: var(--muted);
+  filter: grayscale(0.85) brightness(0.8);
+}
