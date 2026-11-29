@@ -1,16 +1,21 @@
 import { byId, type GameData } from '../data';
 import {
+  canRewater,
   copyFarm,
   cropById,
   cropsOpen,
   farmStation,
+  growMinutes,
   harvestOf,
   isRipe,
   plotCount,
   ripeAt,
+  seedsToPlant,
+  tendedPlots,
   type FarmState,
   type Harvest,
-  type Watering,
+  type Planter,
+  type Planting,
 } from './farm';
 import { Inventory, type Stack } from './inventory';
 import type { EventLogger } from './logger';
@@ -40,8 +45,8 @@ export class Game {
     this.#xp = new Map(Object.entries(state.skills));
     this.#lastSeenAt = state.lastSeenAt;
     this.#done = new Set(state.done);
-    this.#work = fitCrew(data, state.work, this.workers);
     this.#farm = copyFarm(state.farm);
+    this.#work = fitCrew(data, state.work, this.workers, this.#farm, this.plots);
   }
 
   get inventory(): Inventory {
@@ -139,20 +144,26 @@ export class Game {
     return workerCount(this.data, this.level(this.data.workers.skill));
   }
 
-  /** Workers at `stationId`. */
+  /** Workers at `stationId` (the farm's: on its open plots). */
   crew(stationId: string): number {
+    if (stationId === farmStation(this.data).id) return tendedPlots(this.#farm, this.plots);
     return this.#work.crew[stationId] ?? 0;
   }
 
   /** Workers not at any station. */
   get freeWorkers(): number {
     const working = Object.values(this.#work.crew).reduce((sum, count) => sum + count, 0);
-    return Math.max(this.workers - working, 0);
+    return Math.max(this.workers - working - tendedPlots(this.#farm, this.plots), 0);
   }
 
-  /** Moves a worker to (`+1`) or off (`-1`) a station with a job, if there's one to move. */
+  /**
+   * Moves a worker to (`+1`) or off (`-1`) a station with a job, if there's one to move. The farm's
+   * go on its plots one by one instead (`setPlotWorker`).
+   */
   assignWorker(stationId: string, change: 1 | -1): void {
-    const hasJob = this.data.workers.jobs.some((job) => jobStation(this.data, job) === stationId);
+    const hasJob = this.data.workers.jobs.some(
+      (job) => !('plots' in job) && jobStation(this.data, job) === stationId,
+    );
     const now = this.crew(stationId);
     if (!hasJob || (change > 0 && this.freeWorkers === 0) || (change < 0 && now === 0)) return;
     this.#work.crew = { ...this.#work.crew, [stationId]: now + change };
@@ -193,12 +204,12 @@ export class Game {
       })),
     });
     const tended = result.farm;
-    if (tended && (tended.harvested.length > 0 || tended.replanted.length > 0 || tended.short)) {
+    if (tended && (tended.harvested.length > 0 || tended.planted.length > 0 || tended.short)) {
       this.#logger.log('farming.tend', {
         minutes: Math.round(minutes * 100) / 100,
         workers: this.crew(farmStation(this.data).id),
         harvested: tended.harvested,
-        replanted: tended.replanted,
+        planted: tended.planted,
         ...(tended.short && { short: tended.short }),
       });
     }
@@ -219,42 +230,109 @@ export class Game {
     return plotCount(this.data.farming, this.level(farmStation(this.data).skill));
   }
 
+  /** Seeds a hole of `cropId` would take now: the most the Farming level allows, or all there are. */
+  seedsFor(cropId: string): number {
+    const crop = cropById(this.data.farming, cropId);
+    const level = this.level(farmStation(this.data).skill);
+    return seedsToPlant(this.data.farming, level, this.#inventory.count(crop.seed));
+  }
+
   /**
    * Plants `crop` in an empty open plot at `at` (farm minutes: banked, plus what the work clock
-   * owes), using one of its seeds. False if the plot's taken or there's no seed.
+   * owes) with `seeds` of its seeds (at most what a hole takes and there are), growing at `stars`'
+   * pace. Undefined if the plot's taken or there's no seed.
    */
-  plant(plot: number, cropId: string, at: number): boolean {
+  plant(
+    plot: number,
+    cropId: string,
+    at: number,
+    options: { stars: number; by: Planter; seeds?: number },
+  ): Planting | undefined {
     const crop = cropById(this.data.farming, cropId);
     const skill = farmStation(this.data).skill;
-    if (plot < 0 || plot >= this.plots || crop.level > this.level(skill)) return false;
-    const entry = (this.#farm.plots[plot] ??= {});
-    if (entry.planting || !this.#inventory.has(crop.seed, 1)) return false;
-    for (let index = 0; index < plot; index++) this.#farm.plots[index] ??= {};
-    this.#inventory.remove(crop.seed, 1);
-    entry.planting = { crop: crop.id, plantedAt: at };
+    if (plot < 0 || plot >= this.plots || crop.level > this.level(skill)) return undefined;
+    const most = this.seedsFor(crop.id);
+    const seeds = Math.min(options.seeds ?? most, most);
+    if (this.#farm.plots[plot]?.planting || seeds < 1) return undefined;
+    for (let index = 0; index <= plot; index++) this.#farm.plots[index] ??= {};
+    const entry = this.#farm.plots[plot] ?? {};
+    this.#inventory.remove(crop.seed, seeds);
+    const stars = Math.min(Math.max(Math.round(options.stars), 1), 3);
+    const planting: Planting = { crop: crop.id, plantedAt: at, seeds, stars, by: options.by };
+    entry.planting = planting;
     this.#logger.log('farming.plant', {
       plot,
       crop: crop.id,
       at: round2(at),
-      growMinutes: crop.growMinutes,
+      seeds,
+      stars,
+      by: options.by,
+      growMinutes: round2(growMinutes(this.data.farming, planting)),
       seedsLeft: this.#inventory.count(crop.seed),
     });
+    this.#changed();
+    return planting;
+  }
+
+  /** Skip: plants an empty plot straight away at the worker's stars, with as many seeds as it takes. */
+  skip(plot: number, cropId: string, at: number): Planting | undefined {
+    const planting = this.plant(plot, cropId, at, {
+      stars: this.data.farming.worker.stars,
+      by: 'skip',
+    });
+    if (planting) this.#logger.log('farming.skip', { plot, crop: cropId, seeds: planting.seeds });
+    return planting;
+  }
+
+  /**
+   * Records a plot's re-watering at `at` (once a planting, past half its growing): one more crop
+   * at harvest. False if it can't be re-watered now.
+   */
+  rewater(plot: number, at: number, result: Record<string, unknown> = {}): boolean {
+    const planting = this.#farm.plots[plot]?.planting;
+    if (!planting || !canRewater(this.data.farming, planting, at)) return false;
+    planting.rewatered = true;
+    this.#logger.log('farming.rewater', { plot, crop: planting.crop, at: round2(at), ...result });
     this.#changed();
     return true;
   }
 
-  /** Records a plot's watering (once per planting: false if it's been watered, or is empty). */
-  water(plot: number, water: Watering): boolean {
-    const planting = this.#farm.plots[plot]?.planting;
-    if (!planting || planting.water) return false;
-    planting.water = { ...water };
+  /** Pins a crop on a plot's signpost (what a worker there plants), or clears it. */
+  pin(plot: number, cropId: string | undefined): void {
+    if (plot < 0 || plot >= this.plots) return;
+    if (cropId !== undefined) cropById(this.data.farming, cropId);
+    for (let index = 0; index <= plot; index++) this.#farm.plots[index] ??= {};
+    const entry = this.#farm.plots[plot] ?? {};
+    if (entry.pin === cropId) return;
+    if (cropId === undefined) delete entry.pin;
+    else entry.pin = cropId;
+    this.#logger.log('farming.pin', { plot, crop: cropId ?? null });
+    this.#changed();
+  }
+
+  /** Puts a worker on an open plot (if one's free), or takes it off. False if nothing changed. */
+  setPlotWorker(plot: number, on: boolean): boolean {
+    if (plot < 0 || plot >= this.plots) return false;
+    const had = this.#farm.plots[plot]?.worker === true;
+    if (had === on || (on && this.freeWorkers === 0)) return false;
+    for (let index = 0; index <= plot; index++) this.#farm.plots[index] ??= {};
+    const entry = this.#farm.plots[plot] ?? {};
+    if (on) entry.worker = true;
+    else delete entry.worker;
+    this.#logger.log('farming.worker', {
+      plot,
+      on,
+      tended: tendedPlots(this.#farm, this.plots),
+      free: this.freeWorkers,
+      pin: entry.pin ?? null,
+    });
     this.#changed();
     return true;
   }
 
   /**
    * Harvests a ripe plot at `at` (farm minutes): its crop goes into the warchest with its XP, and
-   * the plot is empty again (remembering what grew there, for a worker to replant).
+   * the plot is empty again.
    */
   harvest(plot: number, at: number): Harvest | undefined {
     const entry = this.#farm.plots[plot];
@@ -263,14 +341,8 @@ export class Game {
     this.#noteRipe(at);
     const harvest = harvestOf(this.data.farming, plot, planting);
     delete entry.planting;
-    entry.last = planting.crop;
     this.#inventory.add(harvest.item, harvest.count);
-    this.#logger.log('farming.harvest', {
-      ...harvest,
-      stars: planting.water?.stars ?? null,
-      inBand: planting.water?.inBand ?? null,
-      by: 'player',
-    });
+    this.#logger.log('farming.harvest', { ...harvest, planted: planting.by, by: 'player' });
     if (harvest.xp > 0) this.addXp(farmStation(this.data).skill, harvest.xp);
     else this.#changed();
     return harvest;
@@ -313,7 +385,8 @@ export class Game {
         plantedAt: round2(planting.plantedAt),
         ripeAt: round2(ripeAt(this.data.farming, planting)),
         seenAt: round2(at),
-        watered: planting.water?.by ?? null,
+        stars: planting.stars,
+        by: planting.by,
       });
     });
     return any;
@@ -353,8 +426,8 @@ export class Game {
     this.#xp = new Map(Object.entries(state.skills));
     this.#lastSeenAt = state.lastSeenAt;
     this.#done = new Set(state.done);
-    this.#work = fitCrew(this.data, state.work, this.workers);
     this.#farm = copyFarm(state.farm);
+    this.#work = fitCrew(this.data, state.work, this.workers, this.#farm, this.plots);
     this.#changed();
   }
 
@@ -393,18 +466,31 @@ export class Game {
 }
 
 /**
- * A saved crew fitted to the data: stations without a job have no workers, and if there are more
- * workers out than you have (e.g. after a data change), the last jobs give theirs back first.
+ * A saved crew fitted to the data: stations without a recipe job have no workers in the crew (the
+ * farm's are on its plots), and if there are more workers out than you have (e.g. after a data
+ * change), the last jobs give theirs back first: the farm's plots, from the last one.
  */
-function fitCrew(data: GameData, work: WorkState, workers: number): WorkState {
+function fitCrew(
+  data: GameData,
+  work: WorkState,
+  workers: number,
+  farm: FarmState,
+  open: number,
+): WorkState {
   const crew: Record<string, number> = {};
   let left = workers;
   for (const job of data.workers.jobs) {
+    if ('plots' in job) continue;
     const station = jobStation(data, job);
     const count = Math.min(work.crew[station] ?? 0, left);
     crew[station] = count;
     left -= count;
   }
+  farm.plots.forEach((plot, index) => {
+    if (!plot.worker) return;
+    if (index < open && left > 0) left--;
+    else delete plot.worker;
+  });
   return {
     crew,
     carry: { ...work.carry },

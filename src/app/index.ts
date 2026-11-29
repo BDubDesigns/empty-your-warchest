@@ -231,6 +231,7 @@ export async function startApp(): Promise<void> {
       phaser = await PhaserView.create(phaserElement, {
         game,
         haptics,
+        farmNow: () => work.farmAt(clock.now()),
         onStationTap: (stationId) => {
           run(() => navigation.openStation(stationId))();
         },

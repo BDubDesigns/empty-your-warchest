@@ -46,6 +46,11 @@ export class WorkClock {
     return this.owed + Math.max(now - this.#lastTick, 0) / MINUTE;
   }
 
+  /** The farm's clock at `now` (minutes): what's banked, plus what's owed, live. */
+  farmAt(now: number): number {
+    return this.#game.farm.minutes + this.owedAt(now);
+  }
+
   /** Counts time playing up to `now`. Call every so often while the game is open. */
   tick(now: number): void {
     this.#playing += Math.max(now - this.#lastTick, 0) / MINUTE;
