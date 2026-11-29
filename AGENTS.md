@@ -88,6 +88,12 @@ Locally, run e2e with `--workers=4`: with many more workers the software-rendere
 out. Run every tool from the repo root; never point Vitest or anything else at `/` (scanning the
 whole disk ran the machine out of memory).
 
+**Flaky tests get investigated at once.** A test that fails and then passes on a rerun (or on
+Playwright's retry) is a bug until shown otherwise: find the root cause, fix the game or the test,
+and get a run that is green on the first try. Never rerun it until it passes and move on. The only
+exception is a known problem with the test environment (e.g. a GitHub outage), named in the PR.
+Flakes often hide real bugs a slow phone hits too, such as frame hitches or an unclamped frame time.
+
 ## Assets
 
 - **The repo is public, so only CC0 assets go in it.** Credit each pack in the `CREDITS.md` next to
