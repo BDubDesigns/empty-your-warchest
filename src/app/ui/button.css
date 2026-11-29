@@ -5,7 +5,8 @@
  *   .ui-btn-icon       the wood face, square, a gold glyph (↺ ↻ 💡 ✕).
  *   .ui-btn-danger     red lacquer: the one big irreversible action (the siege's Fire).
  *   .ui-btn-hold       a primary that fills in, left to right, before it can be pressed.
- * Sizes: .ui-btn-sm (44px), the default (56px), .ui-btn-lg (64px); .ui-btn-wide for the main action.
+ * Sizes: .ui-btn-tag (30px, on a thing in the scene, with a 40px touch area), .ui-btn-sm (44px),
+ * the default (56px), .ui-btn-lg (64px); .ui-btn-wide for the main action.
  * A toggle (aria-pressed='true') stays pressed in and lit gold. Disabled reads as dull, flat wood.
  */
 .ui-btn {
@@ -129,6 +130,23 @@
   min-height: var(--size-button-sm);
   padding: 0 0 2px;
   font-size: 18px;
+}
+
+/* A tag: a small button on a thing in the scene (a plot's Skip), so a row of them doesn't crowd.
+ * It looks small, but its touch area (an invisible frame round it) is still --size-touch tall. */
+.ui-btn-tag {
+  --ui-btn-height: var(--size-tag);
+  gap: var(--space-1);
+  padding: 0 var(--space-2) 2px;
+  border-width: 1px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.ui-btn-tag:not(.ui-btn-hold)::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--size-tag) - var(--size-touch)) / 2) -2px;
 }
 
 .ui-btn-lg {

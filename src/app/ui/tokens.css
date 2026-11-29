@@ -28,6 +28,8 @@
   --success: #5f9e3a;
   --success-light: #8ec75a;
   --success-deep: #35601f;
+  --hot-light: #f39a3b;
+  --hot: #c0471c;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -51,14 +53,22 @@
   --size-button-lg: 64px;
   --size-icon: 52px;
   --size-chip: 52px;
+  --size-tag: 30px;
+  --size-touch: 40px;
   --shadow-raised: 0 3px 0 #1a120a, 0 5px 10px rgb(0 0 0 / 0.35);
   --shadow-pressed: 0 1px 0 #1a120a, 0 2px 4px rgb(0 0 0 / 0.3);
   --shadow-panel: 0 4px 12px rgb(0 0 0 / 0.45);
   --shadow-glow: 0 0 12px rgb(240 205 92 / 0.55);
   --shadow-text: 0 1px 3px rgb(0 0 0 / 0.8);
+  --shadow-card: 0 0 0 4px #3b2817, 0 12px 32px rgb(0 0 0 / 0.6);
+  --shadow-flash: 0 2px 0 rgb(28 19 10 / 0.9), 0 3px 8px rgb(0 0 0 / 0.75);
   --motion-fast: 90ms;
   --motion-base: 180ms;
   --motion-slow: 350ms;
   --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --motion-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --motion-flash: 1200ms;
+  --motion-callout: 2500ms;
+  --motion-star-pop: 600ms;
+  --motion-star-stagger: 180ms;
 }

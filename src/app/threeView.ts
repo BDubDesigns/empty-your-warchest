@@ -38,7 +38,7 @@ export class ThreeView implements ScreenView {
     this.#camera.lookAt(0, 1, 0);
 
     const hintElement = document.createElement('div');
-    hintElement.className = 'screen-hint hud-text-panel';
+    hintElement.className = 'screen-hint ui-hint';
     hintElement.textContent = hint;
     element.append(hintElement);
 

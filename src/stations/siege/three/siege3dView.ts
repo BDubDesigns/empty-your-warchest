@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BlobShadows, blobTexture } from '../../../app/blobShadows';
 import { gpuOf } from '../../../app/deviceHints';
 import type { Haptics } from '../../../app/haptics';
+import { LeaveCard } from '../../../app/leaveCard';
 import { countOf } from '../../../app/leaveGuard';
 import { loadModel } from '../../../app/models';
 import { capturePointer } from '../../../app/pointer';
@@ -10,11 +11,14 @@ import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import {
+  fillCardStars,
   holdZone,
   hudLayout,
   scrollTray,
   uiButton,
+  uiCard,
   uiChip,
+  uiPill,
   type ButtonOptions,
 } from '../../../app/ui';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
@@ -84,6 +88,8 @@ export interface Siege3DDeps {
 }
 
 const DEG = Math.PI / 180;
+/** Withdraw's confirm. */
+const WITHDRAW_TITLE = 'Withdraw from the siege?';
 const SOUNDS: Record<string, string> = {
   'stone-1': 'audio/woodcutting/rock-1.mp3',
   'stone-2': 'audio/woodcutting/rock-2.mp3',
@@ -2127,18 +2133,18 @@ export class Siege3DView implements ScreenView {
       vantages.append(element);
       return element;
     });
-    const status = el('div', 'sg-status hud-text-panel');
+    const status = uiPill('sg-status');
     // Once the bell has rung: the time left until reinforcements arrive, big, at the top.
-    const timer = el('div', 'sg-timer');
+    const timer = uiPill('sg-timer', { tone: 'danger' });
     timer.setAttribute('role', 'timer');
     timer.setAttribute('aria-label', 'Reinforcements');
     timer.hidden = true;
     // The round's objectives, each ticked off as it's done.
-    const objectives = el('ul', 'sg-objectives hud-text-panel');
+    const objectives = el('ul', 'sg-objectives ui-hint');
     objectives.setAttribute('aria-label', 'Objectives');
     const title = el('div', 'sg-title');
     title.hidden = true;
-    const hint = el('div', 'sg-hint hud-text-panel');
+    const hint = el('div', 'sg-hint ui-hint');
     const controls = el('div', 'sg-controls');
     const extras = el('div', 'sg-extras');
     const modes = el('div', 'sg-modes');
@@ -2200,11 +2206,12 @@ export class Siege3DView implements ScreenView {
       '<circle class="sg-dot" cx="50" cy="50" r="2.2"/></svg>';
     crosshair.setAttribute('aria-hidden', 'true');
     crosshair.hidden = true;
-    const card = el('div', 'sg-card');
-    const cardStars = el('div', 'w3d-stars sg-card-stars');
-    const cardTitle = el('div', 'sg-card-title');
-    const cardText = el('div', 'sg-card-text');
-    const cardButtons = el('div', 'sg-card-buttons ui-btn-row');
+    const endCard = uiCard('sg-card', { hook: 'sg-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
     const leave = button(
       'Back to camp',
       () => {
@@ -2218,34 +2225,17 @@ export class Siege3DView implements ScreenView {
       this.#startRound();
     });
     cardButtons.append(leave, again);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    // Withdraw's confirm: what ending now keeps, and Keep fighting (the safe one) first.
-    const confirm = el('div', 'sg-card sg-confirm');
-    confirm.setAttribute('role', 'alertdialog');
-    confirm.setAttribute('aria-label', 'Withdraw from the siege?');
-    const confirmTitle = el('div', 'sg-card-title', 'Withdraw from the siege?');
-    const confirmText = el('div', 'sg-card-text');
-    const confirmButtons = el('div', 'sg-card-buttons ui-btn-row');
-    const keepFighting = button('Keep fighting', () => {
-      this.#answerWithdraw(false);
-    });
-    const confirmWithdraw = button(
-      'Withdraw',
-      () => {
-        this.#answerWithdraw(true);
-      },
-      { variant: 'secondary' },
-    );
-    confirmButtons.append(keepFighting, confirmWithdraw);
-    confirm.append(confirmTitle, confirmText, confirmButtons);
-    confirm.hidden = true;
     // Up top, stacked under the level bar: the vantage points, the throws (or the timer), and
     // the objectives.
     hud.top.append(scrollTray(vantages).tray, status, timer, objectives);
     hud.hint.append(hint);
     hud.actions.append(controls);
-    root.append(crosshair, title, hud.root, card, confirm);
+    root.append(crosshair, title, hud.root, card);
+    // Withdraw's confirm: the shared ask card, saying what ending now keeps, with Keep fighting (the
+    // safe one) first.
+    const confirm = new LeaveCard(root, 'sg-confirm');
     this.#element.append(root);
     return {
       root,
@@ -2270,8 +2260,6 @@ export class Siege3DView implements ScreenView {
       cardText,
       again,
       confirm,
-      confirmText,
-      keepFighting,
     };
   }
 
@@ -2290,15 +2278,18 @@ export class Siege3DView implements ScreenView {
         : `Nothing's done yet: no stars, +${String(pays.xp)} Command XP, and the ${plural(round.used, 'spear')} shot are lost.`,
       `The ${plural(left, 'spear')} you haven't thrown stay in the warchest.`,
     ];
-    this.#ui.confirmText.textContent = lines.join('\n');
-    this.#ui.confirm.hidden = false;
-    this.#ui.keepFighting.focus();
+    this.#ui.confirm.show(
+      { title: WITHDRAW_TITLE, text: lines.join('\n'), keep: 'Keep fighting', go: 'Withdraw' },
+      (go) => {
+        this.#answerWithdraw(go);
+      },
+    );
   }
 
   /** Withdraw's confirm answered: ends the round, or back to it. Logged either way. */
   #answerWithdraw(confirmed: boolean): void {
     const round = this.#round;
-    this.#ui.confirm.hidden = true;
+    this.#ui.confirm.hide();
     if (!round) return;
     this.#deps.logger.log('siege.withdrawAsk', {
       confirmed,
@@ -2361,8 +2352,8 @@ export class Siege3DView implements ScreenView {
     ui.title.hidden = !showing;
     if (title && ui.title.textContent !== title.text) ui.title.textContent = title.text;
     // Withdraw's confirm goes once the round's over another way (every objective done).
-    if (phase !== 'aim' && phase !== 'won') ui.confirm.hidden = true;
-    const aiming = phase === 'aim' && ui.card.hidden && ui.confirm.hidden;
+    if (phase !== 'aim' && phase !== 'won' && ui.confirm.showing) ui.confirm.hide();
+    const aiming = phase === 'aim' && ui.card.hidden && !ui.confirm.showing;
     // Between throws they step out but keep their room, so the hint stays put.
     ui.actions.hidden = false;
     holdZone(ui.actions, !aiming);
@@ -2553,15 +2544,8 @@ export class Siege3DView implements ScreenView {
   /** The end card: how it ended, why it got its stars, the objectives and throws, XP and spears back. */
   #showCard(result: SiegeResult): void {
     const ui = this.#ui;
-    ui.cardStars.replaceChildren(
-      ...(result.won ? [0, 1, 2] : []).map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < result.stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    if (result.won) fillCardStars(ui.cardStars, result.stars);
+    else ui.cardStars.replaceChildren();
     for (let index = 0; index < result.stars; index++) {
       window.setTimeout(
         () => {

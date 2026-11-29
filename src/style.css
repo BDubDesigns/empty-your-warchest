@@ -118,25 +118,22 @@ body:not([data-view='camp']) #build-label {
   display: none;
 }
 
+/* A small kit card: a spinner and where you're going, on one line. */
 .loading-card {
   display: flex;
   align-items: center;
   gap: 14px;
   max-width: calc(100% - 32px);
   padding: 18px 22px;
-  border-radius: 14px;
-  background: rgb(20 24 18 / 0.88);
-  font:
-    700 18px system-ui,
-    sans-serif;
+  font: 700 var(--text-lg) / 1.2 var(--font-display);
 }
 
 .loading-spinner {
   flex: none;
   width: 24px;
   height: 24px;
-  border: 3px solid rgb(242 234 211 / 0.25);
-  border-top-color: var(--accent);
+  border: 3px solid rgb(59 40 23 / 0.2);
+  border-top-color: var(--brass-deep);
   border-radius: 50%;
   animation: loading-spin 0.8s linear infinite;
 }
@@ -371,18 +368,14 @@ body:not([data-view='camp']) #build-label {
   left: auto;
 }
 
+/* As wide as its words (on the kit's hint panel), centred over the buttons. */
 .w3d-hint {
   position: absolute;
-  /* As wide as its words (on its HUD text panel), centred. */
   left: 50%;
   transform: translateX(-50%);
-  box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 16px);
   bottom: calc(var(--safe-bottom) + 212px);
-  text-align: center;
-  font-size: 14px;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
 .w3d-panel {
@@ -402,23 +395,21 @@ body:not([data-view='camp']) #build-label {
 
 .w3d-aim[hidden],
 .w3d-chop[hidden],
-.w3d-summary[hidden],
 .w3d-marker[hidden] {
   display: none;
 }
 
+/* The chop's timing bar, on a kit panel. */
 .w3d-chop {
   width: min(100%, 400px);
   padding: 12px 14px;
-  border-radius: 12px;
-  background: rgb(20 24 18 / 0.78);
 }
 
 .w3d-bar {
   position: relative;
   height: 22px;
-  border-radius: 6px;
-  background: #2f352c;
+  border-radius: var(--radius-sm);
+  background: var(--wood-deep);
   overflow: visible;
 }
 
@@ -473,26 +464,12 @@ body:not([data-view='camp']) #build-label {
   background: var(--accent);
 }
 
+/* The chop's flashes (the kit's), over the trees above the buttons. */
 .w3d-flashes {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(var(--safe-bottom) + 250px);
-  display: grid;
-  justify-items: center;
-}
-
-.w3d-flash {
-  grid-area: 1 / 1;
-  font:
-    800 22px system-ui,
-    sans-serif;
-  text-shadow: 0 2px 4px rgb(0 0 0 / 0.8);
-  animation: w3d-rise 0.9s ease-out forwards;
-}
-
-.w3d-retry {
-  color: #ffffff;
 }
 
 /* A forked tree's ×2 tag at its stump, in the sticker style: black outline, white halo. */
@@ -549,38 +526,8 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-.w3d-hint.w3d-hint-lesson {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.w3d-perfect {
-  color: #f0cd5c;
-}
-
-.w3d-good {
-  color: #8fd16f;
-}
-
-.w3d-glancing {
-  color: var(--muted);
-}
-
-.w3d-danger {
-  color: #f0705c;
-}
-
-@keyframes w3d-rise {
-  from {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  to {
-    transform: translateY(-36px);
-    opacity: 0;
-  }
-}
-
+/* The chain counter: big words that grow and warm with the chain (sizes and colours from the
+ * view), popping in and fading. */
 .w3d-counter {
   position: absolute;
   left: 0;
@@ -589,25 +536,24 @@ body:not([data-view='camp']) #build-label {
   display: grid;
   justify-items: center;
   text-align: center;
-  color: var(--combo-color, #fff);
+  color: var(--combo-color, var(--fg));
+  font-family: var(--font-display);
   text-shadow:
-    0 3px 6px rgb(0 0 0 / 0.8),
+    var(--shadow-flash),
     0 0 18px rgb(0 0 0 / 0.35);
   opacity: 0;
   pointer-events: none;
 }
 
 .w3d-count {
-  font:
-    900 var(--combo-size, 42px) system-ui,
-    sans-serif;
+  font-size: var(--combo-size, 42px);
+  font-weight: 900;
   line-height: 1.05;
 }
 
 .w3d-callout {
-  font:
-    900 calc(var(--combo-size, 42px) * 0.6) system-ui,
-    sans-serif;
+  font-size: calc(var(--combo-size, 42px) * 0.6);
+  font-weight: 900;
 }
 
 .w3d-callout:empty {
@@ -615,10 +561,9 @@ body:not([data-view='camp']) #build-label {
 }
 
 .w3d-worth {
-  font:
-    800 calc(var(--combo-size, 42px) * 0.5) system-ui,
-    sans-serif;
-  color: #f0cd5c;
+  font-size: calc(var(--combo-size, 42px) * 0.5);
+  font-weight: 800;
+  color: var(--gold);
 }
 
 .w3d-pop {
@@ -641,41 +586,23 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
+/* The summary is a kit card, a little lower than the others' so it clears the live stars (on a
+ * narrow phone they're a row lower, under the level bar); what's under its text is woodcutting's
+ * own. */
 .w3d-summary {
-  position: absolute;
-  inset: 30% 16px auto;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 14px;
-  background: rgb(20 24 18 / 0.85);
-}
-
-.w3d-summary-title {
-  font:
-    800 24px system-ui,
-    sans-serif;
-}
-
-.w3d-summary-text {
-  color: var(--muted);
-  text-align: center;
-  white-space: pre-line;
+  top: 30%;
 }
 
 .w3d-summary-bonus {
   min-height: 1.3em;
   color: var(--muted);
-  font-size: 14px;
-  text-align: center;
+  font-size: var(--text-sm);
 }
 
 .w3d-summary-bonus-won {
-  color: #f0cd5c;
-  font-weight: 800;
-  font-size: 18px;
-  animation: w3d-star-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  color: var(--brass-shadow);
+  font: 800 var(--text-lg) / 1.3 var(--font-display);
+  animation: ui-star-pop 0.45s var(--motion-spring);
 }
 
 /* The summary's XP: gained this round, and the level bar. */
@@ -687,89 +614,36 @@ body:not([data-view='camp']) #build-label {
 
 .w3d-xp-label {
   color: var(--muted);
-  font-size: 13px;
-  text-align: center;
+  font-size: var(--text-sm);
 }
 
 .w3d-xp-up {
-  color: #f0cd5c;
+  color: var(--brass-shadow);
   font-weight: 800;
 }
 
 .w3d-xp-bar {
   height: 8px;
-  border-radius: 4px;
-  background: rgb(255 255 255 / 0.1);
+  border-radius: var(--radius-pill);
+  background: rgb(59 40 23 / 0.18);
+  box-shadow: inset 0 1px 2px rgb(59 40 23 / 0.35);
   overflow: hidden;
 }
 
 .w3d-xp-fill {
   width: 0;
   height: 100%;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #9fc65a, #f0cd5c);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--success), var(--gold-deep));
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .w3d-summary-seed {
   color: var(--muted);
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: var(--text-xs);
+  opacity: 0.8;
 }
 
-/* Stars pop in one by one: earned ones gold and big, missed ones small and dim. */
-.w3d-stars {
-  display: flex;
-  gap: 10px;
-  height: 56px;
-  align-items: center;
-}
-
-.w3d-star {
-  font-size: 48px;
-  line-height: 1;
-  color: rgb(255 255 255 / 0.12);
-  transform: scale(0);
-}
-
-.w3d-star-on {
-  color: #f0cd5c;
-  text-shadow:
-    0 0 14px rgb(240 205 92 / 0.6),
-    0 2px 4px rgb(0 0 0 / 0.6);
-  animation: w3d-star-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-
-.w3d-star-off {
-  animation: w3d-star-miss 0.3s ease-out forwards;
-}
-
-@keyframes w3d-star-pop {
-  0% {
-    transform: scale(0) rotate(-30deg);
-  }
-  60% {
-    transform: scale(1.35) rotate(8deg);
-  }
-  100% {
-    transform: scale(1) rotate(0);
-  }
-}
-
-@keyframes w3d-star-miss {
-  0% {
-    transform: scale(0);
-  }
-  100% {
-    transform: scale(0.8);
-  }
-}
-
-.w3d-summary-buttons {
-  margin-top: 6px;
-}
-
-/* Ended early with trees still standing: going back to the round comes first. */
 /* Ended early with trees still standing: going back to the round comes first. */
 .w3d-summary > .ui-btn {
   width: 100%;
@@ -803,12 +677,11 @@ body:not([data-view='camp']) #build-label {
   touch-action: manipulation;
 }
 
+/* The count, on a kit pill beside the chest. */
 .warchest-count {
-  font-weight: 900;
-  font-size: 22px;
-  color: var(--fg);
-  text-shadow: 0 2px 4px rgb(0 0 0 / 0.7);
-  font-variant-numeric: tabular-nums;
+  padding-inline: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 800;
 }
 
 .warchest-count-glow {
@@ -817,11 +690,11 @@ body:not([data-view='camp']) #build-label {
 
 @keyframes warchest-glow {
   0% {
-    color: #f0cd5c;
+    color: var(--gold);
+    border-color: var(--gold);
     transform: scale(1.35);
   }
   100% {
-    color: var(--fg);
     transform: scale(1);
   }
 }
@@ -829,11 +702,10 @@ body:not([data-view='camp']) #build-label {
 .warchest-gain {
   position: absolute;
   right: 52px;
-  top: 40px;
-  font-weight: 900;
-  font-size: 18px;
-  color: #f0cd5c;
-  text-shadow: 0 2px 4px rgb(0 0 0 / 0.7);
+  top: 44px;
+  color: var(--gold);
+  font: 800 var(--text-lg) / 1 var(--font-display);
+  text-shadow: var(--shadow-flash);
   opacity: 0;
 }
 
@@ -870,6 +742,12 @@ body:not([data-view='camp']) #build-label {
 
 .warchest-overlay[hidden] {
   display: none;
+}
+
+/* While it's open, the level bar, the star meters and a docked scroll banner step out of its way
+ * (they sit above the chest's layer, so they'd cover the panel). */
+.screen:has(.warchest-overlay:not([hidden])) :is(.skill-bar, .ui-meter, .scroll-banner) {
+  visibility: hidden;
 }
 
 .warchest-backdrop {
@@ -916,24 +794,24 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
+/* A kit card (parchment), set under the chest; it grows out of it and folds back in. */
 .warchest-panel {
+  /* The card's dark wood frame, outside its border: the gutters are measured from it. */
+  --warchest-frame: 4px;
+  --warchest-gutter: calc(var(--hud-gap) + var(--warchest-frame));
   position: absolute;
   top: calc(var(--safe-top) + 78px);
-  right: calc(var(--safe-right) + 12px);
-  width: min(340px, calc(100% - 24px - var(--safe-left) - var(--safe-right)));
+  /* Centred, the HUD gap clear of each side and the bottom on any phone (no wider than a card). */
+  left: calc(var(--safe-left) + var(--warchest-gutter));
+  right: calc(var(--safe-right) + var(--warchest-gutter));
+  max-width: 420px;
+  margin-inline: auto;
   /* On the screen whatever the item count: the rows scroll, the Close button stays in reach. */
-  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 90px);
+  max-height: calc(100% - var(--safe-top) - 78px - var(--safe-bottom) - var(--warchest-gutter));
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
-  padding: 16px 14px 14px;
-  border: 2px solid #7a5a2e;
-  border-radius: 16px;
-  background: linear-gradient(#3a2d1e, #261d14);
-  box-shadow:
-    0 12px 32px rgb(0 0 0 / 0.55),
-    inset 0 1px 0 rgb(255 230 180 / 0.12);
-  color: var(--fg);
+  gap: 0;
+  padding: var(--space-4) var(--space-3) var(--space-3);
   opacity: 0;
   transform: scale(0.1);
   transition:
@@ -945,18 +823,12 @@ body:not([data-view='camp']) #build-label {
   opacity: 1;
   transform: scale(1);
   transition:
-    transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 0.4s var(--motion-spring),
     opacity 0.1s ease-out;
 }
 
 .warchest-title {
-  margin: 0 0 12px;
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  text-align: center;
-  color: #f0cd5c;
-  text-shadow: 0 2px 4px rgb(0 0 0 / 0.6);
+  margin-bottom: var(--space-3);
 }
 
 .warchest-rows {
@@ -974,16 +846,13 @@ body:not([data-view='camp']) #build-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid rgb(255 255 255 / 0.06);
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.05);
+  padding-block: 0;
 }
 
 .warchest-overlay[data-state='open'] .warchest-row {
-  animation: warchest-row-in 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: warchest-row-in 0.34s var(--motion-spring) both;
   animation-delay: calc(120ms + var(--i) * 45ms);
 }
 
@@ -998,26 +867,25 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-/* The item this station collects. */
+/* The item this station collects: picked out in gold. */
 .warchest-row-here {
-  border-color: rgb(240 205 92 / 0.5);
-  background: rgb(240 205 92 / 0.12);
+  border-color: var(--gold-deep);
+  background: rgb(240 205 92 / 0.35);
+  box-shadow: inset 0 0 0 1px var(--gold);
 }
 
 .warchest-row-name {
   font-weight: 700;
-  font-size: 16px;
 }
 
 .warchest-row-detail {
   font-weight: 800;
-  font-size: 15px;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .warchest-row-here .warchest-row-detail {
-  color: #f0cd5c;
+  color: var(--brass-shadow);
 }
 
 .warchest-overlay[data-state='open'] .warchest-row-pop {
@@ -1027,7 +895,7 @@ body:not([data-view='camp']) #build-label {
 @keyframes warchest-row-pop {
   0% {
     transform: scale(1.06);
-    background: rgb(240 205 92 / 0.3);
+    background: rgb(240 205 92 / 0.6);
   }
   100% {
     transform: none;
@@ -1052,69 +920,20 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-/* Woodcutting's fast-fall switch, from its unlock level: under Debug, a rare setting. */
-/* The fast-fall switch: a small kit toggle (lit while on), top left. */
+/* Woodcutting's fast-fall switch, from its unlock level: a small kit toggle (lit while on) under
+ * Debug, a rare setting. */
 .w3d-fast {
   position: absolute;
   top: calc(var(--safe-top) + 112px);
   left: calc(var(--safe-left) + 12px);
 }
 
-/* A level-up callout across the top of the clearing. */
+/* A level-up callout (the kit's flash) across the top of the clearing. */
 .w3d-levelup {
   position: absolute;
   left: 0;
   right: 0;
   top: calc(var(--safe-top) + 160px);
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  text-align: center;
-  pointer-events: none;
-  opacity: 0;
-}
-
-.w3d-levelup-title {
-  font:
-    900 30px system-ui,
-    sans-serif;
-  color: #f0cd5c;
-  text-shadow:
-    0 3px 6px rgb(0 0 0 / 0.8),
-    0 0 18px rgb(240 205 92 / 0.5);
-}
-
-.w3d-levelup-text {
-  max-width: 80%;
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--fg);
-  text-shadow: 0 2px 4px rgb(0 0 0 / 0.8);
-}
-
-.w3d-levelup-show {
-  animation: w3d-levelup 2.6s ease-out forwards;
-}
-
-@keyframes w3d-levelup {
-  0% {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  12% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-  20% {
-    transform: scale(1);
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-14px);
-  }
 }
 
 /* A station's level bar (src/app/skillBar.ts): top centre, between the top-left button and the
@@ -1123,40 +942,34 @@ body:not([data-view='camp']) #build-label {
   position: absolute;
   top: calc(var(--safe-top) + 16px);
   left: 50%;
-  box-sizing: border-box;
+  /* Room for "Woodcutting 99" between the top-left button and the chest's count. */
   width: 104px;
   transform: translateX(-50%);
   display: grid;
   gap: 4px;
   justify-items: center;
   padding: 6px 8px 7px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.4);
   z-index: 4;
-  pointer-events: none;
-  font-family: system-ui, sans-serif;
 }
 
 .skill-bar-label {
-  font-weight: 700;
-  font-size: 12px;
-  color: var(--fg);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+  font: 700 var(--text-xs) / 1.2 var(--font-body);
   white-space: nowrap;
 }
 
 .skill-bar-level {
   display: inline-block;
-  font-weight: 900;
-  color: #f0cd5c;
+  color: var(--gold);
+  font: 800 var(--text-sm) / 1 var(--font-body);
   font-variant-numeric: tabular-nums;
 }
 
 .skill-bar-track {
   width: 100%;
   height: 7px;
-  border-radius: 4px;
-  background: #2f352c;
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.5);
+  box-shadow: 0 1px 0 rgb(255 230 190 / 0.1);
   overflow: hidden;
 }
 
@@ -1164,8 +977,8 @@ body:not([data-view='camp']) #build-label {
 .skill-bar-fill {
   width: 0%;
   height: 100%;
-  border-radius: 4px;
-  background: #6fae4f;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--success-light), var(--success));
   transition: width 0.25s ease-out;
 }
 
@@ -1179,14 +992,11 @@ body:not([data-view='camp']) #build-label {
   top: 3px;
   left: 4px;
   right: 4px;
-  border-radius: 7px;
-  background: #1f2a1c;
+  border-radius: var(--radius-sm);
+  background: var(--wood-deep);
   text-align: center;
-  font-weight: 900;
-  font-size: 13px;
-  line-height: 18px;
-  color: #8fd16f;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+  font: 800 var(--text-sm) / 18px var(--font-body);
+  color: var(--success-light);
   opacity: 0;
 }
 
@@ -1224,12 +1034,10 @@ body:not([data-view='camp']) #build-label {
 
 @keyframes skill-bar-up {
   0% {
-    background: rgb(240 205 92 / 0.85);
-    box-shadow: 0 0 18px rgb(240 205 92 / 0.8);
-  }
-  100% {
-    background: rgb(0 0 0 / 0.4);
-    box-shadow: 0 0 0 rgb(240 205 92 / 0);
+    border-color: var(--gold);
+    box-shadow:
+      inset 0 0 18px rgb(240 205 92 / 0.85),
+      0 0 18px rgb(240 205 92 / 0.8);
   }
 }
 
@@ -1256,106 +1064,21 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-/* The one-time cabin and rocks hint, the first clearing with them. */
-.w3d-hint.w3d-hint-warn {
-  color: #ffd2c8;
-  font-weight: 700;
-}
-
-/* Woodcutting's live stars: under the level bar, lighting up as the round's logs land. */
+/* Woodcutting's live stars (the kit's star meter): under the level bar, lighting up as the
+ * round's logs land. */
 .w3d-live-stars {
   position: absolute;
-  top: calc(var(--safe-top) + 62px);
+  top: calc(var(--safe-top) + 68px);
   left: 50%;
-  box-sizing: border-box;
-  width: 104px;
   transform: translateX(-50%);
-  display: grid;
-  gap: 2px;
-  justify-items: center;
-  padding: 3px 8px 5px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.4);
-  pointer-events: none;
   z-index: 4;
-}
-
-.w3d-live-stars[hidden] {
-  display: none;
-}
-
-.w3d-live-star-row {
-  display: flex;
-  gap: 6px;
-  font-size: 18px;
-  line-height: 1;
-}
-
-.w3d-live-star {
-  color: rgb(255 255 255 / 0.25);
-  display: inline-block;
-}
-
-.w3d-live-star-on {
-  color: #f0cd5c;
-  text-shadow: 0 0 8px rgb(240 205 92 / 0.6);
-}
-
-.w3d-live-star-pop {
-  animation: w3d-live-star-pop 0.6s ease-out;
-}
-
-@keyframes w3d-live-star-pop {
-  0% {
-    transform: scale(2.2);
-  }
-  60% {
-    transform: scale(0.9);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-.w3d-live-star-text {
-  font:
-    700 11px system-ui,
-    sans-serif;
-  color: var(--fg);
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
-  font-variant-numeric: tabular-nums;
-}
-
-.w3d-live-star-bar {
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  background: #2f352c;
-  overflow: hidden;
-}
-
-.w3d-live-star-fill {
-  width: 0%;
-  height: 100%;
-  background: #f0cd5c;
-  transition: width 0.25s ease-out;
-}
-
-/* After a cabin hit the stars drop to the cap, in red. */
-.w3d-live-crashed .w3d-live-star-on {
-  color: #f0705c;
-  text-shadow: 0 0 8px rgb(240 112 92 / 0.6);
-}
-
-.w3d-live-crashed .w3d-live-star-fill {
-  background: #f0705c;
 }
 
 /* Fell the rest: at 3 stars, under the live stars. A small kit button that pops in, centred
  * with margins (not a transform, which its press uses). */
 .w3d-fell-rest {
   position: absolute;
-  top: calc(var(--safe-top) + 118px);
+  top: calc(var(--safe-top) + 124px);
   left: 0;
   right: 0;
   width: max-content;
@@ -1377,25 +1100,25 @@ body:not([data-view='camp']) #build-label {
 
 /* While it shows, the fast-fall switch moves down out of its way. */
 .w3d-ui:has(.w3d-fell-rest:not([hidden])) .w3d-fast {
-  top: calc(var(--safe-top) + 166px);
+  top: calc(var(--safe-top) + 172px);
 }
 
 @media (max-width: 400px) {
   .w3d-live-stars {
-    top: calc(var(--safe-top) + 116px);
+    top: calc(var(--safe-top) + 122px);
   }
 
   /* The level bar and stars take the second row there: the fast-fall switch goes under them. */
   .w3d-fast {
-    top: calc(var(--safe-top) + 180px);
+    top: calc(var(--safe-top) + 186px);
   }
 
   .w3d-fell-rest {
-    top: calc(var(--safe-top) + 172px);
+    top: calc(var(--safe-top) + 178px);
   }
 
   .w3d-ui:has(.w3d-fell-rest:not([hidden])) .w3d-fast {
-    top: calc(var(--safe-top) + 220px);
+    top: calc(var(--safe-top) + 226px);
   }
 }
 
@@ -1432,70 +1155,25 @@ body:not([data-view='camp']) #build-label {
   left: 0;
   right: 0;
   text-align: center;
-  font-weight: 800;
-  font-size: 16px;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+  font: 700 var(--text-md) / 1.2 var(--font-display);
+  letter-spacing: 0.03em;
+  text-shadow: var(--shadow-text);
 }
 
-/* The stars this plan would earn, lighting up as you turn the cuts (like woodcutting's). */
+/* The stars this plan would earn (the kit's star meter), lighting up as you turn the cuts. */
 .sp-stars {
   position: absolute;
   top: calc(var(--safe-top) + 90px);
   left: 50%;
   transform: translateX(-50%);
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  padding: 4px 12px 5px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.4);
 }
 
-.sp-star-row {
-  display: flex;
-  gap: 6px;
-  font-size: 20px;
-  line-height: 1;
-}
-
-.sp-star {
-  display: inline-block;
-  color: rgb(255 255 255 / 0.25);
-}
-
-.sp-star-on {
-  color: #f0cd5c;
-  text-shadow: 0 0 8px rgb(240 205 92 / 0.6);
-}
-
-.sp-star-pop {
-  animation: w3d-live-star-pop 0.6s ease-out;
-}
-
-.sp-star-text {
-  font:
-    700 11px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The turn of the cuts, in whole degrees: big, so you can see exactly where you are. */
+/* The turn of the cuts, in whole degrees, on a big kit pill: so you can see exactly where you are. */
 .sp-turn {
   position: absolute;
-  top: calc(var(--safe-top) + 142px);
+  top: calc(var(--safe-top) + 148px);
   left: 50%;
   transform: translateX(-50%);
-  min-width: 72px;
-  padding: 2px 14px 3px;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.35);
-  text-align: center;
-  font:
-    800 26px system-ui,
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
 }
 
 @media (max-width: 400px) {
@@ -1508,48 +1186,47 @@ body:not([data-view='camp']) #build-label {
   }
 
   .sp-turn {
-    top: calc(var(--safe-top) + 196px);
+    top: calc(var(--safe-top) + 202px);
   }
 }
 
-.sp-hint {
-  font-size: 14px;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
-}
-
-/* The plan as a sum: staves × each kept grain (cut ones struck through) = the total. */
+/* The plan as a sum, on a kit panel: staves × each kept grain (cut ones struck through) = the
+ * total. A long one (many grains on a narrow phone) wraps its terms onto a second line, and
+ * "= total" stays at the right, centred beside them. */
 .sp-sum {
   display: flex;
-  /* A long sum (many grains on a narrow phone) wraps onto a second line rather than off screen. */
-  flex-wrap: wrap;
-  justify-content: center;
-  max-width: 100%;
-  box-sizing: border-box;
   align-items: center;
-  gap: 4px 6px;
+  max-width: 100%;
+  gap: 6px;
   padding: 6px 8px 6px 14px;
-  border-radius: var(--radius-lg);
-  background: rgb(22 18 12 / 0.78);
-  box-shadow:
-    0 4px 14px rgb(0 0 0 / 0.35),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
-  font:
-    800 16px system-ui,
-    sans-serif;
-  white-space: nowrap;
+  font: 800 var(--text-md) / 1.2 var(--font-body);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.sp-sum-staves {
-  color: var(--fg);
+.sp-sum-terms {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.sp-sum-result {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .sp-sum-factor {
   padding: 2px 8px;
-  border-radius: 8px;
-  color: #1b1f1a;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  text-shadow: none;
 }
 
+/* The grain kinds' own colours: rot, silver, gold. */
 .sp-sum-rot {
   background: #8a6a3e;
   color: #fff;
@@ -1571,31 +1248,35 @@ body:not([data-view='camp']) #build-label {
 }
 
 .sp-sum-factor.sp-sum-cut-good {
-  box-shadow: inset 0 0 0 2px #7fd65a;
-  color: #a6e88a;
+  box-shadow: inset 0 0 0 2px var(--success-light);
+  color: var(--success-light);
 }
 
 .sp-sum-factor.sp-sum-cut-bad {
-  box-shadow: inset 0 0 0 2px #ff6a5a;
-  color: #ff9a8c;
+  box-shadow: inset 0 0 0 2px var(--danger-light);
+  color: var(--danger-light);
 }
 
 .sp-sum-equals {
-  color: var(--muted);
+  color: var(--parchment-shade);
 }
 
+/* The total, on brass like the main button. */
 .sp-sum-total {
   min-width: 44px;
+  box-sizing: border-box;
   padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--bg);
-  font-size: 20px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--brass), var(--brass-deep));
+  color: var(--ink);
+  font-size: var(--text-lg);
   text-align: center;
+  text-shadow: none;
 }
 
 .sp-sum-up {
-  animation: sp-sum-up 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: sp-sum-up 0.35s var(--motion-spring);
 }
 
 .sp-sum-down {
@@ -1605,7 +1286,7 @@ body:not([data-view='camp']) #build-label {
 @keyframes sp-sum-up {
   0% {
     transform: scale(1.35);
-    background: #f0cd5c;
+    background: var(--gold);
   }
   100% {
     transform: scale(1);
@@ -1615,7 +1296,7 @@ body:not([data-view='camp']) #build-label {
 @keyframes sp-sum-down {
   0% {
     transform: translateY(3px);
-    background: #c0392b;
+    background: var(--danger);
     color: #fff;
   }
   100% {
@@ -1624,8 +1305,8 @@ body:not([data-view='camp']) #build-label {
 }
 
 .sp-sum-cap {
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--parchment-shade);
+  font-size: var(--text-xs);
 }
 
 /*
@@ -1644,7 +1325,6 @@ body:not([data-view='camp']) #build-label {
   pointer-events: none;
 }
 
-/* The 💡 matches the tray's height and sits in the middle of it. */
 /* The 💡 sits in the middle of the tray's height, at the left. */
 .sp-picker > .sp-reveal {
   grid-column: 1;
@@ -1706,81 +1386,12 @@ body:not([data-view='camp']) #build-label {
   font-size: 12px;
 }
 
-.sp-card {
-  position: absolute;
-  inset: 22% 16px auto;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 14px;
-  background: rgb(20 24 18 / 0.88);
-  pointer-events: auto;
-}
-
-.sp-card-stars:empty {
-  display: none;
-}
-
-.sp-card-title {
-  font:
-    800 28px system-ui,
-    sans-serif;
-}
-
-.sp-card-text {
-  color: var(--muted);
-  text-align: center;
-  white-space: pre-line;
-  line-height: 1.45;
-}
-
+/* The split's flashes (the kit's), over the log. */
 .sp-flashes {
   position: absolute;
   left: 0;
   right: 0;
   top: 34%;
-  display: grid;
-  justify-items: center;
-}
-
-.sp-flash {
-  grid-area: 1 / 1;
-  font:
-    900 26px system-ui,
-    sans-serif;
-  text-shadow: 0 2px 5px rgb(0 0 0 / 0.8);
-  animation: sp-rise 1.1s ease-out forwards;
-}
-
-.sp-good {
-  color: #8fd16f;
-}
-
-.sp-bad {
-  color: #f0705c;
-}
-
-.sp-warn {
-  color: #f0cd5c;
-}
-
-@keyframes sp-rise {
-  0% {
-    transform: translateY(8px) scale(1.2);
-    opacity: 0;
-  }
-  15% {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
-  75% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-30px);
-    opacity: 0;
-  }
 }
 
 /* Firemaking (src/stations/firemaking/three/firemaking3dView.ts). */
@@ -1806,10 +1417,11 @@ body:not([data-view='camp']) #build-label {
   display: none !important;
 }
 
-/* The rack sizes: one per size open, and the next one locked with the level it opens at. */
-/* The rack sizes sit on a tray (.hud-tray-fit); this puts the tray. */
+/* The rack sizes (one-line kit chips on a kit tray), in the top zone: under the level bar and clear
+ * of Debug. The planning view fits the pit into the band between them and the hint (see
+ * #fitPlan), so the tray never covers the coals or the rack. */
 .hud-tray.fm-dock {
-  top: calc(var(--safe-top) + 96px);
+  top: calc(var(--safe-top) + 112px);
 }
 
 /* On a narrow phone the level bar takes the second row (src/app/skillBar.ts): the tray goes under
@@ -1820,30 +1432,27 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-/* A rack size chip (the kit's): its staves over the word. */
+/* A rack size chip (the kit's): its staves, then the word, on one line. */
 .fm-size {
   min-width: 48px;
 }
 
-.fm-size-count {
-  font:
-    800 17px system-ui,
-    sans-serif;
+.fm-dock .fm-size {
+  grid-auto-flow: column;
+  align-items: baseline;
+  gap: var(--space-1);
 }
 
+.fm-size-count {
+  font: 800 var(--text-lg) / 1 var(--font-body);
+}
+
+/* The hot streak, on a kit pill under the level bar. */
 .fm-streak {
   position: absolute;
   top: calc(var(--safe-top) + 66px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #f39a3b, #c0471c);
-  box-shadow: 0 0 14px rgb(243 154 59 / 0.55);
-  font:
-    800 14px system-ui,
-    sans-serif;
-  white-space: nowrap;
 }
 
 .fm-hint {
@@ -1851,14 +1460,23 @@ body:not([data-view='camp']) #build-label {
   left: 12px;
   right: 12px;
   bottom: calc(var(--safe-bottom) + 316px);
-  text-align: center;
-  font-size: 14px;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
 .fm-hint[data-phase='cook'] {
   top: calc(var(--safe-top) + 112px);
   bottom: auto;
+}
+
+/* On a narrow phone the level bar takes the second row: the streak goes under it, and the cooking
+ * hint under the streak while it shows. */
+@media (max-width: 400px) {
+  .fm-streak {
+    top: calc(var(--safe-top) + 122px);
+  }
+
+  .fm-ui:has(.fm-streak:not([hidden])) .fm-hint[data-phase='cook'] {
+    top: calc(var(--safe-top) + 160px);
+  }
 }
 
 /*
@@ -1873,9 +1491,6 @@ body:not([data-view='camp']) #build-label {
   transform: translateX(-50%);
   width: var(--fm-width);
   padding: 8px 10px 6px;
-  border-radius: 14px;
-  background: rgb(22 14 10 / 0.72);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
 }
 
 .fm-heat-bars,
@@ -1944,10 +1559,8 @@ body:not([data-view='camp']) #build-label {
 .fm-best {
   margin-top: 4px;
   text-align: center;
-  color: var(--muted);
-  font:
-    700 12px system-ui,
-    sans-serif;
+  color: var(--parchment-shade);
+  font: 700 var(--text-xs) / 1.3 var(--font-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2005,6 +1618,26 @@ body:not([data-view='camp']) #build-label {
   box-shadow: 0 0 8px rgb(255 106 26 / 0.7);
 }
 
+/* A short phone: the bars and the fuel spots step down, so the pit keeps its band between the
+ * rack sizes and the hint. */
+@media (max-height: 700px) {
+  .fm-heat-bars {
+    height: 48px;
+  }
+
+  .fm-spot {
+    min-height: 48px;
+  }
+
+  .fm-heat {
+    bottom: calc(var(--safe-bottom) + 166px);
+  }
+
+  .fm-hint {
+    bottom: calc(var(--safe-bottom) + 276px);
+  }
+}
+
 .fm-controls {
   position: absolute;
   left: 0;
@@ -2043,35 +1676,6 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-.fm-card {
-  position: absolute;
-  inset: 22% 16px auto;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 14px;
-  background: rgb(20 24 18 / 0.88);
-  pointer-events: auto;
-}
-
-.fm-card-stars:empty {
-  display: none;
-}
-
-.fm-card-title {
-  font:
-    800 28px system-ui,
-    sans-serif;
-}
-
-.fm-card-text {
-  color: var(--muted);
-  text-align: center;
-  white-space: pre-line;
-  line-height: 1.45;
-}
-
 /* Brewing (src/stations/brewing/three/brewing3dView.ts). The end card shares the fire pit's
  * (.fm-card); its buttons, chips and trays are the UI kit's (src/app/ui). */
 .br-canvas {
@@ -2095,26 +1699,25 @@ body:not([data-view='camp']) #build-label {
   display: none !important;
 }
 
-/* The recipe card, under the level bar: the potion and its colour beside the pot's. */
+/* The recipe card (a small kit card), under the level bar: the potion and its colour beside the
+ * pot's. */
 .br-recipe {
   position: absolute;
   top: calc(var(--safe-top) + 64px);
-  left: 50%;
+  /* A little right of centre, so it clears Debug at the top left. */
+  left: calc(50% + var(--space-3));
   transform: translateX(-50%);
-  display: grid;
-  justify-items: center;
   gap: 4px;
-  padding: 8px 14px 6px;
-  border-radius: 12px;
-  background: #e9dcb8;
-  color: #3a2c1c;
-  box-shadow: 0 3px 10px rgb(0 0 0 / 0.4);
+  padding: 6px 12px 4px;
+  /* Only to read: a stir or a drag that starts over it still reaches the pot. */
+  pointer-events: none;
 }
 
 /* The skill bar drops to the second row on narrow screens (see .skill-bar): the card goes below it. */
 @media (max-width: 400px) {
   .br-recipe {
-    top: calc(var(--safe-top) + 116px);
+    top: calc(var(--safe-top) + 122px);
+    left: 50%;
     padding-top: 4px;
   }
 
@@ -2131,13 +1734,12 @@ body:not([data-view='camp']) #build-label {
 
 /* Room for the bottle's cork under the name. */
 .br-recipe .br-swatches {
+  gap: var(--space-3);
   padding-top: 12px;
 }
 
 .br-recipe-name {
-  font:
-    800 15px system-ui,
-    sans-serif;
+  font: 700 var(--text-md) / 1.2 var(--font-display);
 }
 
 .br-swatches,
@@ -2242,7 +1844,7 @@ body:not([data-view='camp']) #build-label {
 .br-map-best {
   min-height: 14px;
   font-weight: 700;
-  color: #8a3a1c;
+  color: var(--danger-deep);
   opacity: 1;
 }
 
@@ -2258,9 +1860,6 @@ body:not([data-view='camp']) #build-label {
   left: 12px;
   right: 12px;
   bottom: calc(var(--safe-bottom) + 196px);
-  text-align: center;
-  font-size: 14px;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
 }
 
 /* The shelf: a tile per ingredient, its colour behind its icon. Drag the icon onto the pot. */
@@ -2354,42 +1953,43 @@ body:not([data-view='camp']) #build-label {
   background: rgb(242 193 78 / 0.14);
 }
 
+/* The fill pill, then Ladle and Bottle it on the kit's button row: the pill keeps its whole text
+ * ("Fill 10 / 10") and the buttons share the rest. */
 .br-controls {
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: calc(var(--safe-left) + var(--hud-gap));
+  right: calc(var(--safe-right) + var(--hud-gap));
   bottom: calc(var(--safe-bottom) + 20px);
-  display: flex;
-  gap: 12px;
+  box-sizing: border-box;
+  width: auto;
   align-items: center;
-  justify-content: center;
 }
 
+/* How full the pot is, on a kit panel. */
 .br-fill {
   position: relative;
-  flex: 1;
-  max-width: 160px;
+  flex: none;
+  min-width: 96px;
   height: 30px;
+  padding-inline: var(--space-3);
   overflow: hidden;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 0.45);
 }
 
 .br-fill-bar {
   position: absolute;
   inset: 0 auto 0 0;
-  background: rgb(200 135 58 / 0.7);
+  background: var(--accent);
+  opacity: 0.75;
   transition: width 0.2s;
 }
 
 .br-fill-text {
   position: relative;
   display: block;
-  line-height: 30px;
+  white-space: nowrap;
+  line-height: 28px;
   text-align: center;
-  font:
-    700 13px system-ui,
-    sans-serif;
+  font: 700 var(--text-sm) / 28px var(--font-body);
 }
 
 .br-ladle-button {
@@ -2443,67 +2043,37 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-.sg-status {
-  text-align: center;
-  font:
-    700 13px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
-}
-
-/* Once the bell has rung: the time left until reinforcements arrive, where the throws were. */
-.sg-timer {
-  padding: 5px 14px;
-  border: 2px solid #ff8a6a;
-  border-radius: 999px;
-  background: rgb(120 18 10 / 0.85);
-  color: #fff;
-  white-space: nowrap;
-  font:
-    800 16px system-ui,
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
-}
-
+/* The throws, and once the bell has rung the time left until reinforcements arrive (a red kit
+ * pill) where they were. */
 .sg-timer[data-urgent='true'] {
   animation: sg-urgent 1s ease-in-out infinite;
 }
 
 @keyframes sg-urgent {
   50% {
-    background: rgb(200 30 16 / 0.95);
+    filter: brightness(1.35);
   }
 }
 
-/* Just over the spot and shot buttons: up top it would cover the fort. */
-.sg-hint {
-  font-size: 14px;
-  font-weight: 600;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
-}
-
-/* The round's objectives, just under the throws (or the reinforcements' timer), each ticked off. */
+/* The round's objectives (on a kit hint panel), just under the throws or the timer, each ticked off. */
 .sg-objectives {
   margin-block: 0;
   list-style: none;
-  text-align: center;
-  font:
-    700 13px/1.45 system-ui,
-    sans-serif;
-  color: #f0cd5c;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
+  color: var(--gold);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.45;
 }
 
 .sg-objectives .sg-done {
-  color: #9fe08a;
+  color: var(--success-light);
 }
 
 /* An objective out of view: which way to turn, or that this spot can't see it. */
 .sg-objectives .sg-where {
-  color: #fff;
+  color: var(--parchment);
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--text-xs);
   opacity: 0.85;
 }
 
@@ -2515,10 +2085,8 @@ body:not([data-view='camp']) #build-label {
   right: 12px;
   text-align: center;
   white-space: pre-line;
-  font:
-    900 30px/1.25 system-ui,
-    sans-serif;
-  text-shadow: 0 2px 8px rgb(0 0 0 / 0.85);
+  font: 800 30px / 1.25 var(--font-display);
+  text-shadow: var(--shadow-flash);
   animation: sg-title 2.4s ease-out forwards;
 }
 
@@ -2603,75 +2171,10 @@ body:not([data-view='camp']) #build-label {
   gap: var(--hud-gap);
 }
 
+/* The end card (the kit's) goes over the warchest layer, so spears pouring into the chest fly from
+ * behind it, never across it. */
 .sg-card {
-  /* Over the warchest layer, so spears pouring into the chest fly from behind it, never across it. */
   z-index: 5;
-  position: absolute;
-  inset: 22% 16px auto;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 14px;
-  background: rgb(20 24 18 / 0.9);
-  pointer-events: auto;
-}
-
-.sg-card-stars:empty {
-  display: none;
-}
-
-.sg-card-title {
-  font:
-    800 26px system-ui,
-    sans-serif;
-  text-align: center;
-}
-
-.sg-card-text {
-  color: var(--muted);
-  text-align: center;
-  white-space: pre-line;
-  line-height: 1.5;
-}
-
-/* The shared "Leave this round?" card (src/app/leaveCard.ts). The layer dims the screen and takes
- * its taps, so nothing is played underneath; under the debug menu (10). */
-.leave-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 9;
-  background: rgb(0 0 0 / 0.45);
-  touch-action: none;
-}
-
-.leave-layer[hidden] {
-  display: none;
-}
-
-.leave-card {
-  position: absolute;
-  inset: 22% 16px auto;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 14px;
-  background: rgb(20 24 18 / 0.95);
-}
-
-.leave-title {
-  font:
-    800 26px system-ui,
-    sans-serif;
-  text-align: center;
-}
-
-.leave-text {
-  color: var(--muted);
-  text-align: center;
-  white-space: pre-line;
-  line-height: 1.5;
 }
 
 /* The bird hunt (src/stations/archery/three/archery3dView.ts). The end card shares the fire pit's
@@ -2697,54 +2200,20 @@ body:not([data-view='camp']) #build-label {
   display: none !important;
 }
 
-/* Time left, and birds hit of arrows shot. */
+/* Time left, and birds hit of arrows shot (a kit pill). */
 .ar-status {
   position: absolute;
   top: calc(var(--safe-top) + 70px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgb(18 30 44 / 0.55);
-  font:
-    700 14px system-ui,
-    sans-serif;
-  white-space: nowrap;
 }
 
+/* The hunt's flashes (the kit's), under the status. */
 .ar-flash {
   position: absolute;
   top: calc(var(--safe-top) + 104px);
   left: 0;
   right: 0;
-  text-align: center;
-  font:
-    800 20px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
-}
-
-.ar-flash-show {
-  animation: ar-flash 1.2s ease-out forwards;
-}
-
-@keyframes ar-flash {
-  0% {
-    transform: scale(0.6);
-    opacity: 0;
-  }
-  15% {
-    transform: scale(1.1);
-    opacity: 1;
-  }
-  70% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-14px);
-    opacity: 0;
-  }
 }
 
 .ar-hint {
@@ -2752,20 +2221,6 @@ body:not([data-view='camp']) #build-label {
   left: 16px;
   right: 16px;
   bottom: calc(var(--safe-bottom) + 34%);
-  text-align: center;
-  font-size: 15px;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
-  animation: ar-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes ar-pulse {
-  0%,
-  100% {
-    opacity: 0.6;
-  }
-  50% {
-    opacity: 1;
-  }
 }
 
 /* The quiver: one button per arrow kind, bottom left beside the bow. */
@@ -2805,52 +2260,52 @@ body:not([data-view='camp']) #build-label {
   display: none !important;
 }
 
-/* The batch being made; under it, the staves and feathers there are. */
+/* The batch being made; under it, the staves and feathers there are; then the hot streak. Kit pills,
+ * stacked under the level bar. */
 .fl-status,
-.fl-supplies {
+.fl-supplies,
+.fl-streak {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgb(30 22 12 / 0.6);
-  white-space: nowrap;
 }
 
 .fl-status {
   top: calc(var(--safe-top) + 70px);
-  font:
-    700 14px system-ui,
-    sans-serif;
 }
 
 .fl-supplies {
-  top: calc(var(--safe-top) + 100px);
-  font:
-    600 12px system-ui,
-    sans-serif;
-  color: var(--muted);
+  top: calc(var(--safe-top) + 102px);
 }
 
-/* The hot streak's multiplier, beside the batch (the fire pit's look). */
 .fl-streak {
-  position: absolute;
   top: calc(var(--safe-top) + 130px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #f39a3b, #c0471c);
-  box-shadow: 0 0 14px rgb(243 154 59 / 0.55);
-  font:
-    800 15px system-ui,
-    sans-serif;
-  white-space: nowrap;
+}
+
+/* On a narrow phone the level bar takes the second row: the pills and the batch picker go under it. */
+@media (max-width: 400px) {
+  .fl-status {
+    top: calc(var(--safe-top) + 122px);
+  }
+
+  .fl-supplies {
+    top: calc(var(--safe-top) + 154px);
+  }
+
+  .fl-streak {
+    top: calc(var(--safe-top) + 182px);
+  }
 }
 
 /* The batch picker (its buttons are the fire pit's rack sizes, .fm-size). */
 .hud-tray.fl-dock {
   top: calc(var(--safe-top) + 160px);
+}
+
+@media (max-width: 400px) {
+  .hud-tray.fl-dock {
+    top: calc(var(--safe-top) + 186px);
+  }
 }
 
 /* The made batch's count, big, as it pours into the chest. */
@@ -2860,17 +2315,15 @@ body:not([data-view='camp']) #build-label {
   left: 0;
   right: 0;
   text-align: center;
-  font:
-    900 34px system-ui,
-    sans-serif;
-  color: #ffe9a8;
+  color: var(--brass-light);
+  font: 900 34px / 1.1 var(--font-display);
   text-shadow:
-    0 2px 6px rgb(0 0 0 / 0.8),
+    var(--shadow-flash),
     0 0 18px rgb(243 154 59 / 0.6);
 }
 
 .fl-count[data-made='fletched'] {
-  color: #b8ffb0;
+  color: var(--success-light);
 }
 
 .fl-count-show {
@@ -2896,28 +2349,12 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
+/* The bench's flashes (the kit's), over the arrow. */
 .fl-flash {
   position: absolute;
   top: calc(var(--safe-top) + 228px);
   left: 0;
   right: 0;
-  text-align: center;
-  font:
-    800 22px system-ui,
-    sans-serif;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 0.75);
-}
-
-.fl-flash[data-tone='good'] {
-  color: #8ef59a;
-}
-
-.fl-flash[data-tone='bad'] {
-  color: #ffb0a0;
-}
-
-.fl-flash-show {
-  animation: ar-flash 1.1s ease-out forwards;
 }
 
 .fl-hint {
@@ -2925,11 +2362,6 @@ body:not([data-view='camp']) #build-label {
   left: 16px;
   right: 16px;
   bottom: calc(var(--safe-bottom) + 96px);
-  text-align: center;
-  font-size: 16px;
-  font-weight: 600;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.85);
-  animation: ar-pulse 1.6s ease-in-out infinite;
 }
 
 /* Bare (no feathers) bottom left; the bucket bottom right, over the bucket. */
@@ -3104,33 +2536,6 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
-/*
- * The shared HUD text panel (any station): a rounded, see-through dark panel, like the stars and
- * sum pills, for hints, tips and other on-screen text.
- */
-.hud-text-panel {
-  border-radius: 14px;
-  background: rgb(22 18 12 / 0.55);
-  box-shadow:
-    0 4px 14px rgb(0 0 0 / 0.3),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
-}
-
-.hud-text-panel {
-  box-sizing: border-box;
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
-  padding: 6px 12px;
-  text-align: center;
-}
-
-/* A hint with nothing to say shows no panel. */
-.hud-text-panel:empty {
-  display: none;
-}
-
 .reveal-best {
   display: flex;
   align-items: center;
@@ -3145,7 +2550,7 @@ body:not([data-view='camp']) #build-label {
   display: none;
 }
 
-/* The ghost of the best cuts, while it's on the log after a split. */
+/* The ghost of the best cuts, while it's on the log after a split: a kit panel along the bottom. */
 .sp-ghost {
   position: absolute;
   left: 16px;
@@ -3156,8 +2561,6 @@ body:not([data-view='camp']) #build-label {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 14px;
-  background: rgb(20 24 18 / 0.88);
   pointer-events: auto;
 }
 
@@ -3220,20 +2623,11 @@ body:not([data-view='camp']) #build-label {
   }
 }
 
+/* A kit card (parchment); its pop, rays, sparkles and number are this card's own. */
 .lr-card {
-  position: relative;
-  display: grid;
-  justify-items: center;
   gap: 6px;
   width: min(100%, 360px);
   padding: 26px 18px 20px;
-  border: 2px solid rgb(240 205 92 / 0.55);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgb(52 40 20 / 0.97), rgb(22 26 18 / 0.97));
-  box-shadow:
-    0 12px 40px rgb(0 0 0 / 0.6),
-    0 0 30px rgb(240 205 92 / 0.25);
-  text-align: center;
 }
 
 .lr-go .lr-card {
@@ -3268,7 +2662,7 @@ body:not([data-view='camp']) #build-label {
   width: 340px;
   height: 340px;
   border-radius: 50%;
-  background: repeating-conic-gradient(rgb(255 220 120 / 0.26) 0deg 9deg, transparent 9deg 24deg);
+  background: repeating-conic-gradient(rgb(201 162 74 / 0.34) 0deg 9deg, transparent 9deg 24deg);
   mask-image: radial-gradient(circle, #000 20%, transparent 70%);
   opacity: 0;
 }
@@ -3338,7 +2732,7 @@ body:not([data-view='camp']) #build-label {
   right: 14px;
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 700;
 }
 
@@ -3349,11 +2743,9 @@ body:not([data-view='camp']) #build-label {
 .lr-kicker {
   position: relative;
   margin: 0;
-  color: #f0cd5c;
-  font:
-    800 16px system-ui,
-    sans-serif;
-  letter-spacing: 0.12em;
+  color: var(--brass-shadow);
+  font: 800 var(--text-md) / 1.2 var(--font-display);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
@@ -3362,20 +2754,20 @@ body:not([data-view='camp']) #build-label {
   display: grid;
   justify-items: center;
   margin: 0 0 6px;
-  font:
-    900 26px system-ui,
-    sans-serif;
-  line-height: 1;
+  color: var(--ink);
+  font: 700 var(--text-xl) / 1 var(--font-display);
 }
 
+/* The number: gold, inked round its edge, standing off the paper. */
 .lr-level {
-  color: #ffe07a;
-  font-size: 92px;
-  line-height: 1;
+  color: var(--gold);
+  font: 800 92px / 1 var(--font-display);
+  -webkit-text-stroke: 3px var(--brass-shadow);
+  paint-order: stroke fill;
   text-shadow:
-    0 4px 0 #8a5a16,
-    0 8px 18px rgb(0 0 0 / 0.7),
-    0 0 26px rgb(255 214 90 / 0.65);
+    0 5px 0 var(--ink),
+    0 10px 18px rgb(59 40 23 / 0.45),
+    0 0 26px rgb(255 214 90 / 0.7);
 }
 
 @keyframes lr-pop {
@@ -3398,9 +2790,11 @@ body:not([data-view='camp']) #build-label {
 }
 
 .lr-bang {
-  color: #ffe07a;
-  font-size: 60px;
-  text-shadow: 0 4px 0 #8a5a16;
+  color: var(--gold);
+  font: 800 60px / 1 var(--font-display);
+  -webkit-text-stroke: 2px var(--brass-shadow);
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--ink);
 }
 
 .lr-unlocks {
@@ -3418,8 +2812,6 @@ body:not([data-view='camp']) #build-label {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 12px;
-  background: rgb(255 240 200 / 0.08);
   font-weight: 700;
   font-size: 16px;
   line-height: 1.3;

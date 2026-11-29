@@ -24,7 +24,7 @@ import {
   type TrackGates,
 } from '../sim';
 import { capturePointer } from '../../app/pointer';
-import { uiButton } from '../../app/ui';
+import { Flashes, uiButton } from '../../app/ui';
 
 export interface RunnerViewDeps {
   game: Game;
@@ -99,6 +99,7 @@ interface RunnerUi {
   preview: HTMLElement;
   hint: HTMLElement;
   results: HTMLElement;
+  callouts: Flashes;
 }
 
 interface Particle {
@@ -806,9 +807,9 @@ export class RunnerView implements ScreenView {
     const label = make('runner-label');
     const preview = make('runner-preview');
     preview.hidden = true;
-    const hint = make('runner-hint hud-text-panel');
+    const hint = make('runner-hint ui-hint ui-hint-lg ui-hint-pulse');
 
-    const results = make('runner-results');
+    const results = make('ui-card ui-card-float runner-results');
     results.hidden = true;
     // A real pause for interruptions: everything stops until you tap to resume.
     const pause = uiButton('❚❚', {
@@ -827,7 +828,10 @@ export class RunnerView implements ScreenView {
     paused.addEventListener('click', () => {
       this.#setPaused(false);
     });
-    return { pause, paused, label, preview, hint, results };
+    // The run's big moments ("Wall broken!"): the kit's flashes, over the road.
+    const callouts = new Flashes('runner-callouts');
+    this.#element.append(callouts.element);
+    return { pause, paused, label, preview, hint, results, callouts };
   }
 
   #showResults(result: RunResult): void {
@@ -842,7 +846,7 @@ export class RunnerView implements ScreenView {
       results.append(element);
     };
     const title = document.createElement('div');
-    title.className = `runner-results-title ${result.won ? 'runner-results-won' : 'runner-results-lost'}`;
+    title.className = `ui-card-title runner-results-title ${result.won ? 'runner-results-won' : 'runner-results-lost'}`;
     title.textContent = result.won ? 'Wall broken!' : 'Retreat';
     results.append(title);
     const spears = this.#settleSpears(result.won);
@@ -869,13 +873,7 @@ export class RunnerView implements ScreenView {
   }
 
   #callout(text: string, bad: boolean): void {
-    const element = document.createElement('div');
-    element.className = `runner-callout${bad ? ' runner-callout-bad' : ''}`;
-    element.textContent = text;
-    this.#element.append(element);
-    element.addEventListener('animationend', () => {
-      element.remove();
-    });
+    this.#ui.callouts.show(text, bad ? 'bad' : 'plain', { size: 'xl' });
   }
 
   #flashLabel(good: boolean): void {

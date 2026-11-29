@@ -3,7 +3,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { groundMesh, wornGround } from '../../../app/ground';
 import type { Haptics } from '../../../app/haptics';
-import { fitTray, uiButton, uiChip, type ButtonOptions } from '../../../app/ui';
+import {
+  fillCardStars,
+  fitTray,
+  tokens,
+  uiButton,
+  uiCard,
+  uiChip,
+  uiPill,
+  type ButtonOptions,
+} from '../../../app/ui';
 import { itemText } from '../../../app/itemText';
 import type { ScreenView } from '../../../app/screen';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
@@ -111,6 +120,8 @@ const VIEWS = {
   plan: { target: new THREE.Vector3(0, 0.2, 1.25), distance: 6.6, lift: 0.13 },
   cook: { target: new THREE.Vector3(0, 0.35, 0.3), distance: 4.6, lift: -0.02 },
 };
+/** How far back the planning view may step to fit the pit between the HUD's top and bottom. */
+const MAX_PLAN_ZOOM = 2;
 /** Particles alive at once, at most. */
 const MAX_PARTICLES = 420;
 const SOUNDS: Record<string, string> = {
@@ -282,6 +293,14 @@ export class Firemaking3DView implements ScreenView {
     distance: VIEWS.plan.distance,
     lift: VIEWS.plan.lift,
   };
+  /**
+   * The planning view fitted to the screen's free band, between the rack sizes' tray (under the
+   * level bar) and the hint over the bottom controls: how far it's lifted, and how much further
+   * back it sits. Followed a little each frame, so it settles on any phone.
+   */
+  #planFit = { lift: VIEWS.plan.lift, zoom: 1 };
+  /** The free band, in px from the top of the screen, re-measured now and then. */
+  #band = { top: 0, bottom: 0, at: -Infinity };
   #shownStage: number[] = [];
   #previewKey = '';
   #flashText: { text: string; until: number } | undefined;
@@ -1301,9 +1320,10 @@ export class Firemaking3DView implements ScreenView {
     const want = close ? VIEWS.cook : VIEWS.plan;
     const ease = 1 - Math.exp(-(close ? 2.5 : 4) * dt);
     const view = this.#view;
+    const fit = close ? { lift: want.lift, zoom: 1 } : this.#planFit;
     view.target.lerp(want.target, ease);
-    view.distance += (want.distance * this.#fit - view.distance) * ease;
-    view.lift += (want.lift - view.lift) * ease;
+    view.distance += (want.distance * this.#fit * fit.zoom - view.distance) * ease;
+    view.lift += (fit.lift - view.lift) * ease;
     const { clientWidth: width, clientHeight: height } = this.#element;
     if (width > 0 && height > 0) {
       this.#camera.setViewOffset(width, height, 0, height * view.lift, width, height);
@@ -1317,6 +1337,52 @@ export class Firemaking3DView implements ScreenView {
       );
     }
     this.#camera.lookAt(view.target);
+    if (!close) this.#fitPlan();
+  }
+
+  /**
+   * Nudges the planning view so the pit (from the stones behind the trench to the rack's handle out
+   * front) sits in the free band between the top tray and the hint, stepping back if it can't fit.
+   * The HUD never covers the coals or the rack, on a short phone or a tall one.
+   */
+  #fitPlan(): void {
+    const { clientWidth: width, clientHeight: height } = this.#element;
+    if (width === 0 || height === 0) return;
+    const now = performance.now();
+    if (now - this.#band.at > 250) this.#measureBand();
+    const { top, bottom } = this.#band;
+    if (bottom - top < 40) return;
+    this.#camera.updateMatrixWorld();
+    const toPx = (point: THREE.Vector3) => ((1 - point.project(this.#camera).y) / 2) * height;
+    const back = toPx(new THREE.Vector3(0, 0.3, -TRENCH_DEPTH_Z / 2 - TRENCH_MARGIN));
+    const front = toPx(this.#handle.getWorldPosition(new THREE.Vector3()));
+    const span = front - back;
+    const room = bottom - top;
+    const view = this.#view;
+    // Where the camera should head (it eases there in #updateCamera), worked out from where it is
+    // now, so it doesn't overshoot. Too tall for the band: step back (never in past the plain
+    // view).
+    const current = view.distance / (VIEWS.plan.distance * this.#fit);
+    const zoom = Math.min(Math.max(current * (span / room), 1), MAX_PLAN_ZOOM);
+    // Then centre it in the band (or, if it still can't fit, keep its back clear of the tray):
+    // lifting the view moves the picture up by lift × height.
+    const off = span <= room ? (back + front) / 2 - (top + bottom) / 2 : back - top;
+    this.#planFit = { lift: view.lift + off / height, zoom };
+  }
+
+  /** The free band for the planning view: under the top tray (or the level bar), over the hint. */
+  #measureBand(): void {
+    const box = this.#element.getBoundingClientRect();
+    const ui = this.#ui;
+    const gap = tokens.space.hud;
+    const tray = ui.sizes.closest('.hud-tray');
+    const above = tray instanceof HTMLElement && tray.offsetParent ? tray : undefined;
+    const below = [ui.hint, ui.heat].find((element) => element.offsetParent !== null);
+    this.#band = {
+      top: (above ? above.getBoundingClientRect().bottom - box.top : 0) + gap,
+      bottom: (below ? below.getBoundingClientRect().top - box.top : box.height) - gap,
+      at: performance.now(),
+    };
   }
 
   #resize(): void {
@@ -1443,18 +1509,19 @@ export class Firemaking3DView implements ScreenView {
       element.addEventListener('click', onTap);
       return element;
     };
+    // The rack sizes are one-line chips, so their tray stays short over the pit.
     const chip = (className: string, onTap: () => void) =>
-      uiChip({ role: 'radio', className, onTap, onDown: unlock });
+      uiChip({ role: 'radio', size: 'sm', className, onTap, onDown: unlock });
     const root = el('div', 'fm-ui');
-    const streak = el('div', 'fm-streak');
+    const streak = uiPill('fm-streak', { tone: 'hot' });
     streak.hidden = true;
     // The rack sizes open, and the next one with the level it opens at.
     const sizes = el('div', 'fm-sizes');
     sizes.setAttribute('role', 'radiogroup');
     sizes.setAttribute('aria-label', 'Rack size');
-    const hint = el('div', 'fm-hint hud-text-panel');
+    const hint = el('div', 'fm-hint ui-hint');
     // The heat under each stave as bars, coloured by how each would come out at the best pull.
-    const heat = el('div', 'fm-heat');
+    const heat = el('div', 'ui-panel fm-heat');
     heat.setAttribute('aria-label', 'Heat under each stave');
     const heatBars = el('div', 'fm-heat-bars');
     const heatMarks = el('div', 'fm-heat-marks');
@@ -1477,11 +1544,12 @@ export class Firemaking3DView implements ScreenView {
     // The handle's grab ring while it cooks.
     const grab = el('div', 'fm-grab');
     grab.setAttribute('aria-hidden', 'true');
-    const card = el('div', 'fm-card');
-    const cardStars = el('div', 'w3d-stars fm-card-stars');
-    const cardTitle = el('div', 'fm-card-title');
-    const cardText = el('div', 'fm-card-text');
-    const cardButtons = el('div', 'fm-card-buttons ui-btn-row');
+    const endCard = uiCard('fm-card', { hook: 'fm-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
     const leave = button(
       'Back to camp',
       () => {
@@ -1495,7 +1563,7 @@ export class Firemaking3DView implements ScreenView {
       this.#startRack();
     });
     cardButtons.append(leave, next);
-    card.append(cardStars, cardTitle, cardText, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
     root.append(streak, fitTray(sizes, 'fm-dock'), grab, hint, heat, spots, controls, card);
     this.#element.append(root);
@@ -1707,15 +1775,7 @@ export class Firemaking3DView implements ScreenView {
   #showCard(result: RackResult): void {
     const ui = this.#ui;
     const feel = this.#deps.feel.values;
-    ui.cardStars.replaceChildren(
-      ...[0, 1, 2].map((index) => {
-        const star = document.createElement('span');
-        star.className = `w3d-star ${index < result.stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-        star.textContent = '★';
-        star.style.animationDelay = `${String(index * 0.18)}s`;
-        return star;
-      }),
-    );
+    fillCardStars(ui.cardStars, result.stars);
     window.setTimeout(() => {
       for (let index = 0; index < result.stars; index++) {
         window.setTimeout(() => {

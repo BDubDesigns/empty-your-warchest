@@ -30,11 +30,17 @@ import {
 } from '../../../app/woodGrain';
 import { capturePointer } from '../../../app/pointer';
 import {
+  fillCardStars,
+  Flashes,
   holdZone,
   hudLayout,
   scrollTray,
+  setMeterStar,
   uiButton,
+  uiCard,
   uiChip,
+  uiPill,
+  uiStarMeter,
   type ButtonOptions,
 } from '../../../app/ui';
 import { REVEAL_WORDING, RevealCard, revealBestRow, revealButton } from '../../../app/reveal';
@@ -1584,15 +1590,13 @@ export class Splitting3DView implements ScreenView {
     const hud = hudLayout('sp-hud');
     const logName = el('div', 'sp-log-name');
     // The stars this plan would earn, and what each needs.
-    const stars = el('div', 'sp-stars');
-    const starRow = el('div', 'sp-star-row');
-    const starIcons = [0, 1, 2].map(() => el('span', 'sp-star', '★'));
-    starRow.append(...starIcons);
-    const starText = el('div', 'sp-star-text');
-    stars.append(starRow, starText);
-    const hint = el('div', 'sp-hint hud-text-panel');
+    const meter = uiStarMeter('sp-stars', { textClass: 'sp-star-text' });
+    const stars = meter.root;
+    const starIcons = meter.icons;
+    const starText = meter.text;
+    const hint = el('div', 'sp-hint ui-hint');
     // The plan as a sum: staves × each grain kept (cut ones struck through) = what the log makes.
-    const sum = el('div', 'sp-sum');
+    const sum = el('div', 'ui-panel sp-sum');
     const picker = el('div', 'sp-picker');
     const heads = el('div', 'sp-heads');
     heads.setAttribute('role', 'radiogroup');
@@ -1605,7 +1609,7 @@ export class Splitting3DView implements ScreenView {
     // The heads sit on a tray with a scroll bar, so you can tell the row swipes sideways.
     const { tray, sync: syncScroll } = scrollTray(heads);
     picker.append(reveal, tray);
-    const flashes = el('div', 'sp-flashes');
+    const flashes = new Flashes('sp-flashes', { stack: true });
     const controls = hud.actions;
     controls.classList.add('sp-controls');
     const left = button(
@@ -1636,13 +1640,14 @@ export class Splitting3DView implements ScreenView {
     );
     controls.append(left, strike, right);
     // The turn of the cuts, in degrees.
-    const turn = el('div', 'sp-turn');
+    const turn = uiPill('sp-turn', { size: 'lg' });
     turn.setAttribute('aria-label', 'Turn of the cuts');
-    const card = el('div', 'sp-card');
-    const cardStars = el('div', 'w3d-stars sp-card-stars');
-    const cardTitle = el('div', 'sp-card-title');
-    const cardText = el('div', 'sp-card-text');
-    const cardButtons = el('div', 'sp-card-buttons ui-btn-row');
+    const endCard = uiCard('sp-card', { hook: 'sp-card' });
+    const card = endCard.root;
+    const cardStars = endCard.stars;
+    const cardTitle = endCard.title;
+    const cardText = endCard.text;
+    const cardButtons = endCard.buttons;
     const leave = button(
       'Back to camp',
       () => {
@@ -1661,9 +1666,9 @@ export class Splitting3DView implements ScreenView {
       this.#showGhost();
     });
     best.row.hidden = true;
-    card.append(cardStars, cardTitle, cardText, best.row, cardButtons);
+    card.replaceChildren(cardStars, cardTitle, cardText, best.row, cardButtons);
     // While the ghost is up: what it shows, and a way to skip it.
-    const ghost = el('div', 'sp-ghost');
+    const ghost = el('div', 'ui-panel sp-ghost');
     const ghostText = el('span', 'sp-ghost-text');
     const ghostDone = button(
       'Done',
@@ -1678,7 +1683,7 @@ export class Splitting3DView implements ScreenView {
     hud.hint.append(hint);
     hud.readout.append(sum);
     hud.selector.append(picker);
-    root.append(logName, stars, turn, hud.root, flashes, card, ghost);
+    root.append(logName, stars, turn, hud.root, flashes.element, card, ghost);
     this.#element.append(root);
     return {
       root,
@@ -1873,32 +1878,31 @@ export class Splitting3DView implements ScreenView {
       const tone = isCut ? (kind.multiplier < 1 ? ' sp-sum-cut-good' : ' sp-sum-cut-bad') : '';
       parts.push(span(`sp-sum-factor sp-sum-${grain.kind}${tone}`, `×${times(kind.multiplier)}`));
     });
-    parts.push(span('sp-sum-equals', '='));
+    // The terms wrap among themselves on a narrow phone; "= N" (and the cap) stay at the right.
+    const terms = span('sp-sum-terms', '');
+    terms.append(...parts);
+    const result = span('sp-sum-result', '');
+    result.append(span('sp-sum-equals', '='));
     const total = span('sp-sum-total', String(plan.worth));
     if (worthBefore >= 0 && plan.worth !== worthBefore) {
       total.classList.add(plan.worth > worthBefore ? 'sp-sum-up' : 'sp-sum-down');
     }
-    parts.push(total);
+    result.append(total);
     const product = kept.reduce(
       (value, index) =>
         value * (kinds.find((entry) => entry.id === log.grains[index]?.kind)?.multiplier ?? 1),
       1,
     );
-    if (product > plan.multiplier) parts.push(span('sp-sum-cap', `cap ×${times(plan.multiplier)}`));
-    ui.sum.replaceChildren(...parts);
+    if (product > plan.multiplier) {
+      result.append(span('sp-sum-cap', `cap ×${times(plan.multiplier)}`));
+    }
+    ui.sum.replaceChildren(terms, result);
     // Stars for this plan.
     const stars = round.revealed
       ? 0
       : starsFor(this.#deps.game.data.splitting, plan.worth, round.best.worth);
     ui.starIcons.forEach((icon, index) => {
-      const on = index < stars;
-      icon.classList.toggle('sp-star-on', on);
-      if (on && index >= this.#starsShown) {
-        icon.classList.remove('sp-star-pop');
-        // Reading the layout restarts the pop.
-        icon.getBoundingClientRect();
-        icon.classList.add('sp-star-pop');
-      }
+      setMeterStar(icon, index < stars);
     });
     if (stars > this.#starsShown && round.phase.kind === 'plan') {
       this.#sfx.play('star', 0.3, 200 + stars * 200);
@@ -1923,17 +1927,8 @@ export class Splitting3DView implements ScreenView {
     const ui = this.#ui;
     const { plan, best, stars, bonus, banked, revealed } = event;
     const kinds = this.#deps.game.data.splitting.grainKinds;
-    ui.cardStars.replaceChildren(
-      ...[0, 1, 2]
-        .filter(() => !revealed)
-        .map((index) => {
-          const star = document.createElement('span');
-          star.className = `w3d-star ${index < stars ? 'w3d-star-on' : 'w3d-star-off'}`;
-          star.textContent = '★';
-          star.style.animationDelay = `${String(index * 0.18)}s`;
-          return star;
-        }),
-    );
+    if (revealed) ui.cardStars.replaceChildren();
+    else fillCardStars(ui.cardStars, stars);
     window.setTimeout(() => {
       for (let index = 0; index < (revealed ? 0 : stars); index++) {
         window.setTimeout(() => {
@@ -1978,13 +1973,7 @@ export class Splitting3DView implements ScreenView {
   }
 
   #flash(message: string, tone: 'good' | 'bad' | 'warn'): void {
-    const flash = document.createElement('div');
-    flash.className = `sp-flash sp-${tone}`;
-    flash.textContent = message;
-    this.#ui.flashes.append(flash);
-    window.setTimeout(() => {
-      flash.remove();
-    }, 1100);
+    this.#ui.flashes.show(message, tone === 'warn' ? 'gold' : tone, { size: 'lg' });
   }
 }
 
