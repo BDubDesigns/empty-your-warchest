@@ -1,0 +1,162 @@
+/*
+ * Card (card.ts): parchment with gold trim inside a dark wood frame, like the scroll: ink brown on
+ * paper, the title in Cinzel. Every card is one: the end of a round, the leave card, the level-up,
+ * loading, the warchest.
+ *   .ui-card-float   an end-of-round card over the scene, a little way down from the top.
+ *   .ui-card-stars   its stars (.ui-star, popping in: .ui-star-on gold, .ui-star-off dim).
+ *   .ui-card-title / -text / -buttons, and .ui-card-row for a line in a list.
+ *   .ui-card-layer   dims the screen behind a card that asks something, and takes its taps.
+ * Inside a card, --muted is the soft ink, so a screen's quiet lines read on paper.
+ */
+.ui-card {
+  --muted: var(--ink-soft);
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  border: 3px solid var(--gold-deep);
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(255 250 235 / 0.55), transparent 60%),
+    linear-gradient(180deg, var(--parchment) 30%, var(--parchment-shade) 160%);
+  box-shadow:
+    inset 0 0 0 1px var(--parchment-edge),
+    inset 0 0 24px rgb(138 85 34 / 0.18),
+    var(--shadow-card);
+  color: var(--ink);
+  font: 500 var(--text-md) / 1.45 var(--font-body);
+  text-align: center;
+  text-shadow: none;
+  pointer-events: auto;
+}
+
+.ui-card[hidden] {
+  display: none;
+}
+
+/* Over the scene at the end of a round: a little way down, a clear gap from each side. */
+.ui-card-float {
+  position: absolute;
+  inset: 22% calc(var(--safe-right) + var(--space-4)) auto calc(var(--safe-left) + var(--space-4));
+  max-width: 420px;
+  margin-inline: auto;
+}
+
+.ui-card-title {
+  margin: 0;
+  color: var(--brass-shadow);
+  font: 700 var(--text-xl) / 1.2 var(--font-display);
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+}
+
+.ui-card-title:empty {
+  display: none;
+}
+
+.ui-card-text {
+  color: var(--ink-soft);
+  white-space: pre-line;
+}
+
+.ui-card-text:empty {
+  display: none;
+}
+
+.ui-card-buttons {
+  margin-top: var(--space-1);
+}
+
+.ui-card-row {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--parchment-edge);
+  border-radius: var(--radius-sm);
+  background: rgb(255 255 255 / 0.27);
+  text-align: left;
+}
+
+/* Stars pop in one by one: earned ones gold and big, missed ones small and pressed into the paper. */
+.ui-card-stars {
+  display: flex;
+  gap: 10px;
+  height: 56px;
+  align-items: center;
+}
+
+.ui-card-stars:empty {
+  display: none;
+}
+
+.ui-star {
+  font-size: 48px;
+  line-height: 1;
+  color: rgb(59 40 23 / 0.14);
+  transform: scale(0);
+}
+
+.ui-star-on {
+  color: var(--gold);
+  -webkit-text-stroke: 1.5px var(--brass-shadow);
+  text-shadow:
+    0 2px 0 var(--brass-shadow),
+    0 0 14px rgb(240 205 92 / 0.75);
+  animation: ui-star-pop 0.45s var(--motion-spring) forwards;
+}
+
+.ui-star-off {
+  animation: ui-star-miss 0.3s ease-out forwards;
+}
+
+@keyframes ui-star-pop {
+  0% {
+    transform: scale(0) rotate(-30deg);
+  }
+  60% {
+    transform: scale(1.35) rotate(8deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes ui-star-miss {
+  0% {
+    transform: scale(0);
+  }
+  100% {
+    transform: scale(0.8);
+  }
+}
+
+/* Behind a card that asks: the screen dims and takes no taps (the card has them). Under the
+ * debug menu (10). */
+.ui-card-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  background: rgb(0 0 0 / 0.45);
+  touch-action: none;
+}
+
+.ui-card-layer[hidden] {
+  display: none;
+}
+
+/* The ask card in it, where the end-of-round cards sit. */
+.ui-card-layer > .ui-card {
+  position: absolute;
+  inset: 22% calc(var(--safe-right) + var(--space-4)) auto calc(var(--safe-left) + var(--space-4));
+  max-width: 420px;
+  margin-inline: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-star-on,
+  .ui-star-off {
+    animation-duration: 1ms;
+  }
+}

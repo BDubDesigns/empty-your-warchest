@@ -1,7 +1,7 @@
 import { el } from './dom';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'icon' | 'danger' | 'hold';
-export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonSize = 'tag' | 'sm' | 'md' | 'lg';
 
 export interface ButtonOptions {
   /** The look (button.css). Primary by default. */

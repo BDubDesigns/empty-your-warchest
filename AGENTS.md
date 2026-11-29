@@ -52,9 +52,10 @@ rules the code follows. Design, decisions, history and progress live in **Notion
 - **Single source of truth, nothing hardcoded.** Every item, recipe, rate, cap, threshold, timing,
   layout and piece of feel tuning lives in `src/data/`, typed and validated at startup (zod plus
   cross-reference checks; bad data fails loudly). Code reads data; it never repeats it.
-- **One UI kit.** Every screen's buttons, chips and trays come from `src/app/ui` (Debug → UI kit
-  shows them all), coloured by its tokens (`src/app/ui/tokens.ts`, which `tokens.css` and
-  `theme.ts` are made from). A station's CSS only places them; it never styles its own button.
+- **One UI kit.** Every screen's buttons, chips, trays, hints, pills, cards and flashes come from
+  `src/app/ui` (Debug → UI kit shows them all), coloured and timed by its tokens
+  (`src/app/ui/tokens.ts`, which `tokens.css` and `theme.ts` are made from). A station's CSS only
+  places them and draws what's truly its own; it never styles its own button, panel or card.
 - **Modular: easy to add, change and reuse.** Not architecture for its own sake. A new station is
   new data plus one mechanic module (`src/stations/registry.ts`); shared pieces (sounds, the
   warchest, live tuning, logging) are written once and reused by every mini game.

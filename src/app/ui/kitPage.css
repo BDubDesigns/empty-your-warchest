@@ -100,15 +100,39 @@
   line-height: 1;
 }
 
-.kit-pill {
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-pill);
-  background: rgb(0 0 0 / 0.4);
-  font-weight: 800;
+.kit-stack {
+  display: grid;
+  gap: var(--space-3);
 }
 
-.kit-hint {
-  font-size: var(--text-sm);
+/* The flashes demo: a strip of stand-in scene the words float over. */
+.kit-flash-scene {
+  position: relative;
+  display: grid;
+  height: 150px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: repeating-linear-gradient(45deg, #3f5a26 0 6px, #3a5323 6px 12px);
+}
+
+.kit-flash-scene > .ui-flashes {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.kit-flash-scene > .kit-callouts {
+  align-self: start;
+  padding-top: var(--space-2);
+}
+
+.kit-flash-scene > .kit-flashes {
+  align-self: end;
+  padding-bottom: var(--space-3);
+}
+
+.kit-row-here {
+  border-color: var(--gold-deep);
+  background: rgb(240 205 92 / 0.35);
 }
 
 /* The HUD demo: a phone-shaped scene. */

@@ -1,7 +1,10 @@
 import { setHold, uiButton, type ButtonOptions } from './button';
+import { cardRow, fillCardStars, uiCard } from './card';
 import { chipCount, uiChip } from './chip';
 import { el } from './dom';
+import { Flashes, type FlashTone } from './flash';
 import { hudLayout } from './hud';
+import { setMeterStar, uiHint, uiPill, uiStarMeter } from './panel';
 import { tokens } from './tokens';
 import { scrollTray } from './tray';
 import './kitPage.css';
@@ -71,6 +74,71 @@ function variantRow(label: string, options: ButtonOptions): HTMLElement {
   );
 }
 
+/** A star meter with `lit` stars, its bar part filled and a line under. */
+function demoMeter(lit: number, options: { bar?: boolean; danger?: boolean } = {}): HTMLElement {
+  const meter = uiStarMeter('kit-meter', { bar: options.bar ?? false });
+  meter.icons.forEach((icon, index) => setMeterStar(icon, index < lit));
+  if (meter.fill) meter.fill.style.width = '60%';
+  meter.text.textContent =
+    lit >= 3 ? 'Done!' : `${String(18 + lit * 6)} logs: ★${'★'.repeat(lit)} at 30`;
+  if (options.danger) meter.root.dataset.tone = 'danger';
+  return meter.root;
+}
+
+/** An end-of-round card, laid out as the stations' are (its stars, title, text, buttons). */
+function demoCard(stars: number, title: string, text: string, second = 'Next log'): HTMLElement {
+  const card = uiCard('kit-card', { place: 'plain' });
+  fillCardStars(card.stars, stars);
+  card.title.textContent = title;
+  card.text.textContent = text;
+  card.buttons.append(uiButton('Back to camp', { variant: 'secondary' }), uiButton(second));
+  return card.root;
+}
+
+/** A lane of flashes on a stand-in scene, with a button to play each tone again. */
+function demoFlashes(): HTMLElement {
+  const scene = el('div', 'kit-flash-scene');
+  const flashes = new Flashes('kit-flashes', { stack: true });
+  const callouts = new Flashes('kit-callouts');
+  scene.append(callouts.element, flashes.element);
+  const tones: [string, FlashTone][] = [
+    ['Perfect!', 'gold'],
+    ['+4 red cap', 'good'],
+    ['Cabin hit!', 'bad'],
+    ['Glancing', 'muted'],
+    ['Try again', 'plain'],
+  ];
+  const row = el('div', 'kit-row');
+  for (const [text, tone] of tones) {
+    row.append(
+      uiButton(tone, {
+        variant: 'secondary',
+        size: 'sm',
+        onTap: () => flashes.show(text, tone),
+      }),
+    );
+  }
+  row.append(
+    uiButton('Callout', {
+      variant: 'secondary',
+      size: 'sm',
+      onTap: () =>
+        callouts.callout('Woodcutting level 10!', 'gold', { sub: 'Something new opens' }),
+    }),
+    uiButton('Shout', {
+      variant: 'secondary',
+      size: 'sm',
+      onTap: () => flashes.show('Wall broken!', 'plain', { size: 'xl' }),
+    }),
+  );
+  // One up to start with, mid-flight, so a screenshot catches it.
+  flashes.show('+4 red cap', 'good');
+  callouts.callout('Woodcutting level 10!', 'gold', { sub: 'Something new opens' });
+  const box = el('div', 'kit-stack');
+  box.append(scene, row);
+  return box;
+}
+
 /**
  * Debug → UI kit: every kit component in every state on one scrolling page, to judge the look
  * and screenshot it. Resolves once it's closed.
@@ -128,9 +196,9 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
 
     // A station HUD in its zones, on a stand-in scene.
     const hud = hudLayout('kit-hud');
-    const pill = el('div', 'kit-pill', '6 staves ×½ ×2 = 3');
-    hud.top.append(el('div', 'kit-pill', 'Top zone'));
-    hud.hint.append(el('div', 'hud-text-panel kit-hint', 'Drag the log to turn the cuts'));
+    const pill = uiPill('', { text: '6 staves ×½ ×2 = 3' });
+    hud.top.append(uiPill('', { text: 'Top zone' }), demoMeter(2));
+    hud.hint.append(uiHint('', 'Drag the log to turn the cuts'));
     hud.readout.append(pill);
     const picker = el('div', 'kit-picker');
     picker.append(
@@ -169,6 +237,64 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
       section('Hold to fill (the level-up card)', row(hold, holdFull, holdAgain)),
       section('Chips: plain, picked, locked, count, empty', chips),
       section('Trays: few chips, then too many (scrolls)', row(demoTray(2)), row(demoTray(12))),
+      section(
+        'Hints: plain, a lesson (bold), a warning, the one thing to do (breathes), big',
+        uiHint('', 'Tap a fuel spot to drop in a log'),
+        uiHint('ui-hint-strong', 'Swipe through the trunk to chop'),
+        uiHint('ui-hint-warn', 'Careful: the cabin and rocks cost you the round'),
+        uiHint('ui-hint-pulse', 'Drag back to draw the bow · let go to shoot'),
+        uiHint('ui-hint-lg', 'Touch and slide to steer'),
+      ),
+      section(
+        'Pills: status, quiet, big readout, streak, countdown, ready',
+        row(
+          uiPill('', { text: '🏹 Making 12' }),
+          uiPill('', { size: 'sm', text: '24 staves · 30 🪶' }),
+          uiPill('', { size: 'lg', text: '135°' }),
+        ),
+        row(
+          uiPill('', { tone: 'hot', text: '🔥 ×3 streak' }),
+          uiPill('', { tone: 'danger', text: '0:42' }),
+          uiPill('', { tone: 'good', text: 'Woad · ripe' }),
+        ),
+      ),
+      section(
+        'Star meters: none, one, two, three lit; with a bar; after a cabin hit',
+        row(demoMeter(0), demoMeter(1), demoMeter(2), demoMeter(3)),
+        row(demoMeter(1, { bar: true }), demoMeter(2, { bar: true, danger: true })),
+      ),
+      section(
+        'Tag buttons (on a thing in the scene), beside the small size',
+        row(
+          uiButton('⏩ Skip', { variant: 'secondary', size: 'tag' }),
+          uiButton('💧 +2', { variant: 'secondary', size: 'tag' }),
+          uiButton('⏩ Skip', { variant: 'secondary', size: 'sm' }),
+        ),
+      ),
+      section(
+        'Cards: three stars, one, none; an ask; rows',
+        demoCard(3, '12 staves', 'Best split!\n★★★ bonus +4 staves'),
+        demoCard(1, '5 staves', 'The best was 12 with the 5-way'),
+        demoCard(0, 'No logs', 'The warchest has no logs to split. Fell some at the tree line.'),
+        (() => {
+          const ask = uiCard('kit-card', { place: 'plain', stars: false });
+          ask.title.textContent = 'Leave this round?';
+          ask.text.textContent = "You'll go back to the camp.";
+          ask.buttons.append(uiButton('Keep playing'), uiButton('Leave', { variant: 'secondary' }));
+          return ask.root;
+        })(),
+        (() => {
+          const list = uiCard('kit-card', { place: 'plain', stars: false, title: 'Warchest' });
+          list.text.replaceWith(
+            cardRow('', '🪵 Log · 400'),
+            cardRow('kit-row-here', '🪓 Stave · 24'),
+            cardRow('', '🌱 Woad seed · 3'),
+          );
+          list.buttons.append(uiButton('Close', { variant: 'secondary' }));
+          return list.root;
+        })(),
+      ),
+      section('Flashes: one up now; tap a tone to play it', demoFlashes()),
       section('Station HUD zones', scene),
     );
     page.append(header, body);
