@@ -796,12 +796,18 @@ body:not([data-view='camp']) #build-label {
 
 /* A kit card (parchment), set under the chest; it grows out of it and folds back in. */
 .warchest-panel {
+  /* The card's dark wood frame, outside its border: the gutters are measured from it. */
+  --warchest-frame: 4px;
+  --warchest-gutter: calc(var(--hud-gap) + var(--warchest-frame));
   position: absolute;
   top: calc(var(--safe-top) + 78px);
-  right: calc(var(--safe-right) + 12px);
-  width: min(340px, calc(100% - 24px - var(--safe-left) - var(--safe-right)));
+  /* Centred, the HUD gap clear of each side and the bottom on any phone (no wider than a card). */
+  left: calc(var(--safe-left) + var(--warchest-gutter));
+  right: calc(var(--safe-right) + var(--warchest-gutter));
+  max-width: 420px;
+  margin-inline: auto;
   /* On the screen whatever the item count: the rows scroll, the Close button stays in reach. */
-  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 90px);
+  max-height: calc(100% - var(--safe-top) - 78px - var(--safe-bottom) - var(--warchest-gutter));
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -1947,23 +1953,25 @@ body:not([data-view='camp']) #build-label {
   background: rgb(242 193 78 / 0.14);
 }
 
+/* The fill pill, then Ladle and Bottle it on the kit's button row: the pill keeps its whole text
+ * ("Fill 10 / 10") and the buttons share the rest. */
 .br-controls {
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: calc(var(--safe-left) + var(--hud-gap));
+  right: calc(var(--safe-right) + var(--hud-gap));
   bottom: calc(var(--safe-bottom) + 20px);
-  display: flex;
-  gap: 12px;
+  box-sizing: border-box;
+  width: auto;
   align-items: center;
-  justify-content: center;
 }
 
 /* How full the pot is, on a kit panel. */
 .br-fill {
   position: relative;
-  flex: 1;
-  max-width: 160px;
+  flex: none;
+  min-width: 96px;
   height: 30px;
+  padding-inline: var(--space-3);
   overflow: hidden;
 }
 
@@ -1978,6 +1986,7 @@ body:not([data-view='camp']) #build-label {
 .br-fill-text {
   position: relative;
   display: block;
+  white-space: nowrap;
   line-height: 28px;
   text-align: center;
   font: 700 var(--text-sm) / 28px var(--font-body);

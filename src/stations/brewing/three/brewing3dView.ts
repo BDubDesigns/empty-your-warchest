@@ -1052,7 +1052,8 @@ export class Brewing3DView implements ScreenView {
     const zone = el('div', 'br-zone');
     zone.hidden = true;
     const shelf = el('div', 'br-shelf');
-    const controls = el('div', 'br-controls');
+    // The kit's button row: the buttons share what the fill pill leaves (a long label wraps).
+    const controls = el('div', 'br-controls ui-btn-row');
     const fill = el('div', 'ui-panel br-fill');
     const fillBar = el('div', 'br-fill-bar');
     const fillText = el('span', 'br-fill-text');
