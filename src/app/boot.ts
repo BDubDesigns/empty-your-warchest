@@ -13,6 +13,7 @@ import {
   type LiveChoice,
   type LiveTuning,
 } from '../core';
+import { campStyleChoice, type CampStyle } from '../camp3d/choice';
 import { deviceHints } from './deviceHints';
 import { watchForTrouble } from './trouble';
 import type {
@@ -83,6 +84,8 @@ export interface Booted {
   };
   /** Picks kept on this phone, shown in the debug menu. */
   choices: {
+    /** Debug → Options → Camp: the Phaser camp, or the 3D castle camp (a preview, C1a). */
+    camp: LiveChoice<CampStyle>;
     treeStyle: LiveChoice<TreeStyleSetting>;
     scenery: LiveChoice<SceneryDetail>;
     vibration: LiveChoice<Vibration>;
@@ -175,6 +178,7 @@ export async function bootGame(buildLabel: string): Promise<Booted> {
     runner: runnerFeel(data.runner.feel, localStorageStore()),
   };
   const choices = {
+    camp: campStyleChoice(localStorageStore()),
     treeStyle: treeStyleChoice(localStorageStore()),
     scenery: sceneryChoice(localStorageStore()),
     vibration: vibrationChoice(localStorageStore()),

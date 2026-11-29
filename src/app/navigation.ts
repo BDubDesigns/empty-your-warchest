@@ -64,6 +64,12 @@ export class Navigation {
     this.#enter({ kind: 'warchest' });
   }
 
+  /** Shows the camp again where it's already the view (its look changed in Debug). */
+  async showCampAgain(): Promise<void> {
+    if (this.#view.kind !== 'camp') return;
+    await this.#targets.showCamp();
+  }
+
   /** Back to the camp from a station or the warchest view. */
   async back(): Promise<void> {
     if (this.#view.kind === 'camp') return;
