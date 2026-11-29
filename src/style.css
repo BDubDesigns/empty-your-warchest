@@ -42,6 +42,13 @@ body {
   display: none;
 }
 
+/* Shown again but not drawn yet (its WebGL context still coming back): laid out and drawing, out of
+ * sight, while the screen it replaces stays on show (screenSwitcher.ts), so no blank frame shows. */
+.screen[data-waking] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .screen canvas {
   display: block;
 }

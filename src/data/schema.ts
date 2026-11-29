@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { campSchema } from './campSchema';
 import { charactersSchema } from './characterSchema';
 import { farmingSchema } from './farmingSchema';
 import { levelUpsSchema } from './levelUpsSchema';
@@ -60,17 +61,16 @@ export const stationSchema = z.object({
   /** Which mini game module runs this station. */
   mechanic: id,
   camp: campSpotSchema,
+  /** Its icon (an emoji), on its camp sign. */
+  icon: z.string().min(1),
+  /** What it makes, a few words for its camp sign (e.g. "Logs → staves"). */
+  makes: z.string().min(1).max(32),
 });
 
 /** What a new save starts with. */
 export const newGameSchema = z.object({
   /** In the warchest from the start (e.g. a brewing kit, so the cauldron can be tried at once). */
   inventory: z.array(itemStackSchema),
-});
-
-export const campSchema = z.object({
-  /** Where the chest that opens the warchest view sits. */
-  chest: campSpotSchema,
 });
 
 export const recipeSchema = z.object({
@@ -187,6 +187,11 @@ export const tuningSchema = z.object({
     preloadIdleTimeoutMs: positive,
     /** How long a station may take to open before the loading card shows (ms). */
     loadingCardDelayMs: nonNegative,
+    /**
+     * The longest the screen on show stays up while the one replacing it, shown again, gets its
+     * WebGL context back and draws; past it, it's shown anyway (ms).
+     */
+    wakeTimeoutMs: positive,
   }),
   /**
    * The debug menu's sliders on a touch screen. A touch that starts on one does nothing until it
@@ -2481,6 +2486,10 @@ export type CastleVantage = Castle['vantages'][number];
 export type CastlePiece = Castle['roof']['piece'];
 export type Camp = GameData['camp'];
 export type CampSpot = Camp['chest'];
+export type CampBuilding = Camp['buildings'][number];
+export type CampOutside = Camp['outside'][number];
+export type CampPiece = CampBuilding['props'][number];
+export type CampTier = Camp['tiers']['high'];
 export type Clearing = GameData['woodcutting']['clearings'][number];
 export type ClearingTree = Clearing['trees'][number];
 export type WoodcuttingFeel = GameData['woodcutting']['feel'];

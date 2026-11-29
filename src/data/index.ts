@@ -31,6 +31,7 @@ import { parseGameData } from './validate';
 
 export * from './schema';
 export { GameDataError, parseGameData } from './validate';
+export * from './campLayout';
 export * from './castleLayout';
 export * from './characterSchema';
 export * from './farmingSchema';

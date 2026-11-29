@@ -19,6 +19,7 @@ import { mechanicFor, type ScreenId as StationScreenId } from '../stations/regis
 
 type ScreenId =
   | 'phaser'
+  | 'camp3d'
   | 'three'
   | 'wood3d'
   | 'splitting3d'
@@ -78,6 +79,7 @@ const fletchingView = () => import('../stations/fletching/three/fletching3dView'
 const farmingView = () => import('../stations/farming/three/farming3dView');
 const siegeView = () => import('../stations/siege/three/siege3dView');
 const runnerView = () => import('../runner/view');
+const camp3dView = () => import('../camp3d/view/camp3dView');
 const benchScreen = () => import('../bench/view/benchScreen');
 const castlePreview = () => import('../castle/view/castlePreview');
 const characterPreview = () => import('../characters/view/characterPreview');
@@ -112,6 +114,7 @@ export async function startApp(): Promise<void> {
         booted.feel.runner,
       ],
       choices: [
+        booted.choices.camp,
         booted.graphics,
         booted.choices.treeStyle,
         booted.choices.scenery,
@@ -165,6 +168,7 @@ export async function startApp(): Promise<void> {
   });
 
   const phaserElement = byId('screen-phaser');
+  const camp3dElement = byId('screen-camp3d');
   const threeElement = byId('screen-three');
   const wood3dElement = byId('screen-wood3d');
   const splitting3dElement = byId('screen-splitting3d');
@@ -254,6 +258,24 @@ export async function startApp(): Promise<void> {
       }
       return phaser;
     }),
+    // The castle camp (Debug → Options → Camp: 3D, a preview until it replaces the Phaser camp).
+    camp3d: lazyScreen(
+      camp3dElement,
+      async () => {
+        const { Camp3DView } = await camp3dView();
+        return Camp3DView.create(camp3dElement, {
+          game,
+          logger,
+          graphics,
+          onStationTap: (stationId) => {
+            run(() => navigation.openStation(stationId))();
+          },
+        });
+      },
+      async () => {
+        await camp3dView();
+      },
+    ),
     wood3d: lazyScreen(
       wood3dElement,
       async () => {
@@ -433,8 +455,15 @@ export async function startApp(): Promise<void> {
       },
     ),
   };
-  const switcher = new ScreenSwitcher<ScreenId>(screens, (id) => {
-    document.body.dataset.screen = id;
+  const switcher = new ScreenSwitcher<ScreenId>(screens, {
+    onChange: (id) => {
+      document.body.dataset.screen = id;
+    },
+    wakeTimeoutMs: game.data.tuning.screens.wakeTimeoutMs,
+    onWake: (screen, { canvases, ms, timedOut }) => {
+      // Only the screens that had to wait (a context coming back), so the log isn't flooded.
+      if (canvases > 0) logger.log('screen.wake', { screen, ms: Math.round(ms), timedOut });
+    },
   });
 
   // At the camp, each station's screen (code and models, no renderer yet) loads in the
@@ -487,6 +516,26 @@ export async function startApp(): Promise<void> {
     );
     const ms = Math.round(performance.now() - started);
     logger.log('screen.load', { screen, station: stationId, ms, preload, card });
+  };
+
+  /** The 3D camp: built the first time (the loading card shows if that's slow), and the wait logged. */
+  const showCampScreen = async (): Promise<void> => {
+    if (switcher.isMounted('camp3d')) {
+      await switcher.show('camp3d');
+      return;
+    }
+    const started = performance.now();
+    loadingCard.setText('Building the camp…');
+    const card = await noticeIfSlow(
+      switcher.show('camp3d').then(nextFrame),
+      screenTuning.loadingCardDelayMs,
+      loadingCard,
+    );
+    logger.log('screen.load', {
+      screen: 'camp3d',
+      ms: Math.round(performance.now() - started),
+      card,
+    });
   };
 
   const phaserView = async (): Promise<PhaserView> => {
@@ -566,6 +615,10 @@ export async function startApp(): Promise<void> {
     clock,
     {
       showCamp: async () => {
+        if (choices.camp.value === '3d') {
+          await showCampScreen();
+          return;
+        }
         (await phaserView()).showCamp();
       },
       showWarchest: async () => {
@@ -592,6 +645,11 @@ export async function startApp(): Promise<void> {
       }
     },
   );
+
+  // Debug → Options → Camp switches the camp on show at once.
+  choices.camp.onChange(() => {
+    if (navigation.view.kind === 'camp') run(() => navigation.showCampAgain())();
+  });
 
   if (quick) await openStressTest(quick);
   phoneBack.start();

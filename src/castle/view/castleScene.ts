@@ -28,6 +28,7 @@ import {
   wallSlice,
   type Shape,
 } from './chunks';
+import { Batch } from './batch';
 import { archPath, bell, block, slab, stepsShape, tidy, type Skin } from './stonework';
 
 // The castle in three.js, built from its layout (src/data/castle.ts through castleLayout.ts): the
@@ -38,32 +39,6 @@ import { archPath, bell, block, slab, stepsShape, tidy, type Skin } from './ston
 // merlons, roofs, the gate, the bell) is drawn on its own, the parts of a shape as instances of
 // it, so the siege can hide any one and put a physics body in its place. The scene round it (sky, haze, sun, meadow, road, trees) is the
 // siege's look. Only looks: the layout says where everything is, and this draws it there.
-
-/** A merged mesh's worth: the shapes in one material. */
-class Batch {
-  readonly #parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
-
-  add(material: THREE.Material, geometry: THREE.BufferGeometry): void {
-    const list = this.#parts.get(material) ?? [];
-    list.push(geometry);
-    this.#parts.set(material, list);
-  }
-
-  /** One mesh per material, casting and taking shadows. */
-  build(): THREE.Group {
-    const group = new THREE.Group();
-    for (const [material, geometries] of this.#parts) {
-      // (null if their attributes differ, whatever its types say.)
-      const merged = mergeGeometries(geometries) as THREE.BufferGeometry | null;
-      if (!merged) throw new Error(`Castle pieces in ${material.name} don't merge`);
-      for (const geometry of geometries) geometry.dispose();
-      const mesh = new THREE.Mesh(merged, material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-    return group;
-  }
-}
 
 /** One mesh of a kit piece: its shape, material and place in the piece. */
 interface Part {

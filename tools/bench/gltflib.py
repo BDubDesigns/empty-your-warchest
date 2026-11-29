@@ -34,8 +34,20 @@ class Source:
                 self.json = json.load(f)
             self.buffers = []
             for b in self.json.get('buffers', []):
-                with open(os.path.join(self.dir, b['uri']), 'rb') as f:
+                with open(self.find(b['uri']), 'rb') as f:
                     self.buffers.append(f.read())
+
+    def find(self, uri):
+        """A file next to this one, matched without case if the exact name isn't there (the Props
+        kit's FirePit.gltf asks for Firepit.bin)."""
+        path = os.path.join(self.dir, uri)
+        if os.path.exists(path):
+            return path
+        lower = os.path.basename(uri).lower()
+        for name in os.listdir(os.path.dirname(path) or '.'):
+            if name.lower() == lower:
+                return os.path.join(os.path.dirname(path), name)
+        return path
 
     def accessor(self, index):
         """(accessor json without buffer fields, tightly packed bytes)."""

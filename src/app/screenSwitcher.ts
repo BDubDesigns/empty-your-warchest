@@ -1,4 +1,13 @@
-import type { Screen } from './screen';
+import type { Screen, Wake } from './screen';
+
+/** What the switcher tells the shell, and how long it waits for a screen to draw. */
+export interface SwitcherOptions<Id extends string> {
+  onChange?: (id: Id) => void;
+  /** The longest a screen shown again may take to draw before it's shown anyway (ms). */
+  wakeTimeoutMs?: number;
+  /** A screen shown again has drawn (or the wait timed out): for the log. */
+  onWake?: (id: Id, wake: Wake) => void;
+}
 
 /**
  * Shows one screen at a time. Switches run in order, so rapid taps can't
@@ -6,14 +15,14 @@ import type { Screen } from './screen';
  */
 export class ScreenSwitcher<Id extends string> {
   readonly #screens: Readonly<Record<Id, Screen>>;
-  readonly #onChange: ((id: Id) => void) | undefined;
+  readonly #options: SwitcherOptions<Id>;
   readonly #mounted = new Set<Id>();
   #current: Id | undefined;
   #queue: Promise<void> = Promise.resolve();
 
-  constructor(screens: Readonly<Record<Id, Screen>>, onChange?: (id: Id) => void) {
+  constructor(screens: Readonly<Record<Id, Screen>>, options: SwitcherOptions<Id> = {}) {
     this.#screens = screens;
-    this.#onChange = onChange;
+    this.#options = options;
   }
 
   get current(): Id | undefined {
@@ -43,7 +52,10 @@ export class ScreenSwitcher<Id extends string> {
       try {
         await run();
       } finally {
-        if (current !== undefined) this.#screens[current].enter();
+        if (current !== undefined) {
+          this.#screens[current].enter();
+          await this.#wake(current);
+        }
       }
     });
     this.#queue = next.catch(() => undefined);
@@ -57,10 +69,22 @@ export class ScreenSwitcher<Id extends string> {
       await next.mount();
       this.#mounted.add(id);
     }
-    // Leave the old screen only once the new one is ready, so nothing goes blank while loading.
-    if (this.#current !== undefined) this.#screens[this.#current].leave();
+    // Leave the old screen only once the new one is ready and has drawn, so nothing goes blank
+    // while loading, or while a 3D screen gets its WebGL context back and uploads its scene again
+    // (a blank canvas showed white on the phone for half a second). The two change places in the
+    // same frame.
     next.enter();
+    await this.#wake(id);
+    if (this.#current !== undefined) this.#screens[this.#current].leave();
     this.#current = id;
-    this.#onChange?.(id);
+    this.#options.onChange?.(id);
+  }
+
+  /** Waits for a screen just entered to draw, and logs how long that took. */
+  async #wake(id: Id): Promise<void> {
+    const screen = this.#screens[id];
+    if (!screen.wake) return;
+    const wake = await screen.wake(this.#options.wakeTimeoutMs ?? 0);
+    this.#options.onWake?.(id, wake);
   }
 }
