@@ -455,8 +455,15 @@ export async function startApp(): Promise<void> {
       },
     ),
   };
-  const switcher = new ScreenSwitcher<ScreenId>(screens, (id) => {
-    document.body.dataset.screen = id;
+  const switcher = new ScreenSwitcher<ScreenId>(screens, {
+    onChange: (id) => {
+      document.body.dataset.screen = id;
+    },
+    wakeTimeoutMs: game.data.tuning.screens.wakeTimeoutMs,
+    onWake: (screen, { canvases, ms, timedOut }) => {
+      // Only the screens that had to wait (a context coming back), so the log isn't flooded.
+      if (canvases > 0) logger.log('screen.wake', { screen, ms: Math.round(ms), timedOut });
+    },
   });
 
   // At the camp, each station's screen (code and models, no renderer yet) loads in the

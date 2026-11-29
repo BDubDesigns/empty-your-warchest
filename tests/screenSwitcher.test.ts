@@ -19,7 +19,7 @@ describe('ScreenSwitcher', () => {
     const changes: string[] = [];
     const switcher = new ScreenSwitcher(
       { a: fakeScreen('a', log), b: fakeScreen('b', log) },
-      (id) => changes.push(id),
+      { onChange: (id) => changes.push(id) },
     );
 
     await switcher.show('a');
@@ -31,10 +31,10 @@ describe('ScreenSwitcher', () => {
       'a:mount',
       'a:enter',
       'b:mount',
-      'a:leave',
       'b:enter',
-      'b:leave',
+      'a:leave',
       'a:enter',
+      'b:leave',
     ]);
     expect(changes).toEqual(['a', 'b', 'a']);
     expect(switcher.current).toBe('a');
@@ -61,5 +61,41 @@ describe('ScreenSwitcher', () => {
     await expect(switcher.show('b')).rejects.toThrow('no WebGL');
     expect(switcher.current).toBe('a');
     expect(switcher.isMounted('b')).toBe(false);
+  });
+
+  // #64: back from a station, the 3D camp, its WebGL context given back while hidden, showed white
+  // until it had drawn again. The station stays up until then; the two change places together.
+  it('keeps the old screen up until the new one has drawn', async () => {
+    const log: string[] = [];
+    let drawn: (() => void) | undefined;
+    const waking: Screen = {
+      ...fakeScreen('b', log),
+      wake: (timeoutMs) => {
+        log.push(`b:wake ${String(timeoutMs)}`);
+        return new Promise((resolve) => {
+          drawn = () => {
+            log.push('b:drawn');
+            resolve({ canvases: 1, ms: 400, timedOut: false });
+          };
+        });
+      },
+    };
+    const wakes: string[] = [];
+    const switcher = new ScreenSwitcher(
+      { a: fakeScreen('a', log), b: waking },
+      { wakeTimeoutMs: 3000, onWake: (id, wake) => wakes.push(`${id} ${String(wake.ms)}`) },
+    );
+    await switcher.show('a');
+    const showing = switcher.show('b');
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(log).toEqual(['a:mount', 'a:enter', 'b:mount', 'b:enter', 'b:wake 3000']);
+    expect(switcher.current).toBe('a');
+    drawn?.();
+    await showing;
+    expect(log.slice(-2)).toEqual(['b:drawn', 'a:leave']);
+    expect(switcher.current).toBe('b');
+    expect(wakes).toEqual(['b 400']);
   });
 });

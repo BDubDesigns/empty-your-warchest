@@ -1,9 +1,27 @@
+import { whenDrawn } from './trouble';
+
+/** A screen shown again, drawn: how many canvases it waited for, how long, and if it gave up. */
+export interface Wake {
+  canvases: number;
+  ms: number;
+  timedOut: boolean;
+}
+
 /** A full-viewport screen the app shell can switch to. */
 export interface Screen {
   /** Runs once, before the first `enter`. May lazy-load the screen's code. */
   mount(): Promise<void>;
-  /** Show the screen and resume its loop. */
+  /**
+   * Show the screen and resume its loop. A screen whose WebGL context was given back while it was
+   * hidden stays out of sight (`data-waking`) until `wake` finds it drawn again.
+   */
   enter(): void;
+  /**
+   * After `enter`: resolves once the screen has drawn (its context back and its scene uploaded
+   * again), or after `timeoutMs` anyway, and puts it in sight. Says how many canvases it waited
+   * for (none: it was ready at once) and how long that took.
+   */
+  wake?(timeoutMs: number): Promise<Wake>;
   /** Pause the screen's loop and hide it. The screen stays alive for the next `enter`. */
   leave(): void;
   /** The view's `leaveCost`, once it's built. */
@@ -59,13 +77,35 @@ export function lazyScreen(
       view = await load();
     },
     enter() {
+      element.toggleAttribute('data-waking', true);
       element.hidden = false;
       element.removeAttribute('data-paused');
       view?.start();
     },
+    async wake(timeoutMs) {
+      const started = performance.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const pending = whenDrawn(element);
+      let canvases = element.querySelectorAll('canvas').length;
+      const timedOut = await Promise.race([
+        pending.then((count) => {
+          canvases = count;
+          return false;
+        }),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => {
+            resolve(true);
+          }, timeoutMs);
+        }),
+      ]);
+      clearTimeout(timer);
+      element.removeAttribute('data-waking');
+      return { canvases, ms: performance.now() - started, timedOut };
+    },
     leave() {
       view?.stop();
       element.hidden = true;
+      element.removeAttribute('data-waking');
     },
     leaveCost() {
       return view?.leaveCost?.();

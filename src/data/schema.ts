@@ -187,6 +187,11 @@ export const tuningSchema = z.object({
     preloadIdleTimeoutMs: positive,
     /** How long a station may take to open before the loading card shows (ms). */
     loadingCardDelayMs: nonNegative,
+    /**
+     * The longest the screen on show stays up while the one replacing it, shown again, gets its
+     * WebGL context back and draws; past it, it's shown anyway (ms).
+     */
+    wakeTimeoutMs: positive,
   }),
   /**
    * The debug menu's sliders on a touch screen. A touch that starts on one does nothing until it

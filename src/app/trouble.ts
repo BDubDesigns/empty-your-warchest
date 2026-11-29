@@ -156,10 +156,48 @@ export function releaseContext(renderer: ContextHolder, logger: EventLogger, scr
   renderer.forceContextLoss();
 }
 
-/** Asks for a screen's context back as it's shown. It draws again a moment later. */
+/**
+ * Canvases asked for their context back and not drawn since: done once the context is back and a
+ * frame has gone by (the screen's loop, set going before, draws in it, uploading its scene again).
+ */
+const drawing = new WeakMap<HTMLCanvasElement, Promise<void>>();
+
+/** Asks for a screen's context back as it's shown. It draws again a moment later (`whenDrawn`). */
 export function restoreContext(renderer: ContextHolder): void {
   const gl = renderer.getContext();
   contexts.add(gl);
-  wanted.set(renderer.domElement, 'live');
-  if (gl.isContextLost()) renderer.forceContextRestore();
+  const canvas = renderer.domElement;
+  wanted.set(canvas, 'live');
+  if (!gl.isContextLost()) return;
+  if (!drawing.has(canvas)) {
+    drawing.set(
+      canvas,
+      new Promise((resolve) => {
+        canvas.addEventListener(
+          'webglcontextrestored',
+          () => {
+            requestAnimationFrame(() => {
+              drawing.delete(canvas);
+              resolve();
+            });
+          },
+          { once: true },
+        );
+      }),
+    );
+  }
+  renderer.forceContextRestore();
+}
+
+/**
+ * Resolves once every canvas in `element` that was asked for its context back has drawn again,
+ * with how many it waited for. Until then a canvas has no picture: shown, it's blank (white on
+ * Brandon's phone).
+ */
+export function whenDrawn(element: HTMLElement): Promise<number> {
+  const waits = [...element.querySelectorAll('canvas')].flatMap((canvas) => {
+    const wait = drawing.get(canvas);
+    return wait ? [wait] : [];
+  });
+  return Promise.all(waits).then(() => waits.length);
 }
