@@ -1610,6 +1610,7 @@ body[data-debug-button='hidden'] {
   border-radius: 14px;
   background: rgb(22 14 10 / 0.62);
   touch-action: manipulation;
+  container-type: inline-size;
 }
 
 .fm-spot:active {
@@ -1631,6 +1632,15 @@ body[data-debug-button='hidden'] {
   height: 14px;
   border-radius: 7px;
   border: 2px solid rgb(255 255 255 / 0.25);
+}
+
+/* A spot too narrow for two logs side by side (a big rack on a small phone) stacks them one a row:
+ * thinner, so three still fit in its height and it never grows into the heat bars over it. */
+@container (max-width: 40px) {
+  .fm-log {
+    height: 6px;
+    border-radius: 4px;
+  }
 }
 
 .fm-log-on {
