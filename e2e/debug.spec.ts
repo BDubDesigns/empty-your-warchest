@@ -184,7 +184,21 @@ test('Debug → UI kit shows every component and closes', async ({ page }) => {
   await expect(kit.locator('.ui-chip-locked').first()).toBeAttached();
   await expect(kit.locator('.hud-tray[data-overflow="true"]').first()).toBeAttached();
   await expect(kit.locator('.ui-hud-actions')).toBeAttached();
-  await kit.getByRole('button', { name: 'Close' }).tap();
+  // Panels, cards and flashes: hints, pills, star meters, tag buttons, cards with stars, a flash.
+  for (const selector of [
+    '.ui-hint-warn',
+    '.ui-pill-hot',
+    '.ui-pill-danger',
+    '.ui-meter .ui-meter-star-on',
+    '.ui-btn-tag',
+    '.ui-card .ui-star-on',
+    '.ui-card-row',
+  ]) {
+    await expect(kit.locator(selector).first()).toBeAttached();
+  }
+  await kit.getByRole('button', { name: 'bad', exact: true }).tap();
+  await expect(kit.locator('.ui-flash-bad')).toBeAttached();
+  await kit.getByRole('banner').getByRole('button', { name: 'Close' }).tap();
   await expect(kit).toBeHidden();
   expect(errors).toEqual([]);
 });
