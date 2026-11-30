@@ -94,14 +94,16 @@ describe('hints that fade', () => {
     expect(logged('hint.fade')).toEqual([]);
   });
 
-  it('logs the ? taps', () => {
+  it('logs the ? taps and how a hint was tucked', () => {
     const { hints, logged } = setup();
-    hints.tapped('woodcutting3d', true, 4);
-    hints.tapped('woodcutting3d', false, 4);
+    hints.shown('woodcutting3d', 4);
+    hints.hidden('woodcutting3d', 4, 'close');
     expect(logged('hint.show').map((event) => event.data)).toEqual([
       { station: 'woodcutting3d', rounds: 4 },
     ]);
-    expect(logged('hint.hide')).toHaveLength(1);
+    expect(logged('hint.hide').map((event) => event.data)).toEqual([
+      { station: 'woodcutting3d', rounds: 4, source: 'close' },
+    ]);
   });
 
   it('Fade is the default, and the pick is kept on the phone', () => {

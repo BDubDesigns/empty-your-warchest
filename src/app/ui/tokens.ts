@@ -81,7 +81,8 @@ export const tokens = {
   },
   /**
    * Control sizes in px: button heights and the square icon button. `tag` is the small button on a
-   * thing in the scene (a plot's Skip); its touch area still reaches `touch` round it. `touch` is
+   * thing in the scene (a plot's Skip) and `close` the × on a hint's corner; both are drawn small,
+   * and their touch areas still reach `touch` round them. `touch` is
    * the floor for anything tapped, in either density (iOS asks 44 pt and Android 48 dp; 40 is ours
    * for small phones). `wide` is the main action's least width, `levelBar` a station's level bar
    * and `star` a card's big stars.
@@ -93,6 +94,7 @@ export const tokens = {
     icon: 52,
     chip: 52,
     tag: 30,
+    close: 22,
     touch: 40,
     wide: 160,
     levelBar: 38,

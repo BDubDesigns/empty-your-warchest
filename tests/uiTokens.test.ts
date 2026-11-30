@@ -43,10 +43,11 @@ describe('UI kit tokens', () => {
         Number.parseFloat(regular.get(name) ?? ''),
       );
     }
-    // Every control drawn smaller than a touch area is the tag, which keeps a touch frame round it.
+    // Every control drawn smaller than a touch area is the tag or a hint's ×, which keep a touch
+    // frame round them.
     const sizes = { ...tokens.size, ...compact.size };
     for (const [name, value] of Object.entries(sizes)) {
-      if (name === 'tag' || name === 'levelBar' || name === 'star') continue;
+      if (name === 'tag' || name === 'close' || name === 'levelBar' || name === 'star') continue;
       expect(value, name).toBeGreaterThanOrEqual(tokens.size.touch);
     }
     expect(compact.size).not.toHaveProperty('touch');
