@@ -4,9 +4,6 @@ import { items } from '../src/data/items';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 
-// Each test here is its own page, so CI's shards can split the file between them.
-test.describe.configure({ mode: 'parallel' });
-
 // Debug → Options → Camp: 3D (preview) swaps the Phaser camp for the castle camp, which builds and
 // draws, pans under a drag, keeps the pick on reload, and goes back to 2D. Pinned to the Low tier,
 // the lighter build, since CI draws 3D in software.

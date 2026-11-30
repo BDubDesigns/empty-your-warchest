@@ -36,8 +36,9 @@ rules the code follows. Design, decisions, history and progress live in **Notion
   bug is size-specific), and locally only the specs that touch it; CI runs the rest. Full
   screenshot passes (every screen, both sizes) are for new screens, layout changes and feel or
   design work. Software-rendered 3D makes every extra shot slow, and small fixes were taking hours.
-- **No test should hold one CI shard far longer than the rest.** Split a slow test per case and
-  set its file to parallel mode, so the shards share it (as `e2e/camp3d.spec.ts` does).
+- **No test should hold one CI shard far longer than the rest.** Split a slow test per case (as
+  `e2e/camp3d.spec.ts` does); `fullyParallel` lets the shards share a file's tests, so every test
+  must stand alone, with its own page and save.
 - **Brandon tests on his phone through deployed URLs only** (no local network). Cloudflare Pages
   builds every branch: `https://<branch>.empty-your-warchest.pages.dev`; `main` is production at
   https://empty-your-warchest.pages.dev. Check the preview yourself before handing it over.
