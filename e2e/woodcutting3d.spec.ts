@@ -19,6 +19,9 @@ async function touch(
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
   // Two moves: each touch event waits on a frame, and software 3D in CI draws only a few a second.
   for (let step = 1; step <= 2; step++) {
+    // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page, and
+    // Chrome then swallows the next tap's click.
+    await page.waitForTimeout(30);
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [

@@ -138,6 +138,9 @@ test('a slider ignores scrolls and taps and moves on a sideways drag', async ({ 
     const at = ([x, y]: [number, number]) => [{ x, y }];
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(first) });
     for (const point of rest) {
+      // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page, and
+      // Chrome then swallows the next tap's click.
+      await page.waitForTimeout(30);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(point) });
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

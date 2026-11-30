@@ -85,6 +85,9 @@ async function dropIn(page: Page, id: string) {
   const client = await page.context().newCDPSession(page);
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
   for (const t of [0.3, 0.7, 1]) {
+    // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page,
+    // and Chrome then swallows the next tap's click (Back to camp).
+    await page.waitForTimeout(30);
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t }],

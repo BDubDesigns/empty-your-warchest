@@ -1095,6 +1095,7 @@ export class Archery3DView implements ScreenView {
   }
 
   #shownStatus = '';
+  #shownCounts = '';
 
   #updateUi(): void {
     const ui = this.#ui;
@@ -1117,6 +1118,12 @@ export class Archery3DView implements ScreenView {
       this.#shownStatus = status;
       ui.status.textContent = status;
       ui.status.hidden = !round;
+    }
+    // Apart from the status line, which changes only once a second: a shot shows the frame it's
+    // loosed, while the arrow is still in the air.
+    const counts = `${String(shots)} ${String(hits)} ${String(points)} ${String(par)}`;
+    if (counts !== this.#shownCounts) {
+      this.#shownCounts = counts;
       this.#element.dataset.shots = String(shots);
       this.#element.dataset.hits = String(hits);
       this.#element.dataset.points = String(points);

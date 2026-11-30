@@ -2,14 +2,17 @@ import { expect, test } from '@playwright/test';
 import { characters } from '../src/data/characters';
 
 // Debug → Character preview loads the guards and the captain and draws them, plays a clip, cycles
-// the guards' looks, shows the crowd, and closes back to the camp. CI draws 3D in software, which the graphics tier reads
-// as a low-end phone, so this is the Low build: the lighter one.
+// the guards' looks, shows the crowd, and closes back to the camp. It pins the Low build, the
+// lighter one, so the tier doesn't depend on the machine (a GPU run would pick High).
 test('the character preview opens from Debug, plays a clip, cycles looks, shows a crowd and closes', async ({
   page,
 }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.graphics', 'low');
+  });
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
 

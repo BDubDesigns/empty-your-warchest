@@ -45,6 +45,9 @@ async function touch(page: Page, from: { x: number; y: number }, to: { x: number
   const client = await page.context().newCDPSession(page);
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
   for (let step = 1; step <= 2; step++) {
+    // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page, and
+    // Chrome then swallows the next tap's click.
+    await page.waitForTimeout(30);
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [

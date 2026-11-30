@@ -97,8 +97,11 @@ async function drag(page: Page, id: string, to?: { x: number; y: number }) {
   const start = { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 };
   const client = await page.context().newCDPSession(page);
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-  // Few moves: CI draws in software, and each touch waits for a frame.
+  // Few moves: CI draws in software, and each touch waits for a frame. Each comes at a finger's
+  // pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page, and Chrome then
+  // swallows the next tap's click.
   for (const t of [0.3, 0.7, 1]) {
+    await page.waitForTimeout(30);
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t }],

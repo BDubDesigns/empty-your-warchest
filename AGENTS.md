@@ -101,9 +101,18 @@ CI runs all of these on every pull request and on main, with the e2e tests split
 machines, one browser each (two software-3D browsers on one machine slowed each other's every step
 2-3 times over, by what the other happened to run). The e2e tests pin the simpler Kenney trees and turn off the woodcutting scenery outside
 the fence because CI renders 3D in software, where both are slow.
-Locally, run e2e with `--workers=4`: with many more workers the software-rendered 3D tests time
-out. Run every tool from the repo root; never point Vitest or anything else at `/` (scanning the
-whole disk ran the machine out of memory).
+Locally, e2e draws 3D on the GPU (`playwright.config.ts`; `PW_SOFTWARE=1` turns it off), about 5×
+faster than CI's software rendering: the whole suite takes under 3 minutes with `--workers=4`. Every
+test must pass both ways, so write them for both:
+
+- Fake touches at a finger's pace: wait about 30 ms between the `touchMove`s of a CDP drag. Moves
+  sent in the same instant read as a wild swipe on a GPU-drawn page, and Chrome then swallows the
+  next tap's click.
+- Pin the graphics tier (`warchest.graphics`) when a test depends on it: Auto picks High on a GPU.
+- A test hook (`data-*`) changes the frame its state does, never only when some text redraws.
+
+Run every tool from the repo root; never point Vitest or anything else at `/` (scanning the whole
+disk ran the machine out of memory). If a failure looks environmental, `npm ci` first.
 
 **Flaky tests get investigated at once.** A test that fails and then passes on a rerun (or on
 Playwright's retry) is a bug until shown otherwise: find the root cause, fix the game or the test,
