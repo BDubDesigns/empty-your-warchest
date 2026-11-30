@@ -2,8 +2,9 @@
  * Panel (panel.ts): the small pieces of wood that sit on the scene and say something.
  *   .ui-panel   the shared face: dark stained wood, a gold edge, cream words.
  *   .ui-hint    a line or two of help, as wide as its words (empty, it shows nothing).
- *   .ui-hint-fold  a hint that fades (hintFold.ts): the hint, and a small ? at its right end
- *               once it's tucked away (data-fold: full, tucked, or open with the ? pressed in).
+ *   .ui-hint-fold  a hint that fades (hintFold.ts): the hint with a small × on its top-right
+ *               corner (a tap anywhere on it tucks it too), and a small ? at the right end while
+ *               it's tucked away (data-fold: full, tucked, or open: brought back with the ?).
  *   .ui-pill    one line, round ends: a status, a count, a streak (.ui-pill-hot), a countdown
  *               (.ui-pill-danger); .ui-pill-sm for a quiet second line, .ui-pill-lg for a big
  *               readout.
@@ -83,9 +84,10 @@
 }
 
 /*
- * A hint that fades: a row as wide as the place the station gives it. In full, the hint alone,
- * centred. Tucked, only the ? at the right end, clear of the scene's middle. Brought back, the
- * hint centred again with the ? at its right and room as wide kept on its left.
+ * A hint that fades: a row as wide as the place the station gives it. Showing (in full, or brought
+ * back), the hint alone, centred, with a small × on its top-right corner. Tucked, only the ? at the
+ * right end, clear of the scene's middle. The hint's body takes no touches (they reach the
+ * scene under it); only the × does, and a lesson or warning has no ×.
  */
 .ui-hint-fold {
   position: relative;
@@ -100,27 +102,54 @@
 }
 
 .ui-hint-fold[hidden],
-.ui-hint[data-tucked='true'] {
+.ui-hint-face[data-tucked='true'] {
   display: none;
 }
 
-.ui-hint-fold > .ui-hint {
+.ui-hint-face {
+  position: relative;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
+}
+
+.ui-hint-fold .ui-hint {
   margin-inline: 0;
+}
+
+.ui-hint-face:has(> .ui-hint-close:not([hidden])) > .ui-hint {
+  /* Room at the end of its words, so they stay clear of the ×. */
+  padding-inline-end: calc(var(--pad-hint-x) + var(--size-close) / 4);
 }
 
 .ui-hint-fold[data-fold='tucked'] {
   justify-content: flex-end;
 }
 
-.ui-hint-fold[data-fold='open']::before {
-  content: '';
-  flex: 0 0 var(--size-button-sm);
-}
-
 .ui-hint-fold > .ui-hint-ask {
   flex: 0 0 auto;
+}
+
+/* The ×: drawn small, centred on the hint's top-right corner, in a touch-sized frame. (It names
+ * the tag and icon classes too, to win over their sizes and the tag's own frame.) */
+.ui-btn.ui-btn-icon.ui-hint-close {
+  position: absolute;
+  top: calc(var(--size-close) / -2);
+  right: calc(var(--size-close) / -2);
+  width: var(--size-close);
+  min-width: var(--size-close);
+  height: var(--size-close);
+  min-height: var(--size-close);
+  padding: 0 0 2px;
+  border-width: 1px;
+  border-radius: 50%;
+  font: 700 var(--text-md) / 1 var(--font-body);
+}
+
+.ui-btn.ui-btn-icon.ui-hint-close:not(.ui-btn-hold)::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--size-close) - var(--size-touch)) / 2);
 }
 
 @keyframes ui-pulse {

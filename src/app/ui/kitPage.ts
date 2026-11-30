@@ -27,7 +27,8 @@ function demoFold(state: 'full' | 'tucked' | 'open'): HTMLElement {
     startRound: () => (state === 'full' ? 0 : 1),
     rounds: () => 0,
     tucked: (rounds) => rounds > 0,
-    tapped: () => undefined,
+    shown: () => undefined,
+    hidden: () => undefined,
   };
   const fold = new HintFold({
     key: 'kit',
@@ -337,7 +338,7 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
         uiHint('ui-hint-lg', 'Touch and slide to steer'),
       ),
       section(
-        'Hints that fade: in full (the first rounds), tucked behind the ? (tap it), brought back',
+        'Hints that fade: in full with a × (tap it, or the hint), tucked behind the ?, brought back',
         demoFold('full'),
         demoFold('tucked'),
         demoFold('open'),
