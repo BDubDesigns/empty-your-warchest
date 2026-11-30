@@ -5,6 +5,7 @@ import { fletching } from '../src/data/fletching';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 import { tuning } from '../src/data/tuning';
+import { testOpensFromCampTwice } from './campVisits';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -189,3 +190,6 @@ test('with no staves the bench says so', async ({ page }) => {
   await expect(page.locator('.fl-card')).toContainText('No staves', { timeout: 20_000 });
   await expect(page.locator('body')).toHaveAttribute('data-fletching', 'empty');
 });
+
+// Opened from the 3D camp twice in a row, it stays open and its round starts (#64's white screens).
+testOpensFromCampTwice('fletching');

@@ -4128,7 +4128,7 @@ export class Woodcutting3DView implements ScreenView {
       ui.hint.hidden = hint.text === '';
       ui.hint.classList.toggle('ui-hint-warn', hint.warn);
       ui.hint.classList.toggle('ui-hint-strong', hint.lesson);
-      ui.hintFold.keep(hint.lesson || hint.warn);
+      ui.hintFold.keep(hint.lesson || hint.warn, hint.warn ? 'warn' : 'lesson');
     }
     const waiting = !ui.summary.hidden || this.#summaryPending !== undefined;
     this.#placeBadges(waiting);

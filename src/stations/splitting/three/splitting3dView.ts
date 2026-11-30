@@ -1820,7 +1820,7 @@ export class Splitting3DView implements ScreenView {
       done: '',
     };
     ui.hint.textContent = hints[kind] ?? '';
-    ui.hintFold.keep(practice && kind === 'plan');
+    ui.hintFold.keep(practice && kind === 'plan', 'lesson');
     const phaseNow = round.phase;
     const pump = phaseNow.kind === 'pump' ? phaseNow.pump : undefined;
     const degrees = Math.round(round.rotation / DEG);
