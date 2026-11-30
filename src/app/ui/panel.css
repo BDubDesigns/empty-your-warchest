@@ -128,6 +128,8 @@
 }
 
 .ui-hint-face[data-keep='false'] > .ui-hint {
+  /* Room at the end of its words, so they stay clear of the ×. */
+  padding-inline-end: calc(var(--pad-hint-x) + var(--size-close) / 4);
   pointer-events: auto;
 }
 
@@ -139,12 +141,12 @@
   flex: 0 0 auto;
 }
 
-/* The ×: drawn small, a little over the hint's top-right corner, in a touch-sized frame. (It names
+/* The ×: drawn small, centred on the hint's top-right corner, in a touch-sized frame. (It names
  * the tag and icon classes too, to win over their sizes and the tag's own frame.) */
 .ui-btn.ui-btn-icon.ui-hint-close {
   position: absolute;
-  top: calc(var(--size-close) / -3);
-  right: calc(var(--size-close) / -3);
+  top: calc(var(--size-close) / -2);
+  right: calc(var(--size-close) / -2);
   width: var(--size-close);
   min-width: var(--size-close);
   height: var(--size-close);
