@@ -9,6 +9,11 @@
 .ui-sign {
   /* The post's length: read by the screens that place signs (the post's foot is the spot). */
   --ui-sign-post: 8px;
+  /* How much longer it grows as it turns flat (aimSign sets --ui-sign-lean, 0 down to 1 flat), so
+   * the way it points reads when turned: 8px straight down, 28px flat. */
+  --ui-sign-post-extra: 20px;
+  /* The gap between signs kept against the same edge (the screens that place them stack by it). */
+  --ui-sign-gap: 4px;
   position: relative;
   box-sizing: border-box;
   width: max-content;
@@ -34,7 +39,7 @@
   top: 100%;
   left: 50%;
   width: 4px;
-  height: var(--ui-sign-post);
+  height: calc(var(--ui-sign-post) + var(--ui-sign-post-extra) * var(--ui-sign-lean, 0));
   margin-left: -2px;
   border-radius: 0 0 2px 2px;
   background: var(--wood-deep);
