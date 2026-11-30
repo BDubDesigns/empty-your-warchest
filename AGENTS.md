@@ -7,7 +7,8 @@ rules the code follows. Design, decisions, history and progress live in **Notion
 
 - **Notion is the source of truth for design and status.** Read these before changing behaviour:
   - [Progress & Current State](https://app.notion.com/p/4212a9ef9db28114a89ec4bd981b741b): what's
-    built, what's next, open questions
+    built, what's next, open questions. Its "Start here" section at the top is the current state
+    and the build queue; keep it current whenever status changes
   - [Warchest (working title)](https://app.notion.com/p/4202a9ef9db281a59c63fbc081650f85): the
     design pages (Core Loop, Skills, Siege, Items & Recipes, Tech & Platform, Idea Inbox,
     Open Questions)
@@ -16,7 +17,9 @@ rules the code follows. Design, decisions, history and progress live in **Notion
   - [Brandon's checklist](https://app.notion.com/p/4262a9ef9db281f69b22d4ea338288a8): everything
     waiting on Brandon (playtests, PRs to try, design calls). He ticks items and notes answers
     under them; read it at the start of a session, add new asks there, and move answered ones to
-    Done
+    the Checklist archive
+  - [Testing playbook](https://app.notion.com/p/4282a9ef9db28112a8e9d00659faa316): testing and
+    CI lessons for every QC Failed game; add new ones there
 - If Notion doesn't answer a design question, ask Brandon (or flag it in the PR). Don't invent
   design. Pure tuning numbers may be guessed if they live in data and are noted in the PR.
 
