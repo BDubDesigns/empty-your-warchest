@@ -2135,6 +2135,17 @@ body[data-debug-button='hidden'] {
   gap: var(--space-2);
 }
 
+/* A spot's chip: its name, and under it what it is now (here, ready, what building there takes,
+ * or what opens it). */
+.sg-vantage-name {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.sg-vantage-state {
+  white-space: nowrap;
+}
+
 /* The throws, and once the bell has rung the time left until reinforcements arrive (a red kit
  * pill) where they were. */
 .sg-timer[data-urgent='true'] {

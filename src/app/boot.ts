@@ -50,10 +50,12 @@ import {
   ghostChoice,
   hitBoxChoice,
   siegeFeel,
+  spotsChoice,
   warTentChoice,
   type BellSpotSetting,
   type GhostLine,
   type HitBoxes,
+  type SpotsSetting,
   type WarTent,
 } from '../stations/siege/feel';
 import { splittingFeel } from '../stations/splitting/feel';
@@ -100,6 +102,7 @@ export interface Booted {
     siegeGhost: LiveChoice<GhostLine>;
     siegeHitBoxes: LiveChoice<HitBoxes>;
     siegeBellSpot: LiveChoice<BellSpotSetting>;
+    siegeSpots: LiveChoice<SpotsSetting>;
   };
   haptics: Haptics;
   /** Hints that fade: each station's rounds, and whether its how-to hint shows or waits behind a ?. */
@@ -196,6 +199,7 @@ export async function bootGame(buildLabel: string): Promise<Booted> {
     siegeGhost: ghostChoice(localStorageStore()),
     siegeHitBoxes: hitBoxChoice(localStorageStore()),
     siegeBellSpot: bellSpotChoice(data.castle.anchors.bellSpots, localStorageStore()),
+    siegeSpots: spotsChoice(localStorageStore()),
   };
   const haptics = new Haptics(choices.vibration);
   const hints = new StationHints(game, choices.hints, logger);

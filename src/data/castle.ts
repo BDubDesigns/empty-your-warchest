@@ -218,7 +218,10 @@ export const castle = {
     ],
     // Where the bell may stand, a siege picking one from its seed (Brandon, Nov 28: "harder or
     // easier to hit the bell first sometimes"), from easy to hard:
-    // - the open yard in front of the keep, seen from the hill and the siege tower;
+    // - the open yard in front of the keep, seen from the hill and the siege tower; nudged east of
+    //   the hill's opening line of fire (Brandon, Nov 29: it stood in it, and the first volley
+    //   broke it about 1 round in 4), so the first aimed volley at where the hill looks misses it,
+    //   and it takes an aimed shot of its own (further east, the gatehouse hides it from the hill);
     // - inside the gate, seen from the siege tower, and from the low ground once the gate's down;
     // - in front of the keep's west end (where it stood first), seen from the siege tower over the
     //   east wall, and the stair's foot is close: little time to break it;
@@ -226,7 +229,7 @@ export const castle = {
     //   top shows over the east wall's battlement (break that, or aim well), but it's the
     //   longest run.
     bellSpots: [
-      { id: 'open_yard', name: 'Open yard', at: [0, 0.5], turn: 0 },
+      { id: 'open_yard', name: 'Open yard', at: [2.5, -2], turn: 0 },
       { id: 'inside_gate', name: 'Inside the gate', at: [-2.2, 10], turn: 0 },
       { id: 'west_yard', name: 'West yard', at: [-11, -3], turn: 90 },
       {

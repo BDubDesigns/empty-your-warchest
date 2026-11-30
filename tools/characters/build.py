@@ -162,6 +162,8 @@ CLIPS = {
     'cower': (UAL1, 'Crouch_Idle_Loop'),
     'alarm': (UAL2, 'Idle_Rail_Call'),
     'lean': (UAL2, 'Idle_Rail_Loop'),
+    # Your men leaning into the siege's machine as they push it to a spot you've built.
+    'push': (UAL1, 'Push_Loop'),
 }
 # Keys within these of a straight blend between their neighbours go: 0.4 degrees, 2 mm.
 ANGLE_TOLERANCE = math.radians(0.4)

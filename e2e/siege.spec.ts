@@ -18,20 +18,21 @@ const ballista = siege.weapons.find((weapon) => weapon.id === siege.weapon);
 const volley = ballista?.aimed.start ?? 0;
 
 /**
- * Opens the War tent with `spears` spears (and `potions` Sense potions) in the warchest, and the
- * siege's feel with `tuning` changed (as Debug's live-tuning sliders leave it).
+ * Opens the War tent with `spears` spears (and `potions` Sense potions, and `logs` logs) in the
+ * warchest, and the siege's feel with `tuning` changed (as Debug's live-tuning sliders leave it).
  */
 async function openTent(
   page: Page,
   spears: number,
   potions = 0,
   tuning: Partial<typeof siege.feel> = {},
+  logs = 0,
 ) {
   if (!tent) throw new Error('No siege station in data');
   // Every skill in data at 0, so the save fits the data and isn't discarded.
   const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
   await page.addInitScript(
-    ({ count, potions, xp, tuning }) => {
+    ({ count, potions, xp, tuning, logs }) => {
       if (Object.keys(tuning).length > 0) {
         localStorage.setItem('warchest.tuning.siege', JSON.stringify(tuning));
       }
@@ -44,6 +45,7 @@ async function openTent(
             inventory: [
               ...(count > 0 ? [{ item: 'spear', count }] : []),
               ...(potions > 0 ? [{ item: 'sense_potion', count: potions }] : []),
+              ...(logs > 0 ? [{ item: 'log', count: logs }] : []),
             ],
             skills: xp,
             lastSeenAt: Date.now(),
@@ -52,7 +54,7 @@ async function openTent(
         }),
       );
     },
-    { count: spears, potions, xp, tuning },
+    { count: spears, potions, xp, tuning, logs },
   );
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
@@ -69,7 +71,7 @@ async function openTent(
   });
 }
 
-test('Siege: the castle from its vantage points, drag to look, Fire and follow, and Sense', async ({
+test('Siege: the castle from the hill, drag to look, Fire and follow, and Sense', async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -100,16 +102,14 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
     await expect(line).toHaveAttribute('data-where', /^(|left|right|up|down|hidden)$/);
   }
 
-  // The vantage points: the first to start, and a tap moves to another.
-  const [first, second] = castle.vantages;
-  if (!first || !second) throw new Error('Two vantage points needed');
+  // The first spot to start (moving up to the others is its own test).
+  const [first] = castle.vantages;
+  if (!first) throw new Error('A vantage point needed');
   await expect(view).toHaveAttribute('data-vantage', first.id);
   await expect(page.getByRole('radio', { name: first.name })).toHaveAttribute(
     'aria-checked',
     'true',
   );
-  await page.getByRole('radio', { name: second.name }).tap();
-  await expect(view).toHaveAttribute('data-vantage', second.id);
 
   // A drag turns the view under the crosshair (the camera stays where it stands): the aim goes
   // the way the finger does, right and up.
@@ -132,14 +132,14 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
   }
   await touch('touchEnd', []);
   const [x1, y1] = await aim();
-  const perPx = (second.fov / box.height) * feel.aimPerPx;
+  const perPx = (first.fov / box.height) * feel.aimPerPx;
   expect(x1).toBeCloseTo(x0 + 40 * perPx, 0);
   expect(y1).toBeCloseTo(y0 + 20 * perPx, 0);
   await expect(view).toHaveAttribute('data-camera', 'vantage');
   // It turns no further than the vantage point lets it: strokes of 300 px leftwards, one more
   // than it takes to reach the limit. (Each touch event waits on a frame, and software 3D in CI
-  // draws only a few a second, so the strokes are as few and as coarse as will do.)
-  const strokes = Math.ceil((second.yaw + x1) / (300 * perPx)) + 1;
+  // draws only a few a first, so the strokes are as few and as coarse as will do.)
+  const strokes = Math.ceil((first.yaw + x1) / (300 * perPx)) + 1;
   for (let stroke = 0; stroke < strokes; stroke++) {
     await touch('touchStart', [{ x: x + 150, y }]);
     for (let step = 1; step <= 2; step++) {
@@ -147,7 +147,7 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
     }
     await touch('touchEnd', []);
   }
-  expect((await aim())[0]).toBeCloseTo(-second.yaw, 0);
+  expect((await aim())[0]).toBeCloseTo(-first.yaw, 0);
   // The buttons are still there to use.
   await expect(page.getByRole('radio', { name: first.name })).toBeVisible();
   await expect(objectives.first()).toBeVisible();
@@ -212,7 +212,6 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
   const types = exported.events.map((event) => event.type);
   for (const type of [
     'siege.roundStart',
-    'siege.vantage',
     'siege.throw',
     'siege.look',
     'siege.follow',
@@ -245,14 +244,14 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
   expect(thrown?.data).toMatchObject({
     mode: 'aimed',
     spears: volley,
-    vantage: second.id,
+    vantage: first.id,
     power: ballista?.speed,
   });
   expect(thrown?.data?.aim).toMatchObject({ yaw: expect.any(Number), tilt: expect.any(Number) });
   // How far the view was turned for the shot, whether its follow shot was skipped, and what it
   // broke.
   const looked = exported.events.find((event) => event.type === 'siege.look');
-  expect(looked?.data).toMatchObject({ vantage: second.id, yaw: -second.yaw });
+  expect(looked?.data).toMatchObject({ vantage: first.id, yaw: -first.yaw });
   expect(exported.events.find((event) => event.type === 'siege.follow')?.data).toMatchObject({
     throw: 1,
     skipped: expect.any(Boolean),
@@ -263,6 +262,112 @@ test('Siege: the castle from its vantage points, drag to look, Fire and follow, 
   });
   expect(exported.events.find((event) => event.type === 'siege.end')?.data).toMatchObject({
     ending: expect.stringMatching(/withdrew|all/),
+  });
+  expect(errors).toEqual([]);
+});
+
+test('Siege: the front spot is locked at first, opens once cleared, is built with logs, and pushed up', async ({
+  page,
+}) => {
+  test.setTimeout(200_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const logs = 120;
+  const cost = ballista?.build.count ?? 0;
+  await openTent(page, 60, 0, {}, logs);
+  await expect(page.locator('body')).toHaveAttribute('data-siege', 'aim', { timeout: 90_000 });
+  const view = page.locator('#screen-siege3d');
+  await expect(view).toHaveAttribute('data-draw-calls', /\d+/, { timeout: 60_000 });
+  const [hill, low] = castle.vantages;
+  if (!hill || !low) throw new Error('Two vantage points needed');
+  const spot = (name: string) => page.getByRole('radio', { name: new RegExp(`^${name}:`) });
+  // On the hill, with the front spot locked, saying what opens it.
+  await expect(view).toHaveAttribute('data-vantage', hill.id);
+  await expect(spot(hill.name)).toContainText('Here');
+  await expect(spot(low.name)).toHaveAttribute('data-status', 'locked');
+  await expect(spot(low.name)).toContainText('🔒 Front battlement');
+  await expect(view).toHaveAttribute('data-logs', String(logs));
+  // A tap on it says what's needed, and stays put.
+  await spot(low.name).tap();
+  await expect(page.locator('#screen-siege3d .sg-title')).toContainText(`opens ${low.name}`);
+  await expect(view).toHaveAttribute('data-vantage', hill.id);
+
+  // Cleared: Debug opens every spot, mid-round (as clearing the front battlement does).
+  await page.getByRole('button', { name: 'Open debug menu' }).tap();
+  const menu = page.getByRole('dialog', { name: 'Debug menu' });
+  const setting = menu.locator('.debug-choice', { hasText: 'Siege: spots' });
+  await setting.getByRole('button', { name: 'All open', exact: true }).tap();
+  await menu.getByRole('button', { name: 'Close' }).tap();
+  await expect(spot(low.name)).toHaveAttribute('data-status', 'open');
+  await expect(spot(low.name)).toContainText(`Build · ${String(cost)} 🪵`);
+
+  // Building asks first, saying what it takes; Not now takes nothing.
+  await spot(low.name).tap();
+  const ask = page.getByRole('alertdialog', { name: `Build a ballista at ${low.name}?` });
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText(
+    `${String(cost)} logs from the warchest (you have ${String(logs)})`,
+  );
+  await expect(ask.getByRole('button', { name: 'Not now' })).toBeFocused();
+  await ask.getByRole('button', { name: 'Not now' }).tap();
+  await expect(ask).toBeHidden();
+  await expect(view).toHaveAttribute('data-logs', String(logs));
+  await expect(view).toHaveAttribute('data-vantage', hill.id);
+  // Built: the logs leave the warchest, and your men push it up (a tap skips).
+  await spot(low.name).tap();
+  await ask.getByRole('button', { name: /^Build/ }).tap();
+  await expect(view).toHaveAttribute('data-camera', 'push');
+  await expect(view).toHaveAttribute('data-logs', String(logs - cost));
+  await expect(page.locator('#screen-siege3d .sg-pushing')).toContainText('tap to skip');
+  const box = await page.locator('#screen-siege3d .sg-canvas').boundingBox();
+  if (!box) throw new Error('No siege canvas');
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  // The camera takes the new spot.
+  await expect(view).toHaveAttribute('data-vantage', low.id, { timeout: 20_000 });
+  await expect(view).toHaveAttribute('data-camera', 'vantage');
+  await expect(spot(low.name)).toHaveAttribute('aria-checked', 'true');
+  await expect(spot(hill.name)).toContainText('Ready');
+  // Back and forth is free now.
+  await spot(hill.name).tap();
+  await expect(view).toHaveAttribute('data-vantage', hill.id);
+  await spot(low.name).tap();
+  await expect(view).toHaveAttribute('data-vantage', low.id);
+  await expect(view).toHaveAttribute('data-logs', String(logs - cost));
+
+  // It's logged for playtest data.
+  await page.getByRole('button', { name: 'Open debug menu' }).tap();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    menu.getByRole('button', { name: 'Download logs' }).tap(),
+  ]);
+  const exported = JSON.parse(await readFile(await file.path(), 'utf8')) as {
+    events: { type: string; data?: Record<string, unknown> }[];
+  };
+  const builds = exported.events.filter((event) => event.type === 'siege.build');
+  expect(builds.map((event) => event.data)).toEqual([
+    expect.objectContaining({
+      vantage: low.id,
+      result: 'built',
+      cost,
+      had: logs,
+      left: logs - cost,
+    }),
+  ]);
+  const types = exported.events.map((event) => event.type);
+  for (const type of [
+    'siege.spotTap',
+    'siege.debugOpenSpots',
+    'siege.spotOpen',
+    'siege.buildAsk',
+    'siege.pushStart',
+    'siege.pushEnd',
+    'siege.vantage',
+  ]) {
+    expect(types).toContain(type);
+  }
+  expect(exported.events.find((event) => event.type === 'siege.pushEnd')?.data).toMatchObject({
+    vantage: low.id,
+    skipped: true,
   });
   expect(errors).toEqual([]);
 });

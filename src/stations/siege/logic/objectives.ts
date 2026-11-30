@@ -134,3 +134,17 @@ export function objectiveText(objective: SiegeObjective): string {
       return `${String(objective.kill)} of ${String(objective.guards)} guards on ${objective.name}`;
   }
 }
+
+/** An objective in a word or two, for a locked spot's chip ("🔒 Front battlement"). */
+export function objectiveShort(objective: SiegeObjective): string {
+  switch (objective.kind) {
+    case 'captain':
+      return 'Captain';
+    case 'rack':
+      return 'Spear rack';
+    case 'guards': {
+      const bare = objective.name.replace(/^the /, '');
+      return bare.charAt(0).toUpperCase() + bare.slice(1);
+    }
+  }
+}

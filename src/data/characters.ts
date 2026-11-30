@@ -30,6 +30,8 @@ export const characters = {
     // Leaning on a rail and calling out: a guard raising the alarm, the captain at his window.
     { id: 'alarm', label: 'Alarm', play: 'loop' },
     { id: 'lean', label: 'Lean', play: 'loop' },
+    // Leaning into a load and walking it on: your men pushing the siege's machine into place.
+    { id: 'push', label: 'Push', play: 'loop' },
     { id: 'hit', label: 'Hit', play: 'once' },
     { id: 'die', label: 'Die', play: 'hold' },
   ],

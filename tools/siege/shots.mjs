@@ -41,6 +41,8 @@ async function openTent(tier, boxes = false, tuning = {}) {
       localStorage.setItem('warchest.tuning.siege', JSON.stringify(tuning));
       localStorage.setItem('warchest.graphics', tier);
       localStorage.setItem('warchest.siege.hitBoxes', boxes ? 'on' : 'off');
+      // Every spot open (Debug), and logs to build at each.
+      localStorage.setItem('warchest.siege.spots', 'open');
       localStorage.setItem(
         'warchest.save',
         JSON.stringify({
@@ -50,6 +52,7 @@ async function openTent(tier, boxes = false, tuning = {}) {
             inventory: [
               { item: 'spear', count: 400 },
               { item: 'sense_potion', count: 2 },
+              { item: 'log', count: 1000 },
             ],
             skills: Object.fromEntries(skills.map((skill) => [skill, 0])),
             lastSeenAt: Date.now(),
@@ -87,8 +90,20 @@ async function shot(page, name) {
   );
 }
 
+/** Moves to the spot `name`, building there first (and skipping the push) if it isn't yet. */
 async function vantage(page, name) {
   await page.getByRole('radio', { name }).click();
+  const build = page.getByRole('alertdialog', { name: /^Build/ });
+  const asked = await build
+    .waitFor({ timeout: 1500 })
+    .then(() => true)
+    .catch(() => false);
+  if (asked) {
+    await build.getByRole('button', { name: /^Build/ }).click();
+    const canvas = await page.locator('#screen-siege3d .sg-canvas').boundingBox();
+    await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height * 0.4);
+  }
+  await page.locator('#screen-siege3d[data-camera=vantage]').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1500);
 }
 

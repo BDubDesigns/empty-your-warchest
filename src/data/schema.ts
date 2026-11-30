@@ -1215,12 +1215,13 @@ const siegePartSchema = z.object({ material: id, hp: positive });
  * keep's windows; break the spear rack; or bring down `kill` of the `guards` standing at `posts`
  * (guard paths and lookouts of the castle's anchors, named `name` on screen), each guard walking
  * his own stretch of a path about `slot` m long (or standing at a lookout). Later missions add
- * kinds here.
+ * kinds here. Each has an `id`, which the siege's spots name to say what opens them.
  */
 export const siegeObjectiveSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('captain') }),
-  z.object({ kind: z.literal('rack') }),
+  z.object({ id, kind: z.literal('captain') }),
+  z.object({ id, kind: z.literal('rack') }),
   z.object({
+    id,
     kind: z.literal('guards'),
     name,
     guards: positiveInt,
@@ -1236,7 +1237,9 @@ export const siegeObjectiveSchema = z.discriminatedUnion('kind', [
  * leaves at `speed` m/s (one speed: there's no power to set), tilted from `tilt.min` to `tilt.max`
  * degrees. It turns and tilts about a pivot `pivotHeight` up from where it stands; spears leave
  * from its muzzle, `muzzle` along the bolt from the pivot, side by side `spacing` apart. The
- * ballista shoots flat and fast; arc weapons (a catapult, a trebuchet) come later.
+ * ballista shoots flat and fast; arc weapons (a catapult, a trebuchet) come later. Building one at
+ * a spot you've opened takes `build` from the warchest (`count` of `item`): machines are used up
+ * each siege, so it's built again every round.
  */
 const siegeWeaponSchema = z.object({
   id,
@@ -1249,6 +1252,31 @@ const siegeWeaponSchema = z.object({
   pivotHeight: positive,
   muzzle: positive,
   spacing: nonNegative,
+  build: z.object({ item: id, count: positiveInt }),
+});
+
+/**
+ * A place you can shoot from (one of the castle's vantage points, by id). The first is where
+ * every round starts, its machine already there. Any other opens once every objective it `opens`
+ * with (by id) is done (one the round doesn't ask for doesn't hold it shut); then the weapon can be
+ * built there, and your men push it into place on `stand` (one of the skins' stands).
+ */
+const siegeSpotSchema = z.object({
+  vantage: id,
+  opens: z.array(id).default([]),
+  stand: id.optional(),
+});
+
+/**
+ * What a weapon rides on at a spot (only a look): a model on wheels, turned `turn` degrees (its
+ * front toward the castle), stretched to `size` m (across, up, along). `reach`: as tall as where
+ * the weapon stands (a siege tower under a high spot), whatever `size` says up.
+ */
+const siegeStandSchema = z.object({
+  model: z.string().regex(/^models\/.+\.(glb|gltf)$/, 'A model under models/, .glb or .gltf'),
+  size: z.tuple([positive, positive, positive]),
+  turn: z.number(),
+  reach: z.boolean(),
 });
 
 /** Feel numbers for the siege. The debug menu can override them live. */
@@ -1418,7 +1446,7 @@ const alertedClipsSchema = guardClipsSchema.extend({ panic: id, hide: id, run: i
  * under each guard and loose part (it must match the castle's tier). A broken part bursts into
  * `debrisPieces` chunks that fly `debrisSeconds`, with at most `maxDebris` alive at once; dust
  * puffs are `dustShare` of the feel's `dust`, at most `maxPuffs` at once. Debris and dust are only
- * looks: the rules never see them.
+ * looks: the rules never see them. `pushMen` of your men push the weapon to a spot you've built.
  */
 const siegeTierLookSchema = z.object({
   shadows: z.enum(['map', 'blob']),
@@ -1427,6 +1455,7 @@ const siegeTierLookSchema = z.object({
   debrisSeconds: positive,
   dustShare: fraction,
   maxPuffs: z.number().int().nonnegative(),
+  pushMen: positiveInt,
 });
 
 /**
@@ -1442,6 +1471,31 @@ const siegeSchema = z.object({
   /** The weapons, and the one the siege uses (more, arc weapons, come later as unlocks). */
   weapons: z.array(siegeWeaponSchema).min(1),
   weapon: id,
+  /** The spots you shoot from, in the order the switcher shows them: see the spot. */
+  spots: z.array(siegeSpotSchema).min(1),
+  /**
+   * Your men pushing the weapon to a spot you've built (only a look, in real seconds, skipped with
+   * a tap): it starts `from` m back from the spot (away from the castle); the men walk up behind it
+   * from `walkFrom` m further back in `walkSeconds`, then push it into place in `pushSeconds`,
+   * `gap` m apart across and `behind` m behind it. The camera watches from the side: `turn`
+   * degrees round from behind, `lift` degrees up, `fov` degrees high, far enough off that the
+   * stand and the men behind it fill `fill` of the view (its height, or its width if that's
+   * tighter); they walk in from out of it.
+   */
+  push: z.object({
+    from: positive,
+    walkFrom: nonNegative,
+    walkSeconds: nonNegative,
+    pushSeconds: positive,
+    gap: positive,
+    behind: nonNegative,
+    camera: z.object({
+      turn: z.number().min(0).max(180),
+      lift: z.number().min(0).max(80),
+      fov: z.number().min(20).max(90),
+      fill: z.number().positive().max(1),
+    }),
+  }),
   /**
    * Where the weapon stands at a vantage point: `ahead` m in front of the camera (along the
    * ground, toward what it looks at), its pivot `below` m under the camera.
@@ -1536,6 +1590,16 @@ const siegeSchema = z.object({
     bolt: skinSchema,
     guard: z.object({ fill: z.number().positive().max(1), clips: alertedClipsSchema }),
     captain: z.object({ character: id, clips: guardClipsSchema }),
+    /** What the weapon rides on at the spots you build, by id (see the spots). */
+    stands: z.record(id, siegeStandSchema),
+    /**
+     * Your men who push it: the characters' looks they wear (in turn), the clips they walk up and
+     * push with.
+     */
+    crew: z.object({
+      looks: z.array(id).min(1),
+      clips: z.object({ walk: id, push: id }),
+    }),
   }),
   /**
    * How the siege draws on each graphics tier (see `graphics`). Only looks: the rules (parts,
@@ -2560,5 +2624,7 @@ export type SiegeFeel = Siege['feel'];
 export type SiegeObjective = Siege['objectives']['pool'][number];
 export type SiegePartKind = keyof Siege['parts'];
 export type SiegeWeapon = Siege['weapons'][number];
+export type SiegeSpot = Siege['spots'][number];
+export type SiegeStand = Siege['skins']['stands'][string];
 export type SiegeMaterial = Siege['materials'][number];
 export type RunnerFeel = RunnerData['feel'];

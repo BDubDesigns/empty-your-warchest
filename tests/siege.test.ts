@@ -80,6 +80,8 @@ function siege({
   vantage: at,
   feel = game.siege.feel,
   bellSpot,
+  logs: wood = 0,
+  earn = false,
 }: Partial<{
   spears: number;
   aimed: number;
@@ -89,11 +91,15 @@ function siege({
   vantage: number;
   feel: SiegeFeel;
   bellSpot: string;
+  /** Logs in the pretend warchest, for building at spots. */
+  logs: number;
+  /** Spots are earned, as the game plays (otherwise every spot's weapon is built from the start). */
+  earn: boolean;
 }> = {}) {
   const { logger } = testLogger();
   const logs: LogEvent[] = [];
   logger.onLog((event) => logs.push(event));
-  const warchest = { spears };
+  const warchest = { spears, logs: wood };
   const events: SiegeEvent[] = [];
   const finished: SiegeResult[] = [];
   const round = new SiegeRound(
@@ -106,6 +112,10 @@ function siege({
       spend: (count) => {
         warchest.spears -= count;
       },
+      count: (item) => (item === 'log' ? warchest.logs : 0),
+      take: (item, count) => {
+        if (item === 'log') warchest.logs -= count;
+      },
       finish: (result) => finished.push(result),
       onEvent: (event) => events.push(event),
     },
@@ -115,6 +125,7 @@ function siege({
       ...(plan && { plan }),
       ...(at !== undefined && { vantage: at }),
       ...(bellSpot !== undefined && { bellSpot }),
+      ...(!earn && { built: game.castle.vantages.map((_, index) => index) }),
     },
   );
   return { round, warchest, events, finished, logs };
@@ -319,6 +330,7 @@ describe('siege objectives', () => {
   it('checks each kind: the captain down, the rack broken, enough guards down', () => {
     const view = { captainDown: false, rackBroken: false, guardsDown: 2 };
     const battlement = {
+      id: 'x',
       kind: 'guards' as const,
       name: 'x',
       guards: 5,
@@ -328,9 +340,11 @@ describe('siege objectives', () => {
     };
     expect(objectiveProgress(battlement, view)).toEqual({ done: 2, needed: 3 });
     expect(objectiveDone(battlement, { ...view, guardsDown: 4 })).toBe(true);
-    expect(objectiveDone({ kind: 'captain' }, view)).toBe(false);
-    expect(objectiveDone({ kind: 'captain' }, { ...view, captainDown: true })).toBe(true);
-    expect(objectiveDone({ kind: 'rack' }, { ...view, rackBroken: true })).toBe(true);
+    expect(objectiveDone({ id: 'captain', kind: 'captain' }, view)).toBe(false);
+    expect(objectiveDone({ id: 'captain', kind: 'captain' }, { ...view, captainDown: true })).toBe(
+      true,
+    );
+    expect(objectiveDone({ id: 'rack', kind: 'rack' }, { ...view, rackBroken: true })).toBe(true);
   });
 });
 
@@ -452,7 +466,10 @@ describe('the siege round', () => {
 
   it('every objective done with no bell: won, and once it settles, 3 stars', () => {
     const plan = planWith(7, {
-      objectives: [{ kind: 'captain' }, { kind: 'rack' }],
+      objectives: [
+        { id: 'captain', kind: 'captain' },
+        { id: 'rack', kind: 'rack' },
+      ],
       captainWindow: 0,
       rack: 'spear_rack',
       guards: [],
@@ -1056,7 +1073,10 @@ describe('the alarm', () => {
     const objective = base.objectives.find((entry) => entry.kind === 'guards');
     if (objective?.kind !== 'guards') throw new Error('No battlement objective');
     const plan: RoundPlan = {
-      objectives: [{ kind: 'rack' }, { ...objective, kill: 1 }],
+      objectives: [
+        { id: 'rack', kind: 'rack' },
+        { ...objective, kill: 1 },
+      ],
       captainWindow: undefined,
       rack: 'spear_rack',
       guards: base.guards.map((guard) => ({ ...guard, objective: 1 })),
@@ -1284,6 +1304,211 @@ describe('the alarm', () => {
     expect(round.parts.some(isStandingGate)).toBe(false);
     expect(seesBell(round, LOW)).toBe(true);
     round.dispose();
+  });
+});
+
+describe('the open-yard bell', () => {
+  /** Where the hill's view starts: what's under the crosshair before it's turned. */
+  function hillOpening(round: SiegeRound): Vec3 {
+    const hill = data.castle.vantages[HILL];
+    if (!hill) throw new Error('No hill');
+    const [x, y, z] = hill.at;
+    const [lx, ly, lz] = hill.look;
+    const hit = round.rayHit(
+      { x, y, z },
+      { x: lx - x, y: ly - y, z: lz - z },
+      data.siege.feel.aimFallback,
+    );
+    if (!hit) throw new Error('Nothing under the hill’s crosshair');
+    return hit;
+  }
+
+  it('is out of the hill’s opening line of fire: the first aimed volley never breaks it', () => {
+    // Brandon, Nov 29: it stood in that line, and the first volley broke it about 1 round in 4.
+    let broken = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { round } = siege({ seed, bellSpot: 'open_yard', feel: QUIET, earn: true });
+      expect(round.vantage).toBe(HILL);
+      shoot(round, hillOpening(round), 'aimed', 300);
+      if (round.alarm === 'broken') broken++;
+      round.dispose();
+    }
+    expect(broken).toBe(0);
+  }, 60_000);
+
+  it('still takes only one aimed volley of its own, from the hill where it starts', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const { round } = siege({ seed, bellSpot: 'open_yard', feel: QUIET, earn: true });
+      expect(seesBell(round, HILL)).toBe(true);
+      shoot(round, bellMiddle(round), 'aimed', 300);
+      expect(round.alarm).toBe('broken');
+      round.dispose();
+    }
+  }, 60_000);
+});
+
+describe('spots you earn', () => {
+  const COST = WEAPON.build.count;
+
+  /** A round with the front battlement only needing one guard, and the rack: the low ground opens with it. */
+  function earning(logs = 0) {
+    const objective = data.siege.objectives.pool.find((entry) => entry.kind === 'guards');
+    if (objective?.kind !== 'guards') throw new Error('No battlement objective');
+    const plan = planWith(7, {
+      objectives: [
+        { id: 'rack', kind: 'rack' },
+        { ...objective, kill: 1 },
+      ],
+      captainWindow: undefined,
+      rack: 'spear_rack',
+    });
+    plan.guards = plan.guards.map((guard) => ({ ...guard, objective: 1 }));
+    return siege({ plan, feel: QUIET, earn: true, logs });
+  }
+
+  /** Brings down a lookout guard of the front battlement, from the hill. */
+  function clearFront(round: SiegeRound): void {
+    const guard = round.guards.findIndex((entry) => entry.slot?.kind === 'lookout');
+    const at = guardAt(round, guard);
+    shoot(round, { x: at.x, y: at.y + 0.3, z: at.z }, 'aimed', 120);
+    expect(round.guards[guard]?.down).toBe(true);
+  }
+
+  it('starts on the first spot, the others locked until what opens them is done', () => {
+    const { round, events, logs } = earning(COST * 3);
+    const front = round.plan.objectives.findIndex((entry) => entry.id === 'front_battlement');
+    expect(round.vantage).toBe(HILL);
+    expect(round.spotStatus(HILL)).toBe('built');
+    expect(round.spotStatus(LOW)).toBe('locked');
+    expect(round.spotStatus(TOWER)).toBe('locked');
+    expect(round.spotNeeds(LOW)).toEqual([front]);
+    // Locked: no moving there, and building takes nothing.
+    expect(round.setVantage(LOW)).toBe(false);
+    expect(round.build(LOW)).toBe('locked');
+    expect(round.spotStatus(LOW)).toBe('locked');
+    const start = logs.find((event) => event.type === 'siege.roundStart')?.data;
+    expect(start).toMatchObject({
+      vantage: 'hill',
+      build: { item: 'log', count: COST },
+      spots: [
+        { vantage: 'hill', status: 'built' },
+        { vantage: 'low', opens: ['front_battlement'], status: 'locked' },
+        { vantage: 'tower', opens: ['front_battlement'], status: 'locked' },
+      ],
+    });
+    // The front cleared: both open, told and logged once each.
+    clearFront(round);
+    expect(round.spotStatus(LOW)).toBe('open');
+    expect(round.spotStatus(TOWER)).toBe('open');
+    expect(round.spotNeeds(LOW)).toEqual([]);
+    expect(events.filter((event) => event.type === 'spotOpen')).toEqual([
+      { type: 'spotOpen', vantage: LOW },
+      { type: 'spotOpen', vantage: TOWER },
+    ]);
+    run(round, 120);
+    expect(logs.filter((event) => event.type === 'siege.spotOpen')).toHaveLength(2);
+    // Open isn't built: still no moving there until it is.
+    expect(round.setVantage(LOW)).toBe(false);
+    round.dispose();
+  });
+
+  it('builds with the warchest’s logs once, and never when it hasn’t enough', () => {
+    const short = earning(COST - 1);
+    clearFront(short.round);
+    expect(short.round.buildShort).toBe(1);
+    expect(short.round.build(LOW)).toBe('short');
+    expect(short.warchest.logs).toBe(COST - 1);
+    expect(short.round.spotStatus(LOW)).toBe('open');
+    expect(short.round.setVantage(LOW)).toBe(false);
+    expect(short.events.some((event) => event.type === 'built')).toBe(false);
+    expect(short.logs.find((event) => event.type === 'siege.build')?.data).toMatchObject({
+      vantage: 'low',
+      result: 'short',
+      cost: COST,
+      had: COST - 1,
+      left: COST - 1,
+    });
+    short.round.dispose();
+
+    const { round, warchest, events, logs } = earning(COST + 20);
+    clearFront(round);
+    expect(round.build(LOW)).toBe('built');
+    expect(warchest.logs).toBe(20);
+    expect(events).toContainEqual({ type: 'built', vantage: LOW });
+    // Built once: again takes nothing, and the tower still costs its own (more than is left).
+    expect(round.build(LOW)).toBe('already');
+    expect(warchest.logs).toBe(20);
+    expect(round.build(TOWER)).toBe('short');
+    expect(warchest.logs).toBe(20);
+    expect(round.spotStatus(LOW)).toBe('built');
+    // Now it can be shot from, and back and forth is free.
+    expect(round.setVantage(LOW)).toBe(true);
+    expect(round.setVantage(HILL)).toBe(true);
+    expect(round.setVantage(LOW)).toBe(true);
+    expect(warchest.logs).toBe(20);
+    expect(
+      logs.filter((event) => event.type === 'siege.build').map((event) => event.data?.result),
+    ).toEqual(['built', 'already', 'short']);
+    expect(logs.find((event) => event.type === 'siege.build')?.data).toMatchObject({
+      vantage: 'low',
+      result: 'built',
+      item: 'log',
+      cost: COST,
+      had: COST + 20,
+      left: 20,
+    });
+    round.withdraw();
+    expect(logs.find((event) => event.type === 'siege.end')?.data).toMatchObject({
+      built: ['hill', 'low'],
+    });
+    round.dispose();
+  });
+
+  it('Debug opens every spot at once, and building still costs its logs', () => {
+    const { round, warchest, logs } = earning(COST);
+    expect(round.spotStatus(LOW)).toBe('locked');
+    round.openSpots();
+    round.openSpots();
+    expect(round.spotStatus(LOW)).toBe('open');
+    expect(round.spotStatus(TOWER)).toBe('open');
+    expect(logs.filter((event) => event.type === 'siege.debugOpenSpots')).toHaveLength(1);
+    expect(round.build(TOWER)).toBe('built');
+    expect(warchest.logs).toBe(0);
+    expect(round.build(LOW)).toBe('short');
+    round.dispose();
+  });
+
+  it('an objective the round doesn’t ask for holds no spot shut', () => {
+    const plan = planWith(7, {
+      objectives: [{ id: 'rack', kind: 'rack' }],
+      captainWindow: undefined,
+      guards: [],
+      rack: 'spear_rack',
+    });
+    const { round } = siege({ plan, earn: true, logs: COST });
+    expect(round.spotStatus(LOW)).toBe('open');
+    expect(round.build(LOW)).toBe('built');
+    round.dispose();
+  });
+
+  it('replays exactly with spots built: the same seed, builds and shots, the same round', () => {
+    const play = () => {
+      const game = earning(COST * 2);
+      const { round } = game;
+      clearFront(round);
+      round.build(LOW);
+      round.setVantage(LOW);
+      shoot(round, { x: 0, y: 3, z: 19 }, 'aimed', 240);
+      round.withdraw();
+      const poses = round.guards.map((_, index) => round.guardPose(index, pose()));
+      const result = game.finished[0];
+      const left = game.warchest.logs;
+      round.dispose();
+      return { poses, result, left };
+    };
+    const first = play();
+    expect(first.left).toBe(COST);
+    expect(play()).toEqual(first);
   });
 });
 

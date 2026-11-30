@@ -25,9 +25,30 @@ export const siege = {
       pivotHeight: 1.2,
       muzzle: 1,
       spacing: 0.08,
+      // A guess (Brandon, Nov 29: "50? That's roughly one round of cutting game"): to tune against
+      // what a siege pays.
+      build: { item: 'log', count: 50 },
     },
   ],
   weapon: 'ballista',
+  // Spots you earn (Brandon, Nov 29). You're on one side of the castle: every round starts on the
+  // hill, its ballista already there. Clearing the front battlement opens the low ground outside
+  // the gate (and the siege tower), where a ballista is built and pushed into place.
+  spots: [
+    { vantage: 'hill', opens: [] },
+    { vantage: 'low', opens: ['front_battlement'], stand: 'cart' },
+    { vantage: 'tower', opens: ['front_battlement'], stand: 'tower' },
+  ],
+  // Your men walk up behind it and push it the last 10 m, at a walk (2.5 m/s): about 5 s, or a tap.
+  push: {
+    from: 10,
+    walkFrom: 4,
+    walkSeconds: 1.2,
+    pushSeconds: 4,
+    gap: 0.75,
+    behind: 0.45,
+    camera: { turn: 70, lift: 18, fov: 50, fill: 0.7 },
+  },
   // Just under the camera, out of its view: its spears come up from the bottom of the screen. At
   // the low ground (the camera 1.7 m up) it stands on the field.
   mount: { ahead: 0, below: 0.5 },
@@ -72,9 +93,10 @@ export const siege = {
   objectives: {
     count: 3,
     pool: [
-      { kind: 'captain' },
-      { kind: 'rack' },
+      { id: 'captain', kind: 'captain' },
+      { id: 'rack', kind: 'rack' },
       {
+        id: 'front_battlement',
         kind: 'guards',
         name: 'the front battlement',
         guards: 5,
@@ -123,6 +145,26 @@ export const siege = {
       character: 'captain',
       clips: { stand: 'lean', patrol: 'walk', hit: 'hit', down: 'die' },
     },
+    // What the ballista rides on at a spot you build (Kenney's Castle Kit, CC0): the ballista's
+    // own wheeled cart on the low ground, and a wheeled siege tower stretched up to the tower's
+    // spot, each turned so its front faces the castle.
+    stands: {
+      cart: {
+        model: 'models/kenney/castle/siege-ballista.glb',
+        size: [1.6, 1.3, 2.4],
+        turn: -90,
+        reach: false,
+      },
+      tower: {
+        model: 'models/kenney/castle/siege-tower.glb',
+        size: [6, 1, 7],
+        turn: -90,
+        reach: true,
+      },
+    },
+    // Your men wear the bare-headed and the woman's looks (no crew outfit yet), and push with the
+    // animation library's push.
+    crew: { looks: ['guard_bare', 'guard_woman'], clips: { walk: 'walk', push: 'push' } },
   },
   looks: {
     // As the stress test's blobs (opacity 0.45), stretched to each thing's footprint and a little
@@ -139,6 +181,7 @@ export const siege = {
         debrisSeconds: 1.3,
         dustShare: 1,
         maxPuffs: 160,
+        pushMen: 4,
       },
       // As the old siege's low tier (to tune from phone logs, siege.perf): no shadow pass (the
       // castle's low tier has none either), half the debris and gone sooner, and half the dust.
@@ -149,6 +192,7 @@ export const siege = {
         debrisSeconds: 0.9,
         dustShare: 0.5,
         maxPuffs: 60,
+        pushMen: 2,
       },
     },
   },
