@@ -6,6 +6,9 @@ const origin = `http://localhost:${String(port)}`;
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env.CI,
+  // Every test is its own page and save, so CI's shards split by test, not by file: a file of
+  // slow 3D tests (camp3d.spec.ts) no longer lands on one shard.
+  fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   // One browser per CI machine: two software-3D browsers on one runner's 4 cores slowed each
   // other's frames, and so every step, 2-3 times over, by what the other happened to run.

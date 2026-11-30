@@ -4,6 +4,7 @@ import { firemaking } from '../src/data/firemaking';
 import { stations } from '../src/data/stations';
 import { tuning } from '../src/data/tuning';
 import { XpCurve } from '../src/core/xp';
+import { testOpensFromCampTwice } from './campVisits';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -117,3 +118,6 @@ test('a level up opens a bigger rack, and a smaller one can still be picked', as
   await expect(spots).toHaveCount(first.spots);
   await expect(smaller).toHaveAttribute('aria-checked', 'true');
 });
+
+// Opened from the 3D camp twice in a row, it stays open and its round starts (#64's white screens).
+testOpensFromCampTwice('firemaking');
