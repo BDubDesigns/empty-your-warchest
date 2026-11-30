@@ -14,6 +14,7 @@ import {
   uiChip,
   uiPill,
   type ButtonOptions,
+  HintFold,
 } from '../../../app/ui';
 import { itemText } from '../../../app/itemText';
 import type { ScreenView } from '../../../app/screen';
@@ -21,7 +22,7 @@ import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
 import { STAVE_LENGTH, barkTextures, barkUvs, drawSplitGrain } from '../../../app/woodGrain';
-import type { EventLogger, Game, LiveTuning } from '../../../core';
+import type { EventLogger, Game, LiveTuning, StationHints } from '../../../core';
 import type { FiremakingFeel } from '../../../data';
 import {
   generateFire,
@@ -40,6 +41,8 @@ export interface Firemaking3DDeps {
   logger: EventLogger;
   feel: LiveTuning<FiremakingFeel>;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
@@ -419,6 +422,7 @@ export class Firemaking3DView implements ScreenView {
       this.#showNoStaves();
       return;
     }
+    this.#ui.hintFold.newRound();
     const level = game.level(this.#skill);
     this.#levelAtStart = level;
     const open = openRacks(rules, level);
@@ -1521,7 +1525,14 @@ export class Firemaking3DView implements ScreenView {
     const sizes = el('div', 'fm-sizes');
     sizes.setAttribute('role', 'radiogroup');
     sizes.setAttribute('aria-label', 'Rack size');
-    const hint = el('div', 'fm-hint ui-hint');
+    // Fades behind a ? after the first rounds; a flash and the no-logs warning always show.
+    const hintFold = new HintFold({
+      key: 'firemaking',
+      hints: this.#deps.hints,
+      className: 'fm-hint',
+      boxClass: 'fm-hint-box',
+    });
+    const hint = hintFold.hint;
     // The heat under each stave as bars, coloured by how each would come out at the best pull.
     const heat = el('div', 'ui-panel fm-heat');
     heat.setAttribute('aria-label', 'Heat under each stave');
@@ -1567,7 +1578,16 @@ export class Firemaking3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(streak, fitTray(sizes, 'fm-dock'), grab, hint, heat, spots, controls, card);
+    root.append(
+      streak,
+      fitTray(sizes, 'fm-dock'),
+      grab,
+      hintFold.root,
+      heat,
+      spots,
+      controls,
+      card,
+    );
     this.#element.append(root);
     return {
       spot,
@@ -1576,6 +1596,7 @@ export class Firemaking3DView implements ScreenView {
       streak,
       sizes,
       hint,
+      hintFold,
       heat,
       heatBars,
       heatMarks,
@@ -1711,10 +1732,11 @@ export class Firemaking3DView implements ScreenView {
       done: '',
     };
     const flash = this.#flashText;
-    ui.hint.textContent =
-      flash && performance.now() < flash.until ? flash.text : (hints[phase] ?? '');
+    const flashing = flash !== undefined && performance.now() < flash.until;
+    ui.hint.textContent = flash && flashing ? flash.text : (hints[phase] ?? '');
+    ui.hintFold.keep(flashing || (phase === 'plan' && logsLeft + round.logsPlaced === 0));
     // While it cooks the hint moves up top, clear of the handle.
-    ui.hint.dataset.phase = phase;
+    ui.hintFold.root.dataset.phase = phase;
     // The grab ring round the handle while it cooks.
     const cooking = phase === 'cook';
     ui.grab.hidden = !cooking;

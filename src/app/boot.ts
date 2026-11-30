@@ -2,14 +2,17 @@ import {
   EventLogger,
   Game,
   GraphicsSettings,
+  hintSettingChoice,
   MemorySink,
   openIndexedDbSink,
   SaveStore,
+  StationHints,
   localStorageStore,
   systemClock,
   WorkClock,
   type Clock,
   type EventSink,
+  type HintSetting,
   type LiveChoice,
   type LiveTuning,
 } from '../core';
@@ -89,6 +92,8 @@ export interface Booted {
     treeStyle: LiveChoice<TreeStyleSetting>;
     scenery: LiveChoice<SceneryDetail>;
     vibration: LiveChoice<Vibration>;
+    /** Settings → Hints (in Debug → Options until there's a Settings screen). */
+    hints: LiveChoice<HintSetting>;
     runnerSpears: LiveChoice<SpearSource>;
     runnerLift: LiveChoice<LiftMode>;
     warTent: LiveChoice<WarTent>;
@@ -97,6 +102,8 @@ export interface Booted {
     siegeBellSpot: LiveChoice<BellSpotSetting>;
   };
   haptics: Haptics;
+  /** Hints that fade: each station's rounds, and whether its how-to hint shows or waits behind a ?. */
+  hints: StationHints;
   /** The graphics tier (high or low) every 3D screen draws at; Debug → Graphics. */
   graphics: GraphicsSettings;
   /** Which clearing each woodcutting round plays. */
@@ -182,6 +189,7 @@ export async function bootGame(buildLabel: string): Promise<Booted> {
     treeStyle: treeStyleChoice(localStorageStore()),
     scenery: sceneryChoice(localStorageStore()),
     vibration: vibrationChoice(localStorageStore()),
+    hints: hintSettingChoice(localStorageStore()),
     runnerSpears: spearSourceChoice(localStorageStore()),
     runnerLift: liftModeChoice(localStorageStore()),
     warTent: warTentChoice(localStorageStore()),
@@ -190,6 +198,7 @@ export async function bootGame(buildLabel: string): Promise<Booted> {
     siegeBellSpot: bellSpotChoice(data.castle.anchors.bellSpots, localStorageStore()),
   };
   const haptics = new Haptics(choices.vibration);
+  const hints = new StationHints(game, choices.hints, logger);
   const graphics = new GraphicsSettings(data.graphics, localStorageStore(), logger, deviceHints());
   const clearings = new ClearingPicker(game, logger);
   const fastFall = fastFallChoice(localStorageStore());
@@ -202,6 +211,7 @@ export async function bootGame(buildLabel: string): Promise<Booted> {
     feel,
     choices,
     haptics,
+    hints,
     graphics,
     clearings,
     fastFall,
