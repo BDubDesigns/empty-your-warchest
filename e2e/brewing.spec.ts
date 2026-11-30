@@ -4,6 +4,7 @@ import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 import { loadGameData } from '../src/data';
 import { bestAnswer, everyMix, hexToLab } from '../src/stations/brewing';
+import { testOpensFromCampTwice } from './campVisits';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -196,3 +197,6 @@ test('says when 3 stars goes out of reach, and the ladle frees room', async ({ p
   expect(Number(await screen.getAttribute('data-fill'))).toBeCloseTo(fill - scooped, 1);
   expect(errors).toEqual([]);
 });
+
+// Opened from the 3D camp twice in a row, it stays open and its round starts (#64's white screens).
+testOpensFromCampTwice('brewing');

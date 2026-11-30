@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { stations } from '../src/data/stations';
+import { testOpensFromCampTwice } from './campVisits';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -235,3 +236,6 @@ test('a missed tutorial try says so, stands its tree back up and lets you go aga
   await expect(page.locator('.warchest-hud')).toHaveAttribute('data-count', '0');
   expect(errors).toEqual([]);
 });
+
+// Opened from the 3D camp twice in a row, it stays open and its round starts (#64's white screens).
+testOpensFromCampTwice('woodcutting3d');
