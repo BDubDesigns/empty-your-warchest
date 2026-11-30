@@ -20,6 +20,7 @@ import {
   uiChip,
   uiPill,
   type ButtonOptions,
+  HintFold,
 } from '../../../app/ui';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
 import type { LevelReveal } from '../../../app/levelReveal';
@@ -35,6 +36,7 @@ import type {
   GraphicsTier,
   LiveChoice,
   LiveTuning,
+  StationHints,
 } from '../../../core';
 import {
   characterFiles,
@@ -81,6 +83,8 @@ export interface Siege3DDeps {
   /** The graphics tier: what the siege draws (shadows, debris, dust). Calm frames feed its pick. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Leaves the station (the card's Back to camp). */
@@ -677,6 +681,7 @@ export class Siege3DView implements ScreenView {
     } catch (error) {
       this.#deps.logger.log('siege.castleFailed', { tier, error: String(error) });
       this.#ui.hint.textContent = `Couldn't build the castle: ${String(error)}`;
+      this.#ui.hintFold.keep(true);
       return;
     } finally {
       this.#rebuilding = false;
@@ -692,6 +697,7 @@ export class Siege3DView implements ScreenView {
     this.#endRound();
     if (!this.#castle) return;
     this.#ui.card.hidden = true;
+    this.#ui.hintFold.newRound();
     this.#finished = undefined;
     const weapon = siegeWeapon(rules);
     const aimed = aimedVolley(weapon, game.level(weapon.skill));
@@ -2144,7 +2150,15 @@ export class Siege3DView implements ScreenView {
     objectives.setAttribute('aria-label', 'Objectives');
     const title = el('div', 'sg-title');
     title.hidden = true;
-    const hint = el('div', 'sg-hint ui-hint');
+    // How to aim fades behind a ? after the first rounds; building the castle and out of spears
+    // always show. (The objectives are the round's goals, not a hint: they always show.)
+    const hintFold = new HintFold({
+      key: 'siege',
+      hints: this.#deps.hints,
+      className: 'sg-hint',
+      boxClass: 'sg-hint-box',
+    });
+    const hint = hintFold.hint;
     const controls = el('div', 'sg-controls');
     const extras = el('div', 'sg-extras');
     const modes = el('div', 'sg-modes');
@@ -2230,7 +2244,7 @@ export class Siege3DView implements ScreenView {
     // Up top, stacked under the level bar: the vantage points, the throws (or the timer), and
     // the objectives.
     hud.top.append(scrollTray(vantages).tray, status, timer, objectives);
-    hud.hint.append(hint);
+    hud.hint.append(hintFold.root);
     hud.actions.append(controls);
     root.append(crosshair, title, hud.root, card);
     // Withdraw's confirm: the shared ask card, saying what ending now keeps, with Keep fighting (the
@@ -2246,6 +2260,7 @@ export class Siege3DView implements ScreenView {
       objectives,
       title,
       hint,
+      hintFold,
       controls,
       actions: hud.actions,
       modeButtons,
@@ -2344,6 +2359,7 @@ export class Siege3DView implements ScreenView {
       ui.actions.hidden = ui.status.hidden = ui.objectives.hidden = true;
       if (this.#rebuilding) ui.hint.textContent = 'Building the castle…';
       ui.hint.hidden = false;
+      ui.hintFold.keep(true);
       return;
     }
     const title = this.#title;
@@ -2429,6 +2445,8 @@ export class Siege3DView implements ScreenView {
           : '';
     if (ui.hint.textContent !== hint) ui.hint.textContent = hint;
     ui.hint.hidden = !ui.card.hidden;
+    const howTo = !this.#rebuilding && phase === 'aim' && !(left < 1 && !round.reloading);
+    ui.hintFold.keep(!howTo);
   }
 
   /**

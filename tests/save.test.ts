@@ -51,6 +51,7 @@ const state: GameState = {
     fletching: 1,
     farming: 1,
   },
+  hintRounds: { woodcutting3d: 4, firemaking: 1 },
 };
 
 function discardReason(result: LoadResult): string {
@@ -100,7 +101,23 @@ describe('save/load', () => {
       farm: { minutes: 0, plots: [] },
       done: [],
       revealed: {},
+      hintRounds: {},
     });
+  });
+
+  it('loads a save from before hints faded as no rounds played anywhere', () => {
+    const { store, saves } = setup();
+    const older: Partial<GameState> = { ...state };
+    delete older.hintRounds;
+    store.set('warchest.save', JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: older }));
+    expect(saves.load()).toEqual({ status: 'loaded', state: { ...state, hintRounds: {} } });
+  });
+
+  it('discards a save whose hint rounds do not fit', () => {
+    const { store, saves } = setup();
+    const bad = { ...state, hintRounds: { firemaking: -1 } };
+    store.set('warchest.save', JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: bad }));
+    expect(saves.load().status).toBe('discarded');
   });
 
   it('loads a save from before the level-up reveal as revealed up to its levels', () => {

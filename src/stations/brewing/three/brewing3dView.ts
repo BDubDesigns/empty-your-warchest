@@ -14,6 +14,7 @@ import {
   uiCard,
   uiChip,
   type ButtonOptions,
+  HintFold,
 } from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
@@ -21,7 +22,7 @@ import { stickerOutline } from '../../../app/sticker';
 import { releaseContext, restoreContext } from '../../../app/trouble';
 import { WarchestHud, pieceModel, type Deposit, type ScreenPoint } from '../../../app/warchestHud';
 import type { LevelReveal } from '../../../app/levelReveal';
-import type { EventLogger, Game, LiveTuning } from '../../../core';
+import type { EventLogger, Game, LiveTuning, StationHints } from '../../../core';
 import type { BrewingFeel, ItemLook } from '../../../data';
 import { adviceText, offBy } from '../logic/advice';
 import { BrewRound, WATER, type BrewEvent, type BrewResult, type ShelfEntry } from '../logic/brew';
@@ -34,6 +35,8 @@ export interface Brewing3DDeps {
   logger: EventLogger;
   feel: LiveTuning<BrewingFeel>;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
@@ -333,6 +336,7 @@ export class Brewing3DView implements ScreenView {
     this.#ui.target.style.background = labToHex(this.#round.target);
     this.#element.dataset.target = labToHex(this.#round.target);
     this.#buildShelf(this.#round);
+    this.#ui.hintFold.newRound();
     // The pot starts framed (the hint is in place first, as its top is the band's bottom).
     this.#updateUi();
     this.#settleCamera();
@@ -1124,7 +1128,15 @@ export class Brewing3DView implements ScreenView {
     mapBox.append(mapRow, mapRing, mapBest);
     swatches.append(targetBox, mapBox);
     recipe.append(cardName, swatches);
-    const hint = el('div', 'br-hint ui-hint');
+    // Fades behind a ? after the first rounds; a flash, a full pot and rings out of reach always
+    // show.
+    const hintFold = new HintFold({
+      key: 'brewing',
+      hints: this.#deps.hints,
+      className: 'br-hint',
+      boxClass: 'br-hint-box',
+    });
+    const hint = hintFold.hint;
     // Where a dragged ingredient goes in: the pot on screen, shown while dragging.
     const zone = el('div', 'br-zone');
     zone.hidden = true;
@@ -1174,7 +1186,7 @@ export class Brewing3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.replaceChildren(cardStars, cardTitle, cardSwatches, cardText, cardButtons);
     card.hidden = true;
-    root.append(recipe, zone, hint, fitTray(shelf, 'br-dock'), controls, card);
+    root.append(recipe, zone, hintFold.root, fitTray(shelf, 'br-dock'), controls, card);
     this.#element.append(root);
     return {
       jar,
@@ -1187,6 +1199,7 @@ export class Brewing3DView implements ScreenView {
       mapRing,
       mapBest,
       hint,
+      hintFold,
       zone,
       shelf,
       fillBar,
@@ -1544,6 +1557,7 @@ export class Brewing3DView implements ScreenView {
     ui.ladleCount.textContent = ` ×${String(round.ladlesLeft)}`;
     const unmixed = round.unmixed;
     const best = round.bestStars;
+    const outOfReach = round.fill > 0 && unmixed <= 0.15 && best < 3 && round.canLadle;
     const hint =
       round.fill === 0
         ? 'Drag ingredients from the shelf into the pot. Get your pot into the rings on the map'
@@ -1555,8 +1569,9 @@ export class Brewing3DView implements ScreenView {
               ? 'The pot is full. Bottle it when you’re happy'
               : 'Too light? Ash darkens. Too dark? Water lightens. The map’s dim parts are out of reach';
     const flash = this.#flashText;
-    ui.hint.textContent =
-      flash && performance.now() < flash.until ? flash.text : brewing ? hint : '';
+    const flashing = flash !== undefined && performance.now() < flash.until;
+    ui.hint.textContent = flash && flashing ? flash.text : brewing ? hint : '';
+    ui.hintFold.keep(flashing || outOfReach || (round.fill > 0 && round.full));
     // For the e2e test.
     this.#element.dataset.fill = formatFill(round.fill);
     this.#element.dataset.unmixed = unmixed.toFixed(2);

@@ -21,6 +21,11 @@ export interface GameState {
    * to show), by skill id. A skill missing here counts as revealed up to its level when loaded.
    */
   revealed: Record<string, number>;
+  /**
+   * Rounds started at each station, by its hint key (see core/hints.ts): a station's how-to hint
+   * shows in full for its first few, then waits behind a ?.
+   */
+  hintRounds: Record<string, number>;
 }
 
 export function newGameState(data: GameData, now: number): GameState {
@@ -32,5 +37,6 @@ export function newGameState(data: GameData, now: number): GameState {
     farm: newFarm(),
     done: [],
     revealed: {},
+    hintRounds: {},
   };
 }

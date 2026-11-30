@@ -6,7 +6,13 @@ import type { Haptics } from '../../../app/haptics';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
-import { Rng, type EventLogger, type Game, type LiveTuning } from '../../../core';
+import {
+  Rng,
+  type EventLogger,
+  type Game,
+  type LiveTuning,
+  type StationHints,
+} from '../../../core';
 import type { SplittingFeel, SplittingLog } from '../../../data';
 import { generateLog } from '../logic/generate';
 import {
@@ -42,6 +48,7 @@ import {
   uiPill,
   uiStarMeter,
   type ButtonOptions,
+  HintFold,
 } from '../../../app/ui';
 import { REVEAL_WORDING, RevealCard, revealBestRow, revealButton } from '../../../app/reveal';
 import type { LevelReveal } from '../../../app/levelReveal';
@@ -51,6 +58,8 @@ export interface Splitting3DDeps {
   logger: EventLogger;
   feel: LiveTuning<SplittingFeel>;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
@@ -424,6 +433,7 @@ export class Splitting3DView implements ScreenView {
     const heads = openHeads(rules, level);
     const log = tutorial ? rules.tutorialLog : generateLog(rules, seed, heads);
     this.#log = log;
+    this.#ui.hintFold.newRound();
     this.#round = new SplittingRound(
       log,
       {
@@ -1594,7 +1604,14 @@ export class Splitting3DView implements ScreenView {
     const stars = meter.root;
     const starIcons = meter.icons;
     const starText = meter.text;
-    const hint = el('div', 'sp-hint ui-hint');
+    // Fades behind a ? after the first rounds; the practice log's lesson always shows.
+    const hintFold = new HintFold({
+      key: 'splitting',
+      hints: this.#deps.hints,
+      className: 'sp-hint',
+      boxClass: 'sp-hint-box',
+    });
+    const hint = hintFold.hint;
     // The plan as a sum: staves × each grain kept (cut ones struck through) = what the log makes.
     const sum = el('div', 'ui-panel sp-sum');
     const picker = el('div', 'sp-picker');
@@ -1680,7 +1697,7 @@ export class Splitting3DView implements ScreenView {
     ghost.append(ghostText, ghostDone);
     ghost.hidden = true;
     card.hidden = true;
-    hud.hint.append(hint);
+    hud.hint.append(hintFold.root);
     hud.readout.append(sum);
     hud.selector.append(picker);
     root.append(logName, stars, turn, hud.root, flashes.element, card, ghost);
@@ -1692,6 +1709,7 @@ export class Splitting3DView implements ScreenView {
       starIcons,
       starText,
       hint,
+      hintFold,
       sum,
       picker,
       selector: hud.selector,
@@ -1802,6 +1820,7 @@ export class Splitting3DView implements ScreenView {
       done: '',
     };
     ui.hint.textContent = hints[kind] ?? '';
+    ui.hintFold.keep(practice && kind === 'plan');
     const phaseNow = round.phase;
     const pump = phaseNow.kind === 'pump' ? phaseNow.pump : undefined;
     const degrees = Math.round(round.rotation / DEG);

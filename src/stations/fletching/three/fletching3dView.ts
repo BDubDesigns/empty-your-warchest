@@ -15,6 +15,7 @@ import {
   uiPill,
   type ButtonOptions,
   type FlashTone,
+  HintFold,
 } from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
@@ -22,7 +23,14 @@ import { releaseContext, restoreContext } from '../../../app/trouble';
 import { WarchestHud, type ScreenPoint } from '../../../app/warchestHud';
 import type { LevelReveal } from '../../../app/levelReveal';
 import { textureBytes } from '../../../bench/logic/stats';
-import type { EventLogger, Game, GraphicsSettings, GraphicsTier, LiveTuning } from '../../../core';
+import type {
+  EventLogger,
+  Game,
+  GraphicsSettings,
+  GraphicsTier,
+  LiveTuning,
+  StationHints,
+} from '../../../core';
 import type { Fletching, FletchingFeel } from '../../../data';
 import { TreeLine } from '../../archery/three/scenery';
 import {
@@ -43,6 +51,8 @@ export interface Fletching3DDeps {
   /** The graphics tier: how sharp, shadows, feathers and trees. Calm frames feed it. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
@@ -358,6 +368,8 @@ export class Fletching3DView implements ScreenView {
     this.#pose.position.y -= 0.12;
     this.#moveTo('hold');
     this.#ui.hint.hidden = false;
+    this.#ui.hintFold.newRound();
+    if (this.#deps.game.hasDone('tutorial.fletching')) this.#ui.hintFold.learned();
     this.#shown = '';
     this.#updateUi();
   }
@@ -737,7 +749,7 @@ export class Fletching3DView implements ScreenView {
       pointer.pull = Math.max(event.clientY - pointer.startY, 0) / feel.dipPx;
       if (pointer.pull >= 1 && round.arrow.step === 'shaft') {
         round.dip();
-        this.#ui.hint.hidden = true;
+        this.#ui.hintFold.learned();
         if (!this.#deps.game.hasDone('tutorial.fletching')) {
           this.#deps.game.markDone('tutorial.fletching');
         }
@@ -866,7 +878,15 @@ export class Fletching3DView implements ScreenView {
     // The made batch's count, big, as it goes to the chest.
     const count = el('div', 'fl-count');
     count.hidden = true;
-    const hint = el('div', 'fl-hint ui-hint ui-hint-pulse');
+    // Until your first dip ever, then it waits behind a ? (it also fades after the first rounds);
+    // short of feathers, it always says so.
+    const hintFold = new HintFold({
+      key: 'fletching',
+      hints: this.#deps.hints,
+      className: 'fl-hint ui-hint-pulse',
+      boxClass: 'fl-hint-box',
+    });
+    const hint = hintFold.hint;
     hint.hidden = true;
     const tools = el('div', 'fl-tools');
     const bare = button(
@@ -915,7 +935,7 @@ export class Fletching3DView implements ScreenView {
       fitTray(sizes, 'fl-dock'),
       flash.element,
       count,
-      hint,
+      hintFold.root,
       tools,
       card,
     );
@@ -930,6 +950,7 @@ export class Fletching3DView implements ScreenView {
       flash,
       count,
       hint,
+      hintFold,
       tools,
       bare,
       bucket,
@@ -1059,12 +1080,13 @@ export class Fletching3DView implements ScreenView {
       ui.supplies.hidden = supplies === '';
       ui.sizes.hidden = step !== 'shaft';
       ui.hint.textContent = hint;
-      // The hint stays for the first dip, and always when it's short of feathers.
-      ui.hint.hidden =
-        hint === '' ||
-        (this.#deps.game.hasDone('tutorial.fletching') &&
-          !(step === 'feathers' && !round?.canFletch) &&
-          !(step === 'shaft' && round?.bareOnly));
+      // The hint stays in full for the first dip (then waits behind its ?), and always when it's
+      // short of feathers.
+      ui.hint.hidden = hint === '';
+      ui.hintFold.keep(
+        (step === 'feathers' && round?.canFletch === false) ||
+          (step === 'shaft' && round?.bareOnly === true),
+      );
       ui.tools.hidden = step !== 'shaft' && step !== 'feathers';
       ui.bucket.hidden = step !== 'feathers';
       ui.bucket.disabled = !round?.canBucket;

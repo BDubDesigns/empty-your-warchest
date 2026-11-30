@@ -2,6 +2,8 @@
  * Panel (panel.ts): the small pieces of wood that sit on the scene and say something.
  *   .ui-panel   the shared face: dark stained wood, a gold edge, cream words.
  *   .ui-hint    a line or two of help, as wide as its words (empty, it shows nothing).
+ *   .ui-hint-fold  a hint that fades (hintFold.ts): the hint, and a small ? at its right end
+ *               once it's tucked away (data-fold: full, tucked, or open with the ? pressed in).
  *   .ui-pill    one line, round ends: a status, a count, a streak (.ui-pill-hot), a countdown
  *               (.ui-pill-danger); .ui-pill-sm for a quiet second line, .ui-pill-lg for a big
  *               readout.
@@ -78,6 +80,47 @@
   border-color: var(--danger-light);
   color: var(--brass-light);
   font-weight: 700;
+}
+
+/*
+ * A hint that fades: a row as wide as the place the station gives it. In full, the hint alone,
+ * centred. Tucked, only the ? at the right end, clear of the scene's middle. Brought back, the
+ * hint centred again with the ? at its right and room as wide kept on its left.
+ */
+.ui-hint-fold {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: center;
+  align-items: center;
+  gap: var(--hud-gap);
+  min-width: 0;
+  pointer-events: none;
+}
+
+.ui-hint-fold[hidden],
+.ui-hint[data-tucked='true'] {
+  display: none;
+}
+
+.ui-hint-fold > .ui-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-inline: 0;
+}
+
+.ui-hint-fold[data-fold='tucked'] {
+  justify-content: flex-end;
+}
+
+.ui-hint-fold[data-fold='open']::before {
+  content: '';
+  flex: 0 0 var(--size-button-sm);
+}
+
+.ui-hint-fold > .ui-hint-ask {
+  flex: 0 0 auto;
 }
 
 @keyframes ui-pulse {

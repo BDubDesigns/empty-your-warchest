@@ -18,6 +18,7 @@ import {
   uiPill,
   type ButtonOptions,
   type FlashTone,
+  HintFold,
 } from '../../../app/ui';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar } from '../../../app/skillBar';
@@ -45,6 +46,7 @@ import {
   type LiveTuning,
   type Planting,
   type WorkClock,
+  type StationHints,
 } from '../../../core';
 import type { Crop, Farming, FarmingFeel } from '../../../data';
 import { TreeLine } from '../../archery/three/scenery';
@@ -77,6 +79,8 @@ export interface Farming3DDeps {
   /** The graphics tier: how sharp, shadows, soil detail, trees and clods. Calm frames feed it. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
@@ -588,6 +592,7 @@ export class Farming3DView implements ScreenView {
         this.#onRound(event);
       },
     });
+    this.#ui.hintFold.newRound();
     this.#beginFocus(plot, 'round');
     this.#tools.use('shovel');
   }
@@ -1359,7 +1364,14 @@ export class Farming3DView implements ScreenView {
     // Floating words over the scene (the kit's flash).
     const flash = new Flashes('fa-flash');
     const tags = el('div', 'fa-tags');
-    const hint = el('div', 'fa-hint ui-hint');
+    // Fades behind a ? after the first rounds at a plot; digging too deep and no seeds always show.
+    const hintFold = new HintFold({
+      key: 'farming',
+      hints: this.#deps.hints,
+      className: 'fa-hint',
+      boxClass: 'fa-hint-box',
+    });
+    const hint = hintFold.hint;
     // The bottom of the HUD in the kit's zones: the hint, Sow or Done, then the tools' or the
     // seeds' tray along the bottom.
     const hud = hudLayout('fa-hud');
@@ -1419,7 +1431,7 @@ export class Farming3DView implements ScreenView {
     const seedRow = el('div', 'fa-seed-row');
     const seeds = scrollTray(seedRow).tray;
     seeds.classList.add('fa-seed-dock', 'fa-seeds');
-    hud.hint.append(hint);
+    hud.hint.append(hintFold.root);
     hud.bottom.append(toolTray, seeds);
     const seedButtons = this.#rules.crops.map((crop) => {
       const seed = chip('', 'fa-seed', () => {
@@ -1475,6 +1487,7 @@ export class Farming3DView implements ScreenView {
         }
       >(),
       hint,
+      hintFold,
       goRow,
       toolButtons,
       toolTray,
@@ -1523,6 +1536,8 @@ export class Farming3DView implements ScreenView {
     let meter: { fill: number; mark: number | undefined; tone: string } | undefined;
     let status = '';
     let hint = '';
+    /** The words must be read: a warning, not how to play. */
+    let keep = false;
     const sweep = mode === 'round' ? round?.sweep : mode === 'rewater' ? rewater?.sweep : undefined;
     if (mode === 'round' && round) {
       const dig = round.dig;
@@ -1534,6 +1549,7 @@ export class Farming3DView implements ScreenView {
       this.#markActive();
       if (round.phase === 'dig') {
         status = `${round.crop.icon} Dig to the ring`;
+        keep = dig.state === 'over';
         hint =
           dig.state === 'over'
             ? 'Too deep: pick the boot and hold to kick dirt back'
@@ -1566,6 +1582,7 @@ export class Farming3DView implements ScreenView {
       hint = 'Sweep the can over the mound · soak it evenly';
     } else if (mode === 'farm') {
       // Every plot growing: no hint, the plots' countdowns say it all.
+      keep = ripe === 0 && empty > 0 && seedsLeft === 0;
       hint =
         ripe > 0
           ? 'Swipe across the ripe crops to harvest'
@@ -1615,6 +1632,7 @@ export class Farming3DView implements ScreenView {
     ui.meter.hidden = meter === undefined;
     ui.hint.textContent = hint;
     ui.hint.hidden = mode === 'card' || hint === '';
+    ui.hintFold.keep(keep);
     for (const toolButton of ui.toolButtons) {
       toolButton.hidden = !digging;
       const on = toolButton.dataset.tool === round?.dig.tool;

@@ -30,3 +30,4 @@ export {
 } from './card';
 export { Flashes, type FlashTone, type FlashOptions } from './flash';
 export { uiSign, setSign, aimSign, type Sign, type SignText } from './sign';
+export { HintFold, type HintFoldOptions, type HintSource } from './hintFold';

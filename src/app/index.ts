@@ -119,6 +119,7 @@ export async function startApp(): Promise<void> {
         booted.choices.treeStyle,
         booted.choices.scenery,
         booted.choices.vibration,
+        booted.choices.hints,
         booted.choices.warTent,
         booted.choices.siegeGhost,
         booted.choices.siegeHitBoxes,
@@ -146,8 +147,19 @@ export async function startApp(): Promise<void> {
     showFatal(error);
     return;
   }
-  const { game, logger, clock, feel, choices, haptics, graphics, clearings, fastFall, work } =
-    booted;
+  const {
+    game,
+    logger,
+    clock,
+    feel,
+    choices,
+    haptics,
+    hints,
+    graphics,
+    clearings,
+    fastFall,
+    work,
+  } = booted;
 
   // The workers' work is done at the camp only, so they never use what a station has out. What
   // they make waits on their stations' piles until it's collected.
@@ -288,6 +300,7 @@ export async function startApp(): Promise<void> {
           graphics,
           scenery: choices.scenery,
           haptics,
+          hints,
           levelReveal,
           clearings,
           fastFall,
@@ -308,6 +321,7 @@ export async function startApp(): Promise<void> {
           logger,
           feel: feel.splitting,
           haptics,
+          hints,
           levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
@@ -325,6 +339,7 @@ export async function startApp(): Promise<void> {
           logger,
           feel: feel.firemaking,
           haptics,
+          hints,
           levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
@@ -342,6 +357,7 @@ export async function startApp(): Promise<void> {
           logger,
           feel: feel.brewing,
           haptics,
+          hints,
           levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
@@ -360,6 +376,7 @@ export async function startApp(): Promise<void> {
           feel: feel.archery,
           graphics,
           haptics,
+          hints,
           levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
@@ -378,6 +395,7 @@ export async function startApp(): Promise<void> {
           feel: feel.fletching,
           graphics,
           haptics,
+          hints,
           levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
@@ -398,6 +416,7 @@ export async function startApp(): Promise<void> {
           feel: feel.farming,
           graphics,
           haptics,
+          hints,
           levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
@@ -419,6 +438,7 @@ export async function startApp(): Promise<void> {
           bellSpot: choices.siegeBellSpot,
           graphics,
           haptics,
+          hints,
           levelReveal,
           onLeave: run((): Promise<void> => navigation.back()),
         });
