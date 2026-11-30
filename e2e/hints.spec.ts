@@ -91,7 +91,7 @@ test('a station shows its hint in full for its first rounds, with a × and no ?'
   expect(frame.height).toBeGreaterThanOrEqual(40);
 });
 
-test('a tap on the × or anywhere on the hint tucks it for the round, and the ? brings it back', async ({
+test('a tap on the × tucks the hint for the round (its body is touch-through), and the ? brings it back', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -111,17 +111,23 @@ test('a tap on the × or anywhere on the hint tucks it for the round, and the ? 
   await expect(ask(page)).toBeHidden();
   await expect(close(page)).toBeVisible();
   expect(await hintHeight(page)).toBe(first);
-  // A tap on the hint's words tucks it again, and never reaches the scene under it.
+  // The hint's body is touch-through: a tap on it reaches the scene (a canvas gets a pointerdown)
+  // and doesn't tuck it. Only the × does.
   await page.evaluate(() => {
     const w = window as unknown as { canvasDowns: number };
     w.canvasDowns = 0;
     for (const canvas of document.querySelectorAll('canvas'))
       canvas.addEventListener('pointerdown', () => (w.canvasDowns += 1));
   });
-  await hint(page).tap();
-  expect(
-    await page.evaluate(() => (window as unknown as { canvasDowns: number }).canvasDowns),
-  ).toBe(0);
+  const body = await hint(page).boundingBox();
+  if (!body) throw new Error('No hint');
+  await page.touchscreen.tap(body.x + body.width * 0.3, body.y + body.height / 2);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { canvasDowns: number }).canvasDowns))
+    .toBeGreaterThan(0);
+  await expect(hint(page)).toBeVisible();
+  await expect(ask(page)).toBeHidden();
+  await close(page).tap();
   await expect(hint(page)).toBeHidden();
   await expect(ask(page)).toBeVisible();
   expect(errors).toEqual([]);

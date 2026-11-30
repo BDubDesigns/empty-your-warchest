@@ -58,8 +58,7 @@ async function shoot(page: Page) {
   const box = await page.locator('#screen-archery3d canvas').first().boundingBox();
   if (!box) throw new Error('No archery canvas');
   const x = box.x + box.width / 2;
-  // Above the hint, which takes a drag that starts on it (it must not aim the bow).
-  const y = box.y + box.height * 0.3;
+  const y = box.y + box.height * 0.6;
   const session = await page.context().newCDPSession(page);
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   for (let step = 1; step <= 6; step++) {

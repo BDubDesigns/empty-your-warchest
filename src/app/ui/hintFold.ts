@@ -31,9 +31,9 @@ export interface HintFoldOptions {
 /**
  * A hint that fades (panel.css): the kit's hint with a small × in its top-right corner, and a
  * small ? beside it when it's tucked. For a station's first few rounds the hint shows in full; then
- * it's tucked behind the ?, at the box's right end. A tap anywhere on the hint (or its ×) tucks it
- * for the rest of the round, whenever it's in the way, and a tap on the ? brings it back, in full
- * width, with no ? beside it. The next round follows the rules again. Words that must be read (a
+ * it's tucked behind the ?, at the box's right end. A tap on the × tucks it for the
+ * rest of the round, whenever it's in the way (the hint's body lets taps and drags through to the
+ * scene), and a tap on the ? brings it back, in full width, with no ? beside it. The next round follows the rules again. Words that must be read (a
  * lesson, a warning, a status) are `keep`: they show in full whatever the round count, with no ×.
  * The station places `root` and writes `hint` as before (its text, `hidden`, its classes); the
  * fold follows what it says.
@@ -47,7 +47,7 @@ export class HintFold {
   readonly ask: HTMLButtonElement;
   /** The ×: a small kit mark on the hint's corner, in a 40 px touch area. */
   readonly close: HTMLButtonElement;
-  /** Holds the hint and its ×, and takes a tap on the hint (so it never reaches the scene). */
+  /** Holds the hint and its ×, so the × sits on the hint's corner. */
   readonly #face: HTMLElement;
   readonly #key: string;
   readonly #hints: HintSource;
@@ -77,13 +77,6 @@ export class HintFold {
       onTap: () => {
         this.#dismiss('close');
       },
-    });
-    // The × is a button in its own right: its tap is its own, not also a tap on the hint.
-    this.close.addEventListener('click', (event) => {
-      event.stopPropagation();
-    });
-    this.#face.addEventListener('click', () => {
-      this.#dismiss('tap');
     });
     this.#face.append(this.hint, this.close);
     this.ask = uiButton('?', {
@@ -157,7 +150,7 @@ export class HintFold {
     this.#unlisten();
   }
 
-  /** The player tucked the hint by hand (its ×, or a tap on it): it stays tucked for the round. */
+  /** The player tucked the hint by hand (its ×): it stays tucked for the round. */
   #dismiss(source: HintHideSource): void {
     if (this.#keep || this.tucked) return;
     this.#dismissed = true;
@@ -182,7 +175,6 @@ export class HintFold {
     const fold = !folded ? 'full' : tucked ? 'tucked' : 'open';
     if (this.root.dataset.fold === fold && this.root.hidden === !words) return;
     this.#face.dataset.tucked = String(tucked);
-    this.#face.dataset.keep = String(this.#keep);
     this.ask.hidden = !(words && tucked);
     this.close.hidden = this.#keep || tucked;
     this.root.hidden = !words;

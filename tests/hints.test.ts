@@ -98,13 +98,11 @@ describe('hints that fade', () => {
     const { hints, logged } = setup();
     hints.shown('woodcutting3d', 4);
     hints.hidden('woodcutting3d', 4, 'close');
-    hints.hidden('woodcutting3d', 4, 'tap');
     expect(logged('hint.show').map((event) => event.data)).toEqual([
       { station: 'woodcutting3d', rounds: 4 },
     ]);
     expect(logged('hint.hide').map((event) => event.data)).toEqual([
       { station: 'woodcutting3d', rounds: 4, source: 'close' },
-      { station: 'woodcutting3d', rounds: 4, source: 'tap' },
     ]);
   });
 

@@ -86,8 +86,8 @@
 /*
  * A hint that fades: a row as wide as the place the station gives it. Showing (in full, or brought
  * back), the hint alone, centred, with a small × on its top-right corner. Tucked, only the ? at the
- * right end, clear of the scene's middle. The face (the hint and its ×) takes taps, so none reach
- * the scene under it; a lesson or warning (data-keep) takes none and has no ×.
+ * right end, clear of the scene's middle. The hint's body takes no touches (they reach the
+ * scene under it); only the × does, and a lesson or warning has no ×.
  */
 .ui-hint-fold {
   position: relative;
@@ -113,24 +113,13 @@
   max-width: 100%;
 }
 
-.ui-hint-face[data-keep='false'] {
-  pointer-events: auto;
-  cursor: pointer;
-  /* A drag that starts on it is not the page's, nor the scene's. */
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
 .ui-hint-fold .ui-hint {
   margin-inline: 0;
 }
 
-.ui-hint-face[data-keep='false'] > .ui-hint {
+.ui-hint-face:has(> .ui-hint-close:not([hidden])) > .ui-hint {
   /* Room at the end of its words, so they stay clear of the ×. */
   padding-inline-end: calc(var(--pad-hint-x) + var(--size-close) / 4);
-  pointer-events: auto;
 }
 
 .ui-hint-fold[data-fold='tucked'] {
