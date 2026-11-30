@@ -657,6 +657,17 @@ export const woodcuttingSchema = z.object({
     angleTries: positiveInt,
   }),
   /**
+   * The par run, offered on a round's result card: par's own shots replayed, for watching only
+   * (nothing banks). The speed button cycles through `speeds` (the first is where it starts);
+   * each shot's aim shows for `aimSeconds` before it falls, `gapSeconds` after the last chain is
+   * down (round seconds, so they speed up too).
+   */
+  parRun: z.object({
+    speeds: z.array(positive).min(1),
+    aimSeconds: nonNegative,
+    gapSeconds: nonNegative,
+  }),
+  /**
    * Ingredients to forage, set when a round's trees are seeded so each one's drop is fixed and
    * shows from the start. Mossy trees (moss on the trunk) and mushroom trees (mushrooms at the
    * foot) drop theirs when felled; mossy boulders shed theirs the first time they're hit, and are
@@ -2522,6 +2533,7 @@ export type Crop = Farming['crops'][number];
 export type CropShape = Crop['look']['shape'];
 export type WoodcuttingForage = GameData['woodcutting']['forage'];
 export type WoodcuttingFellRest = GameData['woodcutting']['fellRest'];
+export type WoodcuttingParRun = GameData['woodcutting']['parRun'];
 export type WoodcuttingTutorial = GameData['woodcutting']['tutorials'][number];
 export type TutorialLesson = WoodcuttingTutorial['lessons'][number];
 export type WoodcuttingTutorialRetry = GameData['woodcutting']['tutorialRetry'];

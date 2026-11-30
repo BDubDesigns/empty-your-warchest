@@ -8,6 +8,7 @@ export * from './logic/fellRest';
 export * from './logic/forage';
 export * from './logic/generate';
 export * from './logic/layout';
+export * from './logic/parRun';
 export * from './logic/round';
 export * from './logic/score';
 export * from './logic/swing';

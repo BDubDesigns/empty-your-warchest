@@ -1168,6 +1168,35 @@ body[data-debug-button='hidden'] {
   }
 }
 
+/* The par run (a replay of par's shots, from the result card): its label where the live stars
+ * sit, its controls (kit buttons) in a row where the aim's are, and its end card where the
+ * summary goes. */
+.w3d-par-run-label {
+  position: absolute;
+  top: calc(var(--safe-top) + var(--bar-clear));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 2 * var(--hud-gap));
+  z-index: 4;
+}
+
+.w3d-par-run {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: auto;
+}
+
+.w3d-par-run[hidden] {
+  display: none;
+}
+
+.w3d-par-run-end {
+  top: 30%;
+}
+
 /* Splitting (src/stations/splitting/three/splitting3dView.ts). */
 .sp-canvas {
   display: block;

@@ -499,6 +499,39 @@ export class WoodcuttingRound {
     };
   }
 
+  // Scripted shots (the par run)
+
+  /** Shows `tree` aimed at `angle`, as if a finger had just set it (no chopping follows). */
+  showAim(treeId: string, angle: number): void {
+    const kind = this.phase.kind;
+    if (!this.standing.has(treeId) || (kind !== 'pick' && kind !== 'aim')) return;
+    this.phase = {
+      kind: 'aim',
+      tree: treeId,
+      angle,
+      dragging: false,
+      samples: [],
+      adjustments: 0,
+      startedAt: this.now,
+    };
+  }
+
+  /** `tree` goes down at `angle` now, with no chopping: the chain falls as a chopped one would. */
+  fellAt(treeId: string, angle: number): void {
+    const kind = this.phase.kind;
+    if (!this.standing.has(treeId) || (kind !== 'pick' && kind !== 'aim')) return;
+    this.#fell(treeId, angle);
+  }
+
+  /**
+   * The falling chain is down at once: every tree, log and boulder where the rules put it (as if
+   * it had played out), and it banks.
+   */
+  finishChain(): void {
+    if (this.phase.kind !== 'falling') return;
+    this.#settle();
+  }
+
   // Chopping
 
   /** Grab the axe and start pulling it back; the bar marker starts sweeping. */

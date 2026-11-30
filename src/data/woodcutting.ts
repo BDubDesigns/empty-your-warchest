@@ -291,6 +291,9 @@ export const woodcutting = {
   // Fell the rest (Brandon, Nov 28): at 3 stars, knock down what's left for 1 log a tree and end
   // the round, so the leftover singles needn't be chopped one by one.
   fellRest: { minStars: 3, logsPerTree: 1, angleTries: 16 },
+  // The par run (Brandon, Nov 29): after a round, watch par's shots play out. Speeds cycle in this
+  // order from the first; each shot's aim shows a moment before it falls, with a beat between.
+  parRun: { speeds: [1, 2, 3, 0.5], aimSeconds: 1.1, gapSeconds: 0.5 },
   // Outside the fence: grass thick by the fence and thinning out, undergrowth, a wall of forest
   // (held back on the camera's side), and the woodcutter's track, woodpile and chopping block.
   // Foraging for brewing (M9, Brandon): 1 tree in 3 mossy (1–2 moss), 1 in 10 with mushrooms
