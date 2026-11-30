@@ -240,5 +240,24 @@ test('with many heads open the scroll bar shows and its thumb follows the swipe'
   expect(errors).toEqual([]);
 });
 
+// The practice log's lesson never fades by itself, but its × hides it (Brandon, Nov 29: a lesson
+// repeats too), and the ? brings it back. A warning has no ×.
+test("the practice log's lesson can be closed with its ×, and the ? brings it back", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openWorkbench(page, 3);
+  const hint = page.locator('.sp-hint');
+  const box = page.locator('.sp-hint-box');
+  await expect(hint).toContainText('run one through the rot', { timeout: 20_000 });
+  await box.getByRole('button', { name: 'Hide hint' }).tap();
+  await expect(hint).toBeHidden();
+  const ask = box.getByRole('button', { name: 'Hint', exact: true });
+  await expect(ask).toBeVisible();
+  await ask.tap();
+  await expect(hint).toContainText('run one through the rot');
+  await expect(box.getByRole('button', { name: 'Hide hint' })).toBeVisible();
+});
+
 // Opened from the 3D camp twice in a row, it stays open and its round starts (#64's white screens).
 testOpensFromCampTwice('splitting');

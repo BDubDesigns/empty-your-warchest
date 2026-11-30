@@ -17,6 +17,9 @@ export interface HintSource {
   hidden(key: string, rounds: number, source: HintHideSource): void;
 }
 
+/** Words that must be read: a `warn` (or a status) can't be closed; a `lesson` can, by its ×. */
+export type HintKeep = 'warn' | 'lesson';
+
 export interface HintFoldOptions {
   /** The station's hint key (its mechanic's id), which its rounds are counted under. */
   key: string;
@@ -33,8 +36,9 @@ export interface HintFoldOptions {
  * small ? beside it when it's tucked. For a station's first few rounds the hint shows in full; then
  * it's tucked behind the ?, at the box's right end. A tap on the × tucks it for the
  * rest of the round, whenever it's in the way (the hint's body lets taps and drags through to the
- * scene), and a tap on the ? brings it back, in full width, with no ? beside it. The next round follows the rules again. Words that must be read (a
- * lesson, a warning, a status) are `keep`: they show in full whatever the round count, with no ×.
+ * scene), and a tap on the ? brings it back, in full width, with no ? beside it. The next round follows the rules again. Words that must be read are
+ * `keep`: a warning or a status shows in full whatever the round count, with no ×; a lesson never
+ * fades by itself either, but its × hides it until its words change (the lesson's next step).
  * The station places `root` and writes `hint` as before (its text, `hidden`, its classes); the
  * fold follows what it says.
  */
@@ -61,7 +65,9 @@ export class HintFold {
   #dismissed = false;
   /** Brought back with the ? for this round. */
   #open = false;
-  #keep = false;
+  #keep: HintKeep | false = false;
+  /** A lesson closed by hand: its words then, so the next step shows again. */
+  #closedLesson: string | undefined;
 
   constructor(options: HintFoldOptions) {
     this.#key = options.key;
@@ -110,7 +116,9 @@ export class HintFold {
 
   /** Whether the how-to hint is behind the ? now (brought back or not). */
   get folded(): boolean {
-    return !this.#keep && (this.#learned || this.#dismissed || this.#hints.tucked(this.#rounds()));
+    if (this.#keep === 'warn') return false;
+    if (this.#keep === 'lesson') return this.#closedLesson === this.#words();
+    return this.#learned || this.#dismissed || this.#hints.tucked(this.#rounds());
   }
 
   /** Whether it's tucked away now, showing only the ?. */
@@ -123,6 +131,7 @@ export class HintFold {
     this.#roundsBefore = this.#hints.startRound(this.#key);
     this.#learned = false;
     this.#dismissed = false;
+    this.#closedLesson = undefined;
     this.#open = false;
     this.#sync();
   }
@@ -132,8 +141,8 @@ export class HintFold {
    * Call it after writing the words: it also catches up at once with what they say, so a camera
    * fit measured straight after sees the hint where it will be.
    */
-  keep(on: boolean): void {
-    this.#keep = on;
+  keep(on: boolean, kind: HintKeep = 'warn'): void {
+    this.#keep = on ? kind : false;
     this.#sync();
   }
 
@@ -152,8 +161,9 @@ export class HintFold {
 
   /** The player tucked the hint by hand (its ×): it stays tucked for the round. */
   #dismiss(source: HintHideSource): void {
-    if (this.#keep || this.tucked) return;
-    this.#dismissed = true;
+    if (this.#keep === 'warn' || this.tucked) return;
+    if (this.#keep === 'lesson') this.#closedLesson = this.#words();
+    else this.#dismissed = true;
     this.#open = false;
     this.#hints.hidden(this.#key, this.#rounds(), source);
     this.#sync();
@@ -167,16 +177,21 @@ export class HintFold {
     return this.#roundsBefore ?? this.#hints.rounds(this.#key);
   }
 
+  /** The hint's words now, trimmed. */
+  #words(): string {
+    return this.hint.textContent.trim();
+  }
+
   /** Shows what the hint says now (writing only what changed: some stations call it each frame). */
   #sync(): void {
-    const words = !this.hint.hidden && this.hint.textContent.trim() !== '';
+    const words = !this.hint.hidden && this.#words() !== '';
     const folded = this.folded;
     const tucked = folded && !this.#open;
     const fold = !folded ? 'full' : tucked ? 'tucked' : 'open';
     if (this.root.dataset.fold === fold && this.root.hidden === !words) return;
     this.#face.dataset.tucked = String(tucked);
     this.ask.hidden = !(words && tucked);
-    this.close.hidden = this.#keep || tucked;
+    this.close.hidden = this.#keep === 'warn' || tucked;
     this.root.hidden = !words;
     this.root.dataset.fold = fold;
   }
