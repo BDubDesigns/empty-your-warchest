@@ -39,7 +39,7 @@ export function setSign(sign: Sign, text: SignText): void {
  * Turns a sign's post to point at what it names, `dx` across and `dy` down from the post's top
  * (the middle of the board's foot, CSS px). Straight below is today's upright post; it turns at
  * most flat to either side, never up through its own board (a thing above the foot is pointed at
- * flat, or straight down if right under). Writes only when the turn has changed, so placing a sign
+ * flat, or straight down if right under). The post is longer the more it turns. Writes only when the turn has changed, so placing a sign
  * on every camera move costs nothing more while it stays put.
  */
 export function aimSign(sign: Sign, dx: number, dy: number): void {
@@ -48,4 +48,6 @@ export function aimSign(sign: Sign, dx: number, dy: number): void {
   const turn = `${String(degrees)}deg`;
   if ((sign.root.style.getPropertyValue('--ui-sign-turn') || '0deg') === turn) return;
   sign.root.style.setProperty('--ui-sign-turn', turn);
+  // The post grows with the turn (sign.css), so the way it points reads even turned near flat.
+  sign.root.style.setProperty('--ui-sign-lean', (Math.abs(degrees) / 90).toFixed(2));
 }

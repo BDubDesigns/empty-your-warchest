@@ -3,6 +3,7 @@ import type { Game } from '../../core';
 import type { CampTap } from '../../data';
 import type { ScreenBox } from '../logic/pick';
 import { campSignText, signsNear } from '../logic/signs';
+import { stackAlongEdges, type StackItem } from '../logic/signStack';
 
 // The castle camp's signs: one over each station's building (or spot outside), from the kit
 // (src/app/ui/sign.ts), as DOM laid over the canvas and moved to its building's sign spot each
@@ -64,6 +65,8 @@ export class CampSigns {
     const edge = cssPx(this.#layer, '--hud-gap', tokens.space.hud);
     const first = this.#signs[0]?.sign.root;
     const post = first ? cssPx(first, '--ui-sign-post', 0) : 0;
+    const gap = first ? cssPx(first, '--ui-sign-gap', tokens.space[1]) : 0;
+    const placed: { sign: Sign; at: [number, number]; box: ScreenBox; item: StackItem }[] = [];
     for (const { tap, sign } of this.#signs) {
       const at = project(tap.sign);
       const box = boxes.find((one) => one.station === tap.station);
@@ -75,8 +78,33 @@ export class CampSigns {
       const tall = sign.root.offsetHeight + post;
       const x = Math.min(width - half - edge, Math.max(half + edge, at[0]));
       const y = Math.min(height - edge, Math.max(tall + edge, at[1]));
-      sign.root.style.transform = `translate(${(x - half).toFixed(1)}px, ${(y - tall).toFixed(1)}px)`;
+      const item: StackItem = {
+        left: x - half,
+        top: y - tall,
+        width: half * 2,
+        height: tall,
+        edges: {
+          left: at[0] < half + edge,
+          right: at[0] > width - half - edge,
+          top: at[1] < tall + edge,
+          bottom: at[1] > height - edge,
+        },
+      };
+      placed.push({ sign, at, box, item });
+    }
+    // Signs kept against the same edge stack along it rather than overlap.
+    stackAlongEdges(
+      placed.map(({ item }) => item),
+      gap,
+      edge,
+      width,
+      height,
+    );
+    for (const { sign, at, box, item } of placed) {
+      sign.root.style.transform = `translate(${item.left.toFixed(1)}px, ${item.top.toFixed(1)}px)`;
       // Over its spot (not moved along), the post points straight down, as it always has.
+      const x = item.left + item.width / 2;
+      const y = item.top + item.height;
       aimSign(sign, at[0] - x, Math.max(at[1], (box.top + box.bottom) / 2) - y);
     }
   }
