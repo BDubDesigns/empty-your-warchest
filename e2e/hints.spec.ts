@@ -53,7 +53,8 @@ async function openFirePit(page: Page, rounds: number, setting?: string) {
 }
 
 const hint = (page: Page) => page.locator('.fm-hint');
-const ask = (page: Page) => page.locator('.fm-hint-box').getByRole('button', { name: 'Hint', exact: true });
+const ask = (page: Page) =>
+  page.locator('.fm-hint-box').getByRole('button', { name: 'Hint', exact: true });
 const close = (page: Page) =>
   page.locator('.fm-hint-box').getByRole('button', { name: 'Hide hint' });
 
