@@ -3,12 +3,43 @@ import { cardRow, fillCardStars, uiCard } from './card';
 import { chipCount, uiChip } from './chip';
 import { el } from './dom';
 import { Flashes, type FlashTone } from './flash';
+import { HintFold, type HintSource } from './hintFold';
 import { hudLayout } from './hud';
 import { setMeterStar, uiHint, uiPill, uiStarMeter } from './panel';
 import { aimSign, setSign, uiSign } from './sign';
 import { compact, compactQuery, tokens } from './tokens';
 import { scrollTray } from './tray';
 import './kitPage.css';
+
+/**
+ * A hint that fades, for the demo: in full, tucked behind its ?, or brought back with it. A
+ * stand-in for the rules (no rounds are counted or logged).
+ */
+function demoFold(state: 'full' | 'tucked' | 'open'): HTMLElement {
+  const hints: HintSource = {
+    setting: {
+      label: 'Hints',
+      options: [],
+      value: 'fade',
+      set: () => undefined,
+      onChange: () => () => undefined,
+    },
+    startRound: () => (state === 'full' ? 0 : 1),
+    rounds: () => 0,
+    tucked: (rounds) => rounds > 0,
+    tapped: () => undefined,
+  };
+  const fold = new HintFold({
+    key: 'kit',
+    hints,
+    className: 'kit-fold-hint',
+    boxClass: 'kit-fold',
+    text: 'Drag the log to turn the cuts · pick a head · then Strike',
+  });
+  fold.newRound();
+  if (state === 'open') fold.ask.click();
+  return fold.root;
+}
 
 /** A head-like chip for the demos: a glyph over its label, optionally locked or with a count. */
 function demoChip(
@@ -304,6 +335,12 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
         uiHint('ui-hint-warn', 'Careful: the cabin and rocks cost you the round'),
         uiHint('ui-hint-pulse', 'Drag back to draw the bow · let go to shoot'),
         uiHint('ui-hint-lg', 'Touch and slide to steer'),
+      ),
+      section(
+        'Hints that fade: in full (the first rounds), tucked behind the ? (tap it), brought back',
+        demoFold('full'),
+        demoFold('tucked'),
+        demoFold('open'),
       ),
       section(
         'Pills: status, quiet, big readout, streak, countdown, ready',

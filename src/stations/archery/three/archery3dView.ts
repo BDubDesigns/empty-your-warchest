@@ -15,6 +15,7 @@ import {
   uiChip,
   uiPill,
   type ButtonOptions,
+  HintFold,
 } from '../../../app/ui';
 import { Sfx } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
@@ -29,6 +30,7 @@ import type {
   GraphicsTier,
   LiveTuning,
   Stack,
+  StationHints,
 } from '../../../core';
 import type { Archery, ArcheryFeel } from '../../../data';
 import { clampAim, previewPath, wobbleOf } from '../logic/flight';
@@ -51,6 +53,8 @@ export interface Archery3DDeps {
   /** The graphics tier: how many clouds, trees and feathers, and how sharp. Calm frames feed it. */
   graphics: GraphicsSettings;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Leaves the station (the end card's Back to camp). */
@@ -402,7 +406,8 @@ export class Archery3DView implements ScreenView {
     }
     this.#reloadAt = this.#clock;
     this.#perf = { frames: 0, seconds: 0, worst: 0, calls: 0, triangles: 0 };
-    this.#ui.hint.hidden = game.hasDone('tutorial.archery');
+    this.#ui.hintFold.newRound();
+    if (game.hasDone('tutorial.archery')) this.#ui.hintFold.learned();
     this.#updateUi();
   }
 
@@ -882,7 +887,7 @@ export class Archery3DView implements ScreenView {
         this.#reloadAt = this.#clock + this.#rules.looks.reloadSeconds;
         if (!this.#deps.game.hasDone('tutorial.archery'))
           this.#deps.game.markDone('tutorial.archery');
-        this.#ui.hint.hidden = true;
+        this.#ui.hintFold.learned();
         // Out of this kind: on to the best one left.
         if (this.#deps.game.inventory.count(quiver) === 0) {
           this.#quiver =
@@ -1011,12 +1016,15 @@ export class Archery3DView implements ScreenView {
     const status = uiPill('ar-status');
     // Floating words over the scene (the kit's flash).
     const flash = new Flashes('ar-flash');
-    const hint = el(
-      'div',
-      'ar-hint ui-hint ui-hint-pulse',
-      'Drag back to draw the bow · let go to shoot',
-    );
-    hint.hidden = true;
+    // Until your first shot ever, then it waits behind a ? (it also fades after the first rounds).
+    const hintFold = new HintFold({
+      key: 'archery',
+      hints: this.#deps.hints,
+      className: 'ar-hint ui-hint-pulse',
+      boxClass: 'ar-hint-box',
+      text: 'Drag back to draw the bow · let go to shoot',
+    });
+    const hint = hintFold.hint;
     // The quiver: one button per arrow kind, with how many there are.
     const quiver = el('div', 'ar-quiver');
     quiver.setAttribute('role', 'radiogroup');
@@ -1064,9 +1072,22 @@ export class Archery3DView implements ScreenView {
     cardButtons.append(leave, next);
     card.replaceChildren(cardStars, cardTitle, cardText, cardButtons);
     card.hidden = true;
-    root.append(status, flash.element, hint, fitTray(quiver, 'ar-dock'), card);
+    root.append(status, flash.element, hintFold.root, fitTray(quiver, 'ar-dock'), card);
     this.#element.append(root);
-    return { root, status, flash, hint, quiver, kinds, card, cardStars, cardTitle, cardText, next };
+    return {
+      root,
+      status,
+      flash,
+      hint,
+      hintFold,
+      quiver,
+      kinds,
+      card,
+      cardStars,
+      cardTitle,
+      cardText,
+      next,
+    };
   }
 
   #flash(text: string): void {
@@ -1081,6 +1102,9 @@ export class Archery3DView implements ScreenView {
     const { game } = this.#deps;
     const phase = round ? round.phase : 'empty';
     if (document.body.dataset.archery !== phase) document.body.dataset.archery = phase;
+    // The hint (or its ?) is off while the round's card is up.
+    const cardUp = !ui.card.hidden;
+    if (ui.hint.hidden !== cardUp) ui.hint.hidden = cardUp;
     const hits = round?.arrows.filter((arrow) => arrow.state === 'hit').length ?? 0;
     const shots = round?.arrows.length ?? 0;
     // Points (a hit or a graze each) against par: every bird that flies by.

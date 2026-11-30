@@ -5,6 +5,7 @@ export * from './clock';
 export * from './farm';
 export * from './game';
 export * from './graphics';
+export * from './hints';
 export * from './indexedDbSink';
 export * from './inventory';
 export * from './levelUps';

@@ -11,6 +11,7 @@ import { firemaking } from './firemaking';
 import { farming } from './farming';
 import { fletching } from './fletching';
 import { graphics } from './graphics';
+import { hints } from './hints';
 import { items } from './items';
 import { levels } from './levels';
 import { levelUps } from './levelUps';
@@ -62,6 +63,7 @@ export const rawGameData: GameDataInput = {
   workers,
   tuning,
   graphics,
+  hints,
   castle,
   characters,
   levelUps,

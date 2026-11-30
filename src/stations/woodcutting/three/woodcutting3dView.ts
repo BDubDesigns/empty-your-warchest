@@ -23,6 +23,7 @@ import {
   type GraphicsSettings,
   type LiveChoice,
   type LiveTuning,
+  type StationHints,
 } from '../../../core';
 import type {
   Clearing,
@@ -69,6 +70,7 @@ import {
   uiStarMeter,
   type ButtonOptions,
   type FlashTone,
+  HintFold,
 } from '../../../app/ui';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -83,6 +85,8 @@ export interface Woodcutting3DDeps {
   /** Whether to draw the grass, plants and forest outside the fence. */
   scenery: LiveChoice<SceneryDetail>;
   haptics: Haptics;
+  /** Hints that fade: the hint shows for the first rounds here, then waits behind a ?. */
+  hints: StationHints;
   /** The level-up reveal, shown from the round's end card. */
   levelReveal: LevelReveal;
   /** Picks each round's clearing: the tutorial first, then random ones. */
@@ -672,6 +676,7 @@ export class Woodcutting3DView implements ScreenView {
     this.#tutorialXp = 0;
     this.#rewardXp = undefined;
     this.#hintKey = '';
+    this.#ui.hintFold.newRound();
     // A tutorial opens with its scroll as a title card, which then docks at the bottom, under
     // the controls. A round opens picking, with none of them up yet (the first frame agrees).
     this.#ui.aim.hidden = true;
@@ -3533,8 +3538,15 @@ export class Woodcutting3DView implements ScreenView {
     };
     const root = el('div', 'w3d-ui');
     const perf = el('div', 'w3d-perf');
-    // On a shared HUD text panel, so it reads over the forest.
-    const hint = el('div', 'w3d-hint ui-hint');
+    // On a shared HUD text panel, so it reads over the forest. It fades behind a ? after the
+    // first rounds; the lessons, the retry and the cabin warning always show.
+    const hintFold = new HintFold({
+      key: 'woodcutting3d',
+      hints: this.#deps.hints,
+      className: 'w3d-hint',
+      boxClass: 'w3d-hint-box',
+    });
+    const hint = hintFold.hint;
     const panel = el('div', 'w3d-panel');
     const aim = el('div', 'w3d-aim');
     const button = (label: string, action: () => void, options: ButtonOptions = {}) =>
@@ -3669,7 +3681,7 @@ export class Woodcutting3DView implements ScreenView {
     root.append(
       badges,
       perf,
-      hint,
+      hintFold.root,
       panel,
       fast,
       flashes.element,
@@ -3688,6 +3700,7 @@ export class Woodcutting3DView implements ScreenView {
       liveStarText,
       perf,
       hint,
+      hintFold,
       aim,
       chop,
       chopPanel,
@@ -3733,6 +3746,7 @@ export class Woodcutting3DView implements ScreenView {
       ui.hint.hidden = hint.text === '';
       ui.hint.classList.toggle('ui-hint-warn', hint.warn);
       ui.hint.classList.toggle('ui-hint-strong', hint.lesson);
+      ui.hintFold.keep(hint.lesson || hint.warn);
     }
     const waiting = !ui.summary.hidden || this.#summaryPending !== undefined;
     this.#placeBadges(waiting);

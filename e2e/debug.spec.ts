@@ -184,9 +184,12 @@ test('Debug → UI kit shows every component and closes', async ({ page }) => {
   await expect(kit.locator('.ui-chip-locked').first()).toBeAttached();
   await expect(kit.locator('.hud-tray[data-overflow="true"]').first()).toBeAttached();
   await expect(kit.locator('.ui-hud-actions')).toBeAttached();
-  // Panels, cards and flashes: hints, pills, star meters, tag buttons, cards with stars, a flash.
+  // Panels, cards and flashes: hints (and hints that fade, tucked and brought back), pills, star
+  // meters, tag buttons, cards with stars, a flash.
   for (const selector of [
     '.ui-hint-warn',
+    '.ui-hint-fold[data-fold="tucked"] .ui-hint-ask',
+    '.ui-hint-fold[data-fold="open"] .ui-hint-ask[aria-pressed="true"]',
     '.ui-pill-hot',
     '.ui-pill-danger',
     '.ui-meter .ui-meter-star-on',

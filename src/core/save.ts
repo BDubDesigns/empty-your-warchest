@@ -66,6 +66,8 @@ const saveFileSchema = z.object({
     farm: farmSchema.optional(),
     // Added with the level-up reveal: a save without it has seen every level it's reached.
     revealed: z.record(z.string(), z.number().int().positive()).default({}),
+    // Added with hints that fade: a save without it has played no rounds anywhere yet.
+    hintRounds: z.record(z.string(), z.number().int().nonnegative()).default({}),
   }),
 });
 
@@ -154,6 +156,7 @@ export class SaveStore {
       farm,
       done: [...new Set(file.state.done)],
       revealed: file.state.revealed,
+      hintRounds: file.state.hintRounds,
     };
   }
 }

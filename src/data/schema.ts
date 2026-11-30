@@ -2434,6 +2434,15 @@ export const graphicsSchema = z.object({
   slowFrameMs: positive,
 });
 
+/**
+ * The stations' on-screen hints: a how-to hint shows in full for a station's first
+ * `fadeAfterRounds` rounds, then waits behind a small ? (0: behind the ? from the first round).
+ * Lessons, warnings and status lines always show.
+ */
+export const hintsSchema = z.object({
+  fadeAfterRounds: z.number().int().nonnegative(),
+});
+
 export const gameDataShape = z.object({
   skills: z.array(skillSchema).min(1),
   items: z.array(itemSchema).min(1),
@@ -2458,6 +2467,7 @@ export const gameDataShape = z.object({
   workers: workersSchema,
   tuning: tuningSchema,
   graphics: graphicsSchema,
+  hints: hintsSchema,
   castle: castleSchema,
   characters: charactersSchema,
   levelUps: levelUpsSchema,
@@ -2476,6 +2486,7 @@ export type Enemy = GameData['enemies'][number];
 export type Level = GameData['levels'][number];
 export type Tuning = GameData['tuning'];
 export type Graphics = GameData['graphics'];
+export type Hints = GameData['hints'];
 export type Castle = GameData['castle'];
 export type CastleSide = (typeof castleSides)[number];
 export type CastleTower = Castle['towers'][number];

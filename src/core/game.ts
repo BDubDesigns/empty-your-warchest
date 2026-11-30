@@ -38,6 +38,7 @@ export class Game {
   #work: WorkState;
   #farm: FarmState;
   #revealed: Map<string, number>;
+  #hintRounds: Map<string, number>;
 
   constructor(data: GameData, state: GameState, logger: EventLogger) {
     this.data = data;
@@ -50,6 +51,7 @@ export class Game {
     this.#farm = copyFarm(state.farm);
     this.#work = fitCrew(data, state.work, this.workers, this.#farm, this.plots);
     this.#revealed = this.#revealedFrom(state.revealed);
+    this.#hintRounds = new Map(Object.entries(state.hintRounds));
   }
 
   get inventory(): Inventory {
@@ -128,6 +130,21 @@ export class Game {
     if (level <= this.revealedLevel(skillId)) return;
     this.#revealed.set(skillId, level);
     this.#changed();
+  }
+
+  // Hints that fade
+
+  /** Rounds started so far at a station, by its hint key (see core/hints.ts). */
+  hintRounds(key: string): number {
+    return this.#hintRounds.get(key) ?? 0;
+  }
+
+  /** Counts a round started at a station. Returns how many it had before this one. */
+  countHintRound(key: string): number {
+    const before = this.hintRounds(key);
+    this.#hintRounds.set(key, before + 1);
+    this.#changed();
+    return before;
   }
 
   addItems(itemId: string, count: number): void {
@@ -460,6 +477,7 @@ export class Game {
     this.#farm = copyFarm(state.farm);
     this.#work = fitCrew(this.data, state.work, this.workers, this.#farm, this.plots);
     this.#revealed = this.#revealedFrom(state.revealed);
+    this.#hintRounds = new Map(Object.entries(state.hintRounds));
     this.#changed();
   }
 
@@ -486,6 +504,7 @@ export class Game {
       revealed: Object.fromEntries(
         this.data.skills.map((skill) => [skill.id, this.revealedLevel(skill.id)]),
       ),
+      hintRounds: Object.fromEntries(this.#hintRounds),
     };
   }
 
