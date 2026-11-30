@@ -44,10 +44,10 @@ import {
   type CharacterKit,
   type PlacedCharacter,
 } from '../../../characters/view/characterKit';
-import type { Characters, Siege, SiegeFeel } from '../../../data';
-import type { BellSpotSetting, GhostLine, HitBoxes } from '../feel';
+import { middleOf, type Characters, type Siege, type SiegeFeel } from '../../../data';
+import type { BellSpotSetting, GhostLine, HitBoxes, SpotsSetting } from '../feel';
 import type { BodyShape } from '../logic/castleBodies';
-import { objectiveText } from '../logic/objectives';
+import { objectiveShort, objectiveText } from '../logic/objectives';
 import { loadPhysics, type Physics } from '../logic/physics';
 import {
   SiegeRound,
@@ -80,6 +80,8 @@ export interface Siege3DDeps {
   hitBoxes: LiveChoice<HitBoxes>;
   /** Debug: where the bell stands (Random: the round's seed picks). */
   bellSpot: LiveChoice<BellSpotSetting>;
+  /** Debug: the spots open as they're earned, or all at once. */
+  spots: LiveChoice<SpotsSetting>;
   /** The graphics tier: what the siege draws (shadows, debris, dust). Calm frames feed its pick. */
   graphics: GraphicsSettings;
   haptics: Haptics;
@@ -92,6 +94,7 @@ export interface Siege3DDeps {
 }
 
 const DEG = Math.PI / 180;
+const UP = new THREE.Vector3(0, 1, 0);
 /** Withdraw's confirm. */
 const WITHDRAW_TITLE = 'Withdraw from the siege?';
 const SOUNDS: Record<string, string> = {
@@ -177,6 +180,28 @@ type SiegeGuardClips = Siege['skins']['guard']['clips'] | Siege['skins']['captai
 /** The models the siege's things wear (`skins` in the data), loaded. */
 interface Skins {
   spear: THREE.Object3D;
+  /** What the weapon rides on at a spot you build, by the stand's id. */
+  stands: Map<string, THREE.Object3D>;
+}
+
+/**
+ * Your men pushing a stand (the weapon on it) to spot `spot`: from `from` to `to` (its foot, on
+ * the field), the castle `way` (flat, unit); started at `at` (real seconds). Only a look: the
+ * rules built it already.
+ */
+interface Push {
+  spot: number;
+  stand: THREE.Object3D;
+  /** How tall and how long it's drawn (m). */
+  height: number;
+  length: number;
+  men: PlacedCharacter[];
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  way: THREE.Vector3;
+  /** Which side the camera watches from (+1: turned left of behind it, -1: right). */
+  side: 1 | -1;
+  at: number;
 }
 
 /** A guard (or the captain) as drawn: his character, playing what he's about. */
@@ -382,6 +407,9 @@ export class Siege3DView implements ScreenView {
   #round: SiegeRound | undefined;
   #mode: ThrowMode = 'aimed';
   #vantage = 0;
+  /** The stands at the spots built this round (by vantage index), and the push under way. */
+  #stands = new Map<number, { object: THREE.Object3D; height: number; length: number }>();
+  #push: Push | undefined;
   /**
    * How far the view is turned from where the vantage point looks (degrees: yaw + to the right,
    * pitch + up), and how it was left at each vantage point this round.
@@ -711,6 +739,10 @@ export class Siege3DView implements ScreenView {
         spend: (count) => {
           game.removeItems(rules.item, count);
         },
+        count: (item) => game.inventory.count(item),
+        take: (item, count) => {
+          game.removeItems(item, count);
+        },
         finish: (result) => {
           this.#pay(result);
         },
@@ -721,7 +753,6 @@ export class Siege3DView implements ScreenView {
       {
         aimed,
         seed: Date.now() >>> 0,
-        vantage: this.#vantage,
         ...(this.#deps.bellSpot.value !== 'random' && { bellSpot: this.#deps.bellSpot.value }),
       },
     );
@@ -766,6 +797,10 @@ export class Siege3DView implements ScreenView {
       look.runnerMark.material.dispose();
     }
     this.#guards = [];
+    this.#endPush(false);
+    // The stands share their model's geometry and materials: only out of the scene.
+    for (const stand of this.#stands.values()) stand.object.removeFromParent();
+    this.#stands = new Map();
     const rack = this.#rack;
     if (rack) {
       rack.mark.removeFromParent();
@@ -1250,6 +1285,16 @@ export class Siege3DView implements ScreenView {
         // From its new place the list may point another way.
         this.#targetsAt = -Infinity;
         break;
+      case 'spotOpen': {
+        const name = round.vantages[event.vantage]?.name ?? '';
+        this.#play('rumble', 0.35, 400);
+        this.#deps.haptics.pulse(feel.buzzObjectiveMs);
+        this.#title = { text: `${name} is open:\nbuild a ballista there`, at: this.#now + 1.2 };
+        break;
+      }
+      case 'built':
+        this.#startPush(event.vantage);
+        break;
       case 'won':
         this.#play('rumble', 0.5);
         this.#deps.haptics.rumble(feel.buzzWinMs, 3);
@@ -1435,8 +1480,24 @@ export class Siege3DView implements ScreenView {
       this.#finished = undefined;
       this.#showCard(finished.result);
     }
+    // Your men pushing the weapon to a spot (real time: it's only a look), till it's there.
+    const push = this.#push;
+    if (push) {
+      const { walkSeconds, pushSeconds } = this.#deps.game.data.siege.push;
+      const age = this.#now - push.at;
+      // How far it's got, for the tests and screenshots.
+      this.#element.dataset.push = (age / (walkSeconds + pushSeconds)).toFixed(2);
+      if (age >= walkSeconds + pushSeconds) this.#endPush(true);
+      else {
+        this.#placePush(age);
+        for (const man of push.men) man.mixer.update(realDt);
+      }
+    }
+    // Debug: every spot open (picked in Debug → Options, mid-round too).
+    if (round && this.#deps.spots.value === 'open') round.openSpots();
     // The camera first: the marks, the ghost line and the crosshair go by where it is.
     this.#updateCamera(realDt);
+    this.#drawStands();
     this.#drawBodies();
     this.#animateGuards(dt);
     this.#drawBlobs();
@@ -1736,7 +1797,7 @@ export class Siege3DView implements ScreenView {
     const round = this.#round;
     const ui = this.#ui;
     const feel = this.#deps.feel.values;
-    const away = this.#follow !== undefined;
+    const away = this.#follow !== undefined || this.#push !== undefined;
     this.#ghost.visible = this.#deps.ghost.value === 'on' && !away;
     const showing = round !== undefined && round.phase === 'aim' && ui.card.hidden && !away;
     ui.crosshair.hidden = !showing;
@@ -1881,6 +1942,8 @@ export class Siege3DView implements ScreenView {
       this.#camera.updateProjectionMatrix();
     }
     this.#camera.updateMatrixWorld();
+    // Your men pushing the weapon to a spot: the camera watches them instead.
+    if (this.#push) this.#pushCamera();
   }
 
   /**
@@ -2002,6 +2065,11 @@ export class Siege3DView implements ScreenView {
     const canvas = this.#renderer.domElement;
     canvas.addEventListener('pointerdown', (event) => {
       this.#sfx.unlock();
+      // A tap skips your men's push: the camera takes the spot now.
+      if (this.#push) {
+        this.#endPush(true, 'tap');
+        return;
+      }
       if (this.#touch || !this.#round) return;
       if (!capturePointer(canvas, event.pointerId)) return;
       this.#touch = {
@@ -2102,6 +2170,273 @@ export class Siege3DView implements ScreenView {
     });
   }
 
+  // Spots you earn
+
+  /**
+   * A spot's chip tapped: go there if its weapon's built; ask to build it if it's open and the
+   * warchest has the logs; otherwise say what's missing (and stay put).
+   */
+  #tapSpot(index: number): void {
+    const round = this.#round;
+    if (!round || this.#push || round.phase !== 'aim') {
+      if (round && round.spotStatus(index) === 'built') this.#goTo(index);
+      return;
+    }
+    const status = round.spotStatus(index);
+    const vantage = round.vantages[index];
+    this.#deps.logger.log('siege.spotTap', {
+      vantage: vantage?.id,
+      status,
+      short: round.buildShort,
+      at: round.vantages[round.vantage]?.id,
+    });
+    if (status === 'built') {
+      this.#goTo(index);
+      return;
+    }
+    const name = vantage?.name ?? '';
+    if (status === 'locked') {
+      const needs = round
+        .spotNeeds(index)
+        .flatMap((objective) => {
+          const entry = round.plan.objectives[objective];
+          return entry ? [objectiveText(entry)] : [];
+        })
+        .join('\n');
+      this.#title = { text: `${needs}\nopens ${name}`, at: this.#now };
+      return;
+    }
+    const { item, count } = round.weapon.build;
+    const items = this.#itemName(item, 2);
+    if (round.buildShort > 0) {
+      this.#title = {
+        text: `${String(round.buildShort)} more ${items} to build\na ${round.weapon.name.toLowerCase()} at ${name}`,
+        at: this.#now,
+      };
+      return;
+    }
+    const have = this.#deps.game.inventory.count(item);
+    this.#ui.build.show(
+      {
+        title: `Build a ${round.weapon.name.toLowerCase()} at ${name}?`,
+        text: [
+          `It takes ${String(count)} ${this.#itemName(item, count)} from the warchest (you have ${String(have)}).`,
+          'Your men push it into place, then you shoot from there.',
+          'Machines are used up each siege.',
+        ].join('\n'),
+        keep: 'Not now',
+        go: 'Build',
+      },
+      (go) => {
+        this.#ui.build.hide();
+        if (go) this.#round?.build(index);
+        else this.#deps.logger.log('siege.buildAsk', { vantage: vantage?.id, confirmed: false });
+      },
+    );
+  }
+
+  /** An item's name for the screen, plural unless there's one ("log", "logs"). */
+  #itemName(item: string, count: number): string {
+    const name = (
+      this.#deps.game.data.items.find((entry) => entry.id === item)?.name ?? item
+    ).toLowerCase();
+    return count === 1 ? name : `${name}s`;
+  }
+
+  /**
+   * What the weapon rides on at spot `index`: its model, turned so its front faces the castle
+   * (the group's +z), stretched to the stand's size (a reaching stand as tall as where the weapon
+   * stands there), its foot at the group's origin.
+   */
+  #standLook(
+    round: SiegeRound,
+    index: number,
+  ): { object: THREE.Object3D; height: number; length: number } {
+    const id = round.spots[index]?.stand ?? '';
+    const rules = this.#deps.game.data.siege.skins.stands[id];
+    const model = this.#skins.stands.get(id);
+    const group = new THREE.Group();
+    if (!rules || !model) return { object: group, height: 0, length: 0 };
+    const turned = new THREE.Group();
+    turned.add(model.clone(true));
+    turned.rotation.y = rules.turn * DEG;
+    turned.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(turned);
+    const size = box.getSize(new THREE.Vector3());
+    const middle = box.getCenter(new THREE.Vector3());
+    turned.position.set(-middle.x, -box.min.y, -middle.z);
+    const height = rules.reach ? Math.max(round.mount(index).y, rules.size[1]) : rules.size[1];
+    const stretched = new THREE.Group();
+    stretched.add(turned);
+    stretched.scale.set(
+      rules.size[0] / Math.max(size.x, 1e-3),
+      height / Math.max(size.y, 1e-3),
+      rules.size[2] / Math.max(size.z, 1e-3),
+    );
+    group.add(stretched);
+    return { object: group, height, length: rules.size[2] };
+  }
+
+  /**
+   * The weapon's built at spot `index`: your men walk out behind its stand and push it into
+   * place, the camera watching from the side (a tap skips it), then the camera takes the spot.
+   */
+  #startPush(index: number): void {
+    const round = this.#round;
+    if (!round) return;
+    this.#endFollow('vantage');
+    this.#endSlow();
+    const rules = this.#deps.game.data.siege;
+    const look = this.#standLook(round, index);
+    const mount = round.mount(index);
+    const vantage = round.vantages[index];
+    const to = new THREE.Vector3(mount.x, 0, mount.z);
+    const way = vantage
+      ? new THREE.Vector3(vantage.look[0] - vantage.at[0], 0, vantage.look[2] - vantage.at[2])
+      : new THREE.Vector3(0, 0, -1);
+    if (way.lengthSq() < 1e-6) way.set(0, 0, -1);
+    way.normalize();
+    const from = to.clone().addScaledVector(way, -rules.push.from);
+    look.object.position.copy(from);
+    look.object.lookAt(from.clone().add(way));
+    this.#figures.add(look.object);
+    this.#stands.set(index, look);
+    // Your men, in a row across behind it, each a little into his walk so they're not in step.
+    const { guard, skins } = rules;
+    const scale = (guard.size[1] * skins.guard.fill) / this.#deps.game.data.characters.body[1];
+    const men = Array.from({ length: this.#look.pushMen }, (_, man) => {
+      const placed = this.#kit.place(skins.crew.looks[man % skins.crew.looks.length] ?? '');
+      placed.root.scale.setScalar(scale);
+      placed.play(
+        skins.crew.clips.walk,
+        ((man * 0.37) % 1) * this.#kit.clipSeconds(skins.crew.clips.walk),
+      );
+      this.#figures.add(placed.root);
+      return placed;
+    });
+    // The camera watches from the side toward the castle: the trees stand further out.
+    const [mx, mz] = middleOf(this.#deps.game.data.castle);
+    const middle = new THREE.Vector3(mx, 0, mz).sub(to);
+    const left = way
+      .clone()
+      .negate()
+      .applyAxisAngle(UP, rules.push.camera.turn * DEG);
+    const side = left.dot(middle) >= 0 ? 1 : -1;
+    this.#push = {
+      spot: index,
+      stand: look.object,
+      height: look.height,
+      length: look.length,
+      men,
+      from,
+      to,
+      way,
+      side,
+      at: this.#now,
+    };
+    this.#placePush(0);
+    this.#deps.logger.log('siege.pushStart', {
+      vantage: vantage?.id,
+      men: men.length,
+      metres: rules.push.from,
+      seconds: rules.push.walkSeconds + rules.push.pushSeconds,
+    });
+  }
+
+  /**
+   * The push `age` real seconds in: the men walk up behind the stand, then lean into it and roll
+   * it to its spot (easing in and out). Over, it ends there.
+   */
+  #placePush(age: number): void {
+    const push = this.#push;
+    if (!push) return;
+    const rules = this.#deps.game.data.siege;
+    const { walkFrom, walkSeconds, pushSeconds, gap, behind } = rules.push;
+    const walked = walkSeconds > 0 ? Math.min(age / walkSeconds, 1) : 1;
+    const pushed = Math.min(Math.max((age - walkSeconds) / pushSeconds, 0), 1);
+    const eased = pushed * pushed * (3 - 2 * pushed);
+    const foot = push.from.clone().lerp(push.to, eased);
+    push.stand.position.copy(foot);
+    const across = new THREE.Vector3(-push.way.z, 0, push.way.x);
+    const facing = Math.atan2(push.way.x, push.way.z);
+    const rear = push.length / 2 + behind + walkFrom * (1 - walked);
+    push.men.forEach((man, index) => {
+      const side = (index - (push.men.length - 1) / 2) * gap;
+      man.root.position.copy(foot).addScaledVector(push.way, -rear).addScaledVector(across, side);
+      man.root.rotation.y = facing;
+      const clip = walked < 1 ? rules.skins.crew.clips.walk : rules.skins.crew.clips.push;
+      if (man.clip !== clip) man.play(clip);
+    });
+  }
+
+  /**
+   * The push is over (run its course, or skipped with a tap): the stand at its spot, the men gone,
+   * and the camera takes the spot (`arrive`; not when the round's being thrown away). Logged.
+   */
+  #endPush(arrive: boolean, how: 'tap' | 'done' = 'done'): void {
+    const push = this.#push;
+    if (!push) return;
+    this.#push = undefined;
+    delete this.#element.dataset.push;
+    push.stand.position.copy(push.to);
+    for (const man of push.men) {
+      man.mixer.stopAllAction();
+      man.mixer.uncacheRoot(man.mixer.getRoot());
+      man.root.removeFromParent();
+    }
+    if (!arrive) return;
+    this.#deps.logger.log('siege.pushEnd', {
+      vantage: this.#round?.vantages[push.spot]?.id,
+      skipped: how === 'tap',
+      seconds: round1(this.#now - push.at),
+    });
+    this.#goTo(push.spot);
+  }
+
+  /**
+   * The camera on the push: from the side (`turn` degrees round from behind the stand, `lift` up),
+   * far enough off that the stand and its men fill `fill` of the view's height, following it.
+   */
+  #pushCamera(): void {
+    const push = this.#push;
+    if (!push) return;
+    const { camera, behind } = this.#deps.game.data.siege.push;
+    const tall = Math.max(push.height, this.#deps.game.data.siege.guard.size[1]);
+    // Its height fits the view's height, and the stand with its men behind it (seen from the
+    // side) its width, a phone held upright being narrow: they walk in from out of view.
+    const long = (push.length + behind + 1) * Math.sin(camera.turn * DEG);
+    const half = Math.tan((camera.fov * DEG) / 2);
+    const aspect = this.#camera.aspect || 1;
+    const distance =
+      Math.max(tall / (2 * camera.fill * half), long / (2 * camera.fill * half * aspect)) +
+      push.length / 2;
+    // Between the stand and its men, so both stay in view.
+    const target = push.stand.position
+      .clone()
+      .addScaledVector(push.way, -(behind + 1) / 2)
+      .add(new THREE.Vector3(0, tall / 2, 0));
+    const back = push.way
+      .clone()
+      .negate()
+      .applyAxisAngle(UP, camera.turn * DEG * push.side);
+    const lift = camera.lift * DEG;
+    const offset = back.multiplyScalar(Math.cos(lift)).add(new THREE.Vector3(0, Math.sin(lift), 0));
+    this.#camera.position.copy(target).addScaledVector(offset, distance);
+    this.#camera.lookAt(target);
+    if (this.#camera.fov !== camera.fov) {
+      this.#camera.fov = camera.fov;
+      this.#camera.updateProjectionMatrix();
+    }
+    this.#camera.updateMatrixWorld();
+  }
+
+  /** Each stand drawn, but not the one the camera stands on (it'd fill the view). */
+  #drawStands(): void {
+    for (const [index, stand] of this.#stands) {
+      stand.object.visible = index !== this.#vantage || this.#push?.spot === index;
+    }
+  }
+
   // Overlay
 
   buildUi() {
@@ -2122,23 +2457,24 @@ export class Siege3DView implements ScreenView {
     // The HUD in the kit's zones: the spots and the round's state up top; the hint, then the
     // shooting controls, at the bottom.
     const hud = hudLayout('sg-hud');
-    // The vantage points: tap one to shoot from there.
+    // The vantage points: tap one to shoot from there, or to build there once it's open. Under
+    // each name, what it is now: where you are, ready, what building it takes, or what opens it.
     const vantages = el('div', 'sg-vantages');
     vantages.setAttribute('role', 'radiogroup');
     vantages.setAttribute('aria-label', 'Vantage point');
     const vantageButtons = this.#deps.game.data.castle.vantages.map((vantage, index) => {
-      const element = chip(
-        'sg-vantage',
-        () => {
-          this.#goTo(index);
-        },
-        'sm',
-      );
-      element.textContent = vantage.name;
+      const element = chip('sg-vantage', () => {
+        this.#tapSpot(index);
+      });
       element.dataset.vantage = vantage.id;
+      const label = el('span', 'sg-vantage-state ui-chip-label');
+      element.append(el('span', 'sg-vantage-name', vantage.name), label);
       vantages.append(element);
-      return element;
+      return { element, label };
     });
+    // While your men push the weapon to a spot: what's happening, and that a tap skips it.
+    const pushing = uiPill('sg-pushing');
+    pushing.hidden = true;
     const status = uiPill('sg-status');
     // Once the bell has rung: the time left until reinforcements arrive, big, at the top.
     const timer = uiPill('sg-timer', { tone: 'danger' });
@@ -2243,18 +2579,22 @@ export class Siege3DView implements ScreenView {
     card.hidden = true;
     // Up top, stacked under the level bar: the vantage points, the throws (or the timer), and
     // the objectives.
-    hud.top.append(scrollTray(vantages).tray, status, timer, objectives);
+    hud.top.append(scrollTray(vantages).tray, status, timer, pushing, objectives);
     hud.hint.append(hintFold.root);
     hud.actions.append(controls);
     root.append(crosshair, title, hud.root, card);
     // Withdraw's confirm: the shared ask card, saying what ending now keeps, with Keep fighting (the
     // safe one) first.
     const confirm = new LeaveCard(root, 'sg-confirm');
+    // Building at a spot asks first too, saying what it takes, with Not now first.
+    const build = new LeaveCard(root, 'sg-build');
     this.#element.append(root);
     return {
       root,
       vantages,
       vantageButtons,
+      pushing,
+      build,
       status,
       timer,
       objectives,
@@ -2318,10 +2658,50 @@ export class Siege3DView implements ScreenView {
 
   /** The vantage buttons, the one you're at lit. */
   #showVantages(): void {
-    this.#ui.vantageButtons.forEach((element, index) => {
+    this.#ui.vantageButtons.forEach(({ element }, index) => {
       element.setAttribute('aria-checked', String(index === this.#vantage));
     });
     this.#element.dataset.vantage = this.#deps.game.data.castle.vantages[this.#vantage]?.id ?? '';
+  }
+
+  /**
+   * Each spot's chip says what it is now: where you are, ready (built), what building there takes
+   * (or how much more it needs), or what opens it; locked or short, it greys out (a tap says why).
+   */
+  #showSpots(round: SiegeRound): void {
+    const short = round.buildShort;
+    const { item, count } = round.weapon.build;
+    this.#ui.vantageButtons.forEach(({ element, label }, index) => {
+      const status = round.spotStatus(index);
+      const text =
+        status === 'built'
+          ? index === this.#vantage
+            ? 'Here'
+            : 'Ready'
+          : status === 'open'
+            ? short > 0
+              ? `Need ${String(short)} more 🪵`
+              : `Build · ${String(count)} 🪵`
+            : `🔒 ${round
+                .spotNeeds(index)
+                .flatMap((objective) => {
+                  const entry = round.plan.objectives[objective];
+                  return entry ? [objectiveShort(entry)] : [];
+                })
+                .join(' + ')}`;
+      if (label.textContent !== text) {
+        label.textContent = text;
+        element.setAttribute(
+          'aria-label',
+          `${round.vantages[index]?.name ?? ''}: ${text.replace('🪵', this.#itemName(item, 2))}`,
+        );
+      }
+      const state = status === 'open' && short > 0 ? 'short' : status;
+      if (element.dataset.status !== state) {
+        element.dataset.status = state;
+        element.classList.toggle('ui-chip-locked', state === 'locked' || state === 'short');
+      }
+    });
   }
 
   #updateUi(): void {
@@ -2342,13 +2722,19 @@ export class Siege3DView implements ScreenView {
     this.#element.dataset.runner = round?.runner === undefined ? '' : String(round.runner);
     this.#element.dataset.aim = `${this.#view.yaw.toFixed(1)} ${this.#view.pitch.toFixed(1)}`;
     const look = this.#gaze;
-    this.#element.dataset.camera = look
-      ? 'guard' in look.target
-        ? 'kill'
-        : 'collapse'
-      : this.#follow
-        ? 'follow'
-        : 'vantage';
+    this.#element.dataset.camera = this.#push
+      ? 'push'
+      : look
+        ? 'guard' in look.target
+          ? 'kill'
+          : 'collapse'
+        : this.#follow
+          ? 'follow'
+          : 'vantage';
+    // What building takes is in the warchest too: its count, for the e2e tests.
+    this.#element.dataset.logs = String(
+      this.#deps.game.inventory.count(siegeWeapon(rules).build.item),
+    );
     if (round && this.#now - this.#targetsAt > TARGETS_SECONDS) {
       this.#targetsAt = this.#now;
       this.#element.dataset.targets = JSON.stringify(this.#targetsOnScreen(round));
@@ -2369,11 +2755,21 @@ export class Siege3DView implements ScreenView {
     if (title && ui.title.textContent !== title.text) ui.title.textContent = title.text;
     // Withdraw's confirm goes once the round's over another way (every objective done).
     if (phase !== 'aim' && phase !== 'won' && ui.confirm.showing) ui.confirm.hide();
-    const aiming = phase === 'aim' && ui.card.hidden && !ui.confirm.showing;
+    // Building's ask goes once the round's past aiming (every objective done, or over).
+    if (phase !== 'aim' && ui.build.showing) ui.build.hide();
+    const push = this.#push;
+    const aiming =
+      phase === 'aim' && ui.card.hidden && !ui.confirm.showing && !ui.build.showing && !push;
     // Between throws they step out but keep their room, so the hint stays put.
     ui.actions.hidden = false;
     holdZone(ui.actions, !aiming);
-    ui.vantages.hidden = !ui.card.hidden;
+    ui.vantages.hidden = !ui.card.hidden || push !== undefined;
+    ui.pushing.hidden = push === undefined;
+    if (push) {
+      const text = `Pushing it up to ${round.vantages[push.spot]?.name ?? ''} · tap to skip`;
+      if (ui.pushing.textContent !== text) ui.pushing.textContent = text;
+    }
+    this.#showSpots(round);
     ui.fire.disabled = !round.canThrow;
     ui.ghost.setAttribute('aria-pressed', String(this.#deps.ghost.value === 'on'));
     ui.withdraw.hidden = round.throws === 0;
@@ -2440,7 +2836,7 @@ export class Siege3DView implements ScreenView {
       ? 'Building the castle…'
       : phase === 'aim' && left < 1 && !round.reloading
         ? 'Out of spears…'
-        : phase === 'aim' && round.throws === 0
+        : phase === 'aim' && round.throws === 0 && !this.#push
           ? 'Drag to look and aim, then Fire'
           : '';
     if (ui.hint.textContent !== hint) ui.hint.textContent = hint;
@@ -2716,7 +3112,15 @@ async function loadSkins(skins: Siege['skins']): Promise<Skins> {
   const spear = (part ?? spearModel).clone(true);
   spear.position.set(0, 0, 0);
   spear.rotation.set(0, 0, 0);
-  return { spear };
+  // What the weapon rides on at the spots you build.
+  const stands = new Map(
+    await Promise.all(
+      Object.entries(skins.stands).map(
+        async ([id, stand]) => [id, await loadModel(stand.model)] as const,
+      ),
+    ),
+  );
+  return { spear, stands };
 }
 
 /** A round's frame record, empty. */

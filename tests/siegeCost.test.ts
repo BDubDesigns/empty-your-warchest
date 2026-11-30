@@ -43,6 +43,8 @@ function collapse(cuts: boolean) {
       spend: (count) => {
         warchest.spears -= count;
       },
+      count: () => 0,
+      take: () => undefined,
       finish: () => undefined,
       onEvent: () => undefined,
     },

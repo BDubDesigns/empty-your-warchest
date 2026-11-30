@@ -17,6 +17,7 @@ import {
   type SiegeMaterial,
   type SiegeObjective,
   type SiegePartKind,
+  type SiegeSpot,
   type SiegeWeapon,
 } from '../../../data';
 import { castleBodies, standsOn, within, type BodyShape, type PartBody } from './castleBodies';
@@ -91,6 +92,10 @@ export type SiegeEvent =
   | { type: 'objective'; objective: number; done: number; needed: number; complete: boolean }
   /** The camera (and the ballista) moved to another vantage point. */
   | { type: 'vantage'; vantage: number }
+  /** A spot opened: what opens it is done, and a ballista can be built there. */
+  | { type: 'spotOpen'; vantage: number }
+  /** A ballista was built at a spot (its cost taken from the warchest): it can be moved to. */
+  | { type: 'built'; vantage: number }
   /** A guard was alerted (by `cause`), and does `reaction`. */
   | { type: 'alert'; guard: number; cause: AlertCause; reaction: AlertReaction }
   /** A guard set off for the bell, was brought down on the way, got there, or gave up. */
@@ -154,6 +159,15 @@ export interface SiegeResult extends SiegeRewards {
   seconds: number;
 }
 
+/**
+ * A spot as the round has it: its weapon built there (you can shoot from it); open (what opens it
+ * is done, so it can be built); or locked (some of it isn't).
+ */
+export type SpotStatus = 'built' | 'open' | 'locked';
+
+/** What building at a spot did: built it, or why not (and nothing was taken). */
+export type BuildResult = 'built' | 'already' | 'locked' | 'short' | 'over';
+
 /** Aiming (and shooting); every objective done and settling; or the round is over. */
 export type SiegePhase = 'aim' | 'won' | 'done';
 
@@ -164,6 +178,10 @@ export interface SiegeHooks {
   spears: () => number;
   /** Takes shot spears out of the warchest. */
   spend: (count: number) => void;
+  /** How many of `item` the warchest has (what building a weapon takes). */
+  count: (item: string) => number;
+  /** Takes `count` of `item` out of the warchest. */
+  take: (item: string, count: number) => void;
   /** Pays what the round earned (XP, recovered spears). */
   finish: (result: SiegeResult) => void;
   onEvent: (event: SiegeEvent) => void;
@@ -174,8 +192,13 @@ export interface SiegeOptions {
   aimed: number;
   /** Where the objectives go, and the shots' random stray: the same seed and shots replay. */
   seed: number;
-  /** The vantage point to start at (index in the castle's); the first by default. */
+  /**
+   * The vantage point to start at (index in the castle's), its weapon there: the first spot's by
+   * default (tests start elsewhere).
+   */
   vantage?: number;
+  /** Tests: the vantage points (indexes) whose weapon is already built as the round starts. */
+  built?: readonly number[];
   /** The round's objectives and where they are (for tests), instead of the seed's. */
   plan?: RoundPlan;
   /** Debug: the bell spot (by id) the bell stands at, instead of the plan's. */
@@ -353,6 +376,8 @@ export class SiegeRound {
   readonly aimed: number;
   readonly weapon: SiegeWeapon;
   readonly vantages: readonly CastleVantage[];
+  /** Each vantage point's spot (by the vantage point's index): what opens it, its stand. */
+  readonly spots: readonly SiegeSpot[];
   phase: SiegePhase = 'aim';
   result: SiegeResult | undefined;
   /** How far between the last step and the next the view should draw (0 to 1). */
@@ -379,6 +404,11 @@ export class SiegeRound {
   readonly #lastThud: number[];
   readonly #middle: [number, number];
   #vantage: number;
+  /** The vantage points (indexes) with their weapon built, and those open (told once each). */
+  readonly #built = new Set<number>();
+  readonly #opened = new Set<number>();
+  /** Debug: every spot open, whatever's done. */
+  #allOpen = false;
   #pending: Pending[] = [];
   #steps = 0;
   #carry = 0;
@@ -425,7 +455,18 @@ export class SiegeRound {
     this.#seed = options.seed;
     this.#rng = new Rng(options.seed);
     this.#alarmRng = new Rng((options.seed ^ ALARM_SALT) >>> 0);
-    this.#vantage = Math.min(Math.max(options.vantage ?? 0, 0), this.vantages.length - 1);
+    this.spots = this.vantages.map((vantage) => {
+      const spot = data.siege.spots.find((entry) => entry.vantage === vantage.id);
+      if (!spot) throw new Error(`No siege spot for vantage point "${vantage.id}"`);
+      return spot;
+    });
+    // Every round starts at the first spot, its weapon already there.
+    const first = this.vantages.findIndex((vantage) => vantage.id === data.siege.spots[0]?.vantage);
+    this.#vantage = Math.min(
+      Math.max(options.vantage ?? Math.max(first, 0), 0),
+      this.vantages.length - 1,
+    );
+    for (const index of [this.#vantage, ...(options.built ?? [])]) this.#built.add(index);
     this.#middle = middleOf(data.castle);
     // Where things go is drawn apart from the shots, so the shots don't move them.
     const plan =
@@ -586,6 +627,10 @@ export class SiegeRound {
     this.progress = this.plan.objectives.map((objective, index) =>
       objectiveProgress(objective, this.#objectiveView(index)),
     );
+    // The spots open from the start (told no more).
+    this.vantages.forEach((_, index) => {
+      if (this.spotNeeds(index).length === 0) this.#opened.add(index);
+    });
     // One step of the world with nothing moving yet, so its rays (Fire's aim) find what's built.
     this.#world.step(this.#queue);
     this.#queue.clear();
@@ -596,6 +641,14 @@ export class SiegeRound {
       spears: hooks.spears(),
       aimed: options.aimed,
       vantage: this.vantages[this.#vantage]?.id,
+      // What opens each spot, and what building there takes.
+      spots: this.vantages.map((vantage, index) => ({
+        vantage: vantage.id,
+        opens: this.spots[index]?.opens,
+        status: this.spotStatus(index),
+      })),
+      build: this.weapon.build,
+      buildHave: hooks.count(this.weapon.build.item),
       parts: this.parts.length,
       objectives: this.plan.objectives.map((objective, index) => ({
         kind: objective.kind,
@@ -735,9 +788,103 @@ export class SiegeRound {
     };
   }
 
-  /** Moves the ballista (and the camera) to vantage point `index`. Returns false if it can't. */
+  /**
+   * The round's objectives (indexes in its plan) still holding spot `index` shut: those it opens
+   * with that aren't done (none once it's open, or with Debug's every spot open).
+   */
+  spotNeeds(index: number): number[] {
+    const spot = this.spots[index];
+    if (!spot || this.#allOpen) return [];
+    return spot.opens.flatMap((id) => {
+      const objective = this.plan.objectives.findIndex((entry) => entry.id === id);
+      const progress = this.progress[objective];
+      // One the round doesn't ask for doesn't hold it shut.
+      if (objective < 0 || !progress || progress.done >= progress.needed) return [];
+      return [objective];
+    });
+  }
+
+  /** Spot `index`: its weapon built there, open to build, or locked. */
+  spotStatus(index: number): SpotStatus {
+    if (this.#built.has(index)) return 'built';
+    return this.spotNeeds(index).length === 0 ? 'open' : 'locked';
+  }
+
+  /** How many more of what building takes the warchest needs to build a weapon (0: enough). */
+  get buildShort(): number {
+    const { item, count } = this.weapon.build;
+    return Math.max(count - this.#hooks.count(item), 0);
+  }
+
+  /**
+   * Builds the weapon at spot `index` (taking its cost from the warchest), if it's open, not built
+   * yet, and the warchest has enough; otherwise takes nothing and says why. Either way it's logged.
+   * It doesn't move there: the view pushes it into place first, then calls `setVantage`.
+   */
+  build(index: number): BuildResult {
+    const { item, count } = this.weapon.build;
+    const have = this.#hooks.count(item);
+    const result: BuildResult =
+      this.phase !== 'aim' || !this.vantages[index]
+        ? 'over'
+        : this.#built.has(index)
+          ? 'already'
+          : this.spotNeeds(index).length > 0
+            ? 'locked'
+            : have < count
+              ? 'short'
+              : 'built';
+    if (result === 'built') {
+      this.#hooks.take(item, count);
+      this.#built.add(index);
+    }
+    this.#hooks.logger.log('siege.build', {
+      vantage: this.vantages[index]?.id,
+      result,
+      weapon: this.weapon.id,
+      item,
+      cost: count,
+      had: have,
+      left: this.#hooks.count(item),
+      needs: this.spotNeeds(index).map((objective) => this.plan.objectives[objective]?.id),
+      throws: this.#throws,
+      step: this.#steps,
+      seconds: round2(this.seconds),
+    });
+    if (result === 'built') this.#hooks.onEvent({ type: 'built', vantage: index });
+    return result;
+  }
+
+  /** Debug: every spot opens now, whatever's done (building still takes its cost). */
+  openSpots(): void {
+    if (this.#allOpen) return;
+    this.#allOpen = true;
+    this.#hooks.logger.log('siege.debugOpenSpots', { step: this.#steps });
+    this.#checkSpots();
+  }
+
+  /** Spots that have opened since last time: told and logged, once each. */
+  #checkSpots(): void {
+    this.vantages.forEach((vantage, index) => {
+      if (this.#opened.has(index) || this.spotNeeds(index).length > 0) return;
+      this.#opened.add(index);
+      this.#hooks.logger.log('siege.spotOpen', {
+        vantage: vantage.id,
+        throws: this.#throws,
+        step: this.#steps,
+        seconds: round2(this.seconds),
+      });
+      this.#hooks.onEvent({ type: 'spotOpen', vantage: index });
+    });
+  }
+
+  /**
+   * Moves the ballista (and the camera) to vantage point `index`, once its weapon's built there.
+   * Returns false if it can't.
+   */
   setVantage(index: number): boolean {
     if (this.phase === 'done' || index === this.#vantage || !this.vantages[index]) return false;
+    if (!this.#built.has(index)) return false;
     const from = this.#vantage;
     this.#vantage = index;
     this.#hooks.logger.log('siege.vantage', {
@@ -2085,6 +2232,7 @@ export class SiegeRound {
         complete,
       });
     });
+    this.#checkSpots();
     if (this.phase === 'aim' && this.done >= this.progress.length) {
       this.phase = 'won';
       this.#wonAt = now;
@@ -2199,6 +2347,7 @@ export class SiegeRound {
       guardsDown,
       damage: result.damage,
       vantage: this.vantages[this.#vantage]?.id,
+      built: [...this.#built].map((index) => this.vantages[index]?.id),
       aimed: this.aimed,
       seed: this.#seed,
       seconds: result.seconds,

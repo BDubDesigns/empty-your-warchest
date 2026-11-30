@@ -599,10 +599,63 @@ function checkSiege(data: GameData, issue: (path: Path, message: string) => void
       issue(['siege', 'guard', 'size', axis], 'Too small for the body the characters draw in it');
     }
   }
+  // Your men are characters too, playing the characters' clips.
+  skins.crew.looks.forEach((look, index) => {
+    if (!characters.models.some((model) => model.id === look)) {
+      issue(['siege', 'skins', 'crew', 'looks', index], `Unknown character "${look}"`);
+    }
+  });
+  for (const [use, clip] of Object.entries(skins.crew.clips)) {
+    if (!characters.clips.some((entry) => entry.id === clip)) {
+      issue(['siege', 'skins', 'crew', 'clips', use], `Unknown clip "${clip}"`);
+    }
+  }
   const { objectives } = siege;
   if (objectives.count > objectives.pool.length) {
     issue(['siege', 'objectives', 'count'], 'Pick no more objectives than the pool has');
   }
+  const objectiveIds = new Set<string>();
+  objectives.pool.forEach((objective, index) => {
+    if (objectiveIds.has(objective.id)) {
+      issue(['siege', 'objectives', 'pool', index, 'id'], `Duplicate id "${objective.id}"`);
+    }
+    objectiveIds.add(objective.id);
+  });
+  // Building a weapon takes something the warchest can hold.
+  siege.weapons.forEach((weapon, index) => {
+    if (!data.items.some((item) => item.id === weapon.build.item)) {
+      issue(['siege', 'weapons', index, 'build', 'item'], `Unknown item "${weapon.build.item}"`);
+    }
+  });
+  // The spots: each one of the castle's vantage points, once; the first open from the start (its
+  // weapon already there); every other opened by objectives the pool has, on a stand there is.
+  const spotted = new Set<string>();
+  siege.spots.forEach((spot, index) => {
+    const path = ['siege', 'spots', index];
+    if (!data.castle.vantages.some((vantage) => vantage.id === spot.vantage)) {
+      issue([...path, 'vantage'], `Unknown vantage point "${spot.vantage}"`);
+    }
+    if (spotted.has(spot.vantage)) issue([...path, 'vantage'], `Duplicate "${spot.vantage}"`);
+    spotted.add(spot.vantage);
+    spot.opens.forEach((objective, opensIndex) => {
+      if (!objectiveIds.has(objective)) {
+        issue([...path, 'opens', opensIndex], `Unknown objective "${objective}"`);
+      }
+    });
+    if (index === 0) {
+      if (spot.opens.length > 0) issue([...path, 'opens'], 'The first spot is open from the start');
+      return;
+    }
+    if (spot.stand === undefined) issue([...path, 'stand'], 'Needs a stand to be pushed in on');
+    else if (!(spot.stand in skins.stands)) {
+      issue([...path, 'stand'], `Unknown stand "${spot.stand}"`);
+    }
+  });
+  data.castle.vantages.forEach((vantage, index) => {
+    if (!spotted.has(vantage.id)) {
+      issue(['castle', 'vantages', index, 'id'], `No siege spot for "${vantage.id}"`);
+    }
+  });
   // Where guards can stand needs the castle laid out: only if it holds together.
   const layout = castleProblems(data.castle).length === 0 ? layoutCastle(data.castle) : undefined;
   const posts = new Set([

@@ -329,6 +329,27 @@ export function bellSpotChoice(
   );
 }
 
+/** Debug: whether the siege's spots open as you earn them, or all open from the start. */
+export type SpotsSetting = 'earn' | 'open';
+
+/**
+ * Debug: how the siege's spots open, kept on this phone: as you clear what opens each (as the game
+ * plays), or every one open now, to try building and pushing without clearing the front first.
+ * Building still takes its logs. Read live: picked mid-round, the round's spots open at once.
+ */
+export function spotsChoice(store: KeyValueStore): LiveChoice<SpotsSetting> {
+  return new LiveChoice<SpotsSetting>(
+    'warchest.siege.spots',
+    'Siege: spots',
+    [
+      { value: 'earn', label: 'Earned' },
+      { value: 'open', label: 'All open' },
+    ],
+    'earn',
+    store,
+  );
+}
+
 export type WarTent = 'siege' | 'runner';
 
 /**
