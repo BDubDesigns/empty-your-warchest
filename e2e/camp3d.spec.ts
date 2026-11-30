@@ -4,6 +4,9 @@ import { items } from '../src/data/items';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 
+// Each test here is its own page, so CI's shards can split the file between them.
+test.describe.configure({ mode: 'parallel' });
+
 // Debug → Options → Camp: 3D (preview) swaps the Phaser camp for the castle camp, which builds and
 // draws, pans under a drag, keeps the pick on reload, and goes back to 2D. Pinned to the Low tier,
 // the lighter build, since CI draws 3D in software.
@@ -103,69 +106,81 @@ async function tapBoxOnScreen(page: Page, station: string): Promise<{ x: number;
 // shut again at once (or showed white), because the tap's click, which comes after its pointerup,
 // landed on the station (its card's Back to camp). Every station, twice in a row, from the 3D
 // camp: each stays open and its round starts, and no screen keeps its WebGL context once hidden.
-test('every station opens from the 3D camp twice in a row, and its round starts', async ({
-  page,
-}) => {
-  test.setTimeout(600_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  // Plenty of everything, so every station can start a round.
-  const inventory = items.map((item) => ({ item: item.id, count: 200 }));
-  const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
-  await page.addInitScript(
-    ({ inventory, xp }) => {
-      localStorage.setItem('warchest.graphics', 'low');
-      localStorage.setItem('warchest.camp', '3d');
-      localStorage.setItem(
-        'warchest.save',
-        JSON.stringify({
-          version: 1,
-          savedAt: 1,
-          state: { inventory, skills: xp, lastSeenAt: Date.now(), done: ['tutorial.woodcutting'] },
-        }),
-      );
-      // Where each click lands: on which screen.
-      const clicks: string[] = [];
-      (window as unknown as { clicks: string[] }).clicks = clicks;
-      document.addEventListener(
-        'click',
-        (event) => {
-          const target = event.target instanceof Element ? event.target : undefined;
-          clicks.push(target?.closest('[id^="screen-"]')?.id ?? target?.id ?? 'page');
-        },
-        true,
-      );
-      // The game's WebGL contexts, to count the live ones.
-      const seen: WebGLRenderingContext[] = [];
-      (window as unknown as { glSeen: WebGLRenderingContext[] }).glSeen = seen;
-      const prototype = HTMLCanvasElement.prototype as unknown as {
-        getContext: (this: HTMLCanvasElement, kind: string, options?: unknown) => unknown;
-      };
-      const original = prototype.getContext;
-      prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: unknown) {
-        const context = original.call(this, kind, options);
-        if (context && kind.startsWith('webgl') && !seen.includes(context as WebGLRenderingContext))
-          seen.push(context as WebGLRenderingContext);
-        return context;
-      };
-    },
-    { inventory, xp },
-  );
-  const liveContexts = () =>
-    page.evaluate(
-      () =>
-        (window as unknown as { glSeen: WebGLRenderingContext[] }).glSeen.filter(
-          (gl) =>
-            !gl.isContextLost() && gl.canvas instanceof HTMLCanvasElement && gl.canvas.isConnected,
-        ).length,
+// One test per station, so CI's shards share them (all eight in one test took 6.5 min on one).
+for (const station of stations) {
+  test(`${station.id} opens from the 3D camp twice in a row, and its round starts`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    // Plenty of everything, so every station can start a round.
+    const inventory = items.map((item) => ({ item: item.id, count: 200 }));
+    const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
+    await page.addInitScript(
+      ({ inventory, xp }) => {
+        localStorage.setItem('warchest.graphics', 'low');
+        localStorage.setItem('warchest.camp', '3d');
+        localStorage.setItem(
+          'warchest.save',
+          JSON.stringify({
+            version: 1,
+            savedAt: 1,
+            state: {
+              inventory,
+              skills: xp,
+              lastSeenAt: Date.now(),
+              done: ['tutorial.woodcutting'],
+            },
+          }),
+        );
+        // Where each click lands: on which screen.
+        const clicks: string[] = [];
+        (window as unknown as { clicks: string[] }).clicks = clicks;
+        document.addEventListener(
+          'click',
+          (event) => {
+            const target = event.target instanceof Element ? event.target : undefined;
+            clicks.push(target?.closest('[id^="screen-"]')?.id ?? target?.id ?? 'page');
+          },
+          true,
+        );
+        // The game's WebGL contexts, to count the live ones.
+        const seen: WebGLRenderingContext[] = [];
+        (window as unknown as { glSeen: WebGLRenderingContext[] }).glSeen = seen;
+        const prototype = HTMLCanvasElement.prototype as unknown as {
+          getContext: (this: HTMLCanvasElement, kind: string, options?: unknown) => unknown;
+        };
+        const original = prototype.getContext;
+        prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: unknown) {
+          const context = original.call(this, kind, options);
+          if (
+            context &&
+            kind.startsWith('webgl') &&
+            !seen.includes(context as WebGLRenderingContext)
+          )
+            seen.push(context as WebGLRenderingContext);
+          return context;
+        };
+      },
+      { inventory, xp },
     );
-  await page.goto('/');
-  const camp = page.locator('#screen-camp3d');
-  await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
-  const body = page.locator('body');
-  const back = page.locator('#back-button');
-  const live: Record<string, number> = {};
-  for (const station of stations) {
+    const liveContexts = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { glSeen: WebGLRenderingContext[] }).glSeen.filter(
+            (gl) =>
+              !gl.isContextLost() &&
+              gl.canvas instanceof HTMLCanvasElement &&
+              gl.canvas.isConnected,
+          ).length,
+      );
+    await page.goto('/');
+    const camp = page.locator('#screen-camp3d');
+    await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    const body = page.locator('body');
+    const back = page.locator('#back-button');
+    const live: Record<string, number> = {};
     for (let visit = 1; visit <= 2; visit++) {
       await expect(body).toHaveAttribute('data-view', 'camp');
       await expect(camp).toBeVisible();
@@ -204,19 +219,17 @@ test('every station opens from the 3D camp twice in a row, and its round starts'
       await page.waitForTimeout(500);
       live[`${station.id} ${String(visit)}`] = await liveContexts();
     }
-  }
-  // At the camp only the camp's context is live (no station left holding its own).
-  for (const [visit, count] of Object.entries(live)) expect(count, visit).toBeLessThanOrEqual(1);
+    // At the camp only the camp's context is live (no station left holding its own).
+    for (const [visit, count] of Object.entries(live)) expect(count, visit).toBeLessThanOrEqual(1);
 
-  await page.getByRole('button', { name: 'Open debug menu' }).tap();
-  const [file] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Download logs' }).tap(),
-  ]);
-  const { events } = JSON.parse(await readFile(await file.path(), 'utf8')) as {
-    events: { type: string; data?: Record<string, unknown> }[];
-  };
-  for (const station of stations) {
+    await page.getByRole('button', { name: 'Open debug menu' }).tap();
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download logs' }).tap(),
+    ]);
+    const { events } = JSON.parse(await readFile(await file.path(), 'utf8')) as {
+      events: { type: string; data?: Record<string, unknown> }[];
+    };
     const start = ROUND_START[station.mechanic];
     if (!start) throw new Error(`No round start known for ${station.mechanic}`);
     expect(
@@ -227,9 +240,9 @@ test('every station opens from the 3D camp twice in a row, and its round starts'
       (event) => event.type === 'station.exit' && event.data?.station === station.id,
     );
     expect(exits.map((event) => Number(event.data?.seconds) >= 1)).toEqual([true, true]);
-  }
-  expect(errors).toEqual([]);
-});
+    expect(errors).toEqual([]);
+  });
+}
 
 // Zoom: two fingers pinch in (and the pinch opens nothing), the wheel zooms back out; near, the
 // signs say each station's level and what it makes, far just its name; a tap on a sign opens its
