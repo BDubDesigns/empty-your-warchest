@@ -45,8 +45,18 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # The image has every library the headless shell needs but ALSA; --with-deps also installed
+      # CJK and X fonts (8-34 s) and a full Chrome the tests never launch.
+      - run: sudo apt-get install -y --no-install-recommends libasound2t64
+      - run: npx playwright install --only-shell chromium
       - run: npm run test:e2e -- --shard=${{ matrix.shard }}/8
+        env:
+          # How many tests each shard runs, in file order (Playwright's own shard weights, read in
+          # lib/cli/testActions.js). Equal counts put the slow 3D specs together; these sizes come
+          # from measured times (PR #76's run, Nov 29). Re-derive them from a run's per-test times when
+          # specs change a lot. If a Playwright upgrade drops PWTEST_SHARD_WEIGHTS, it fails before
+          # any test runs: fall back to explicit file lists per shard.
+          PWTEST_SHARD_WEIGHTS: 8:7:3:15:15:8:7:17
       - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:

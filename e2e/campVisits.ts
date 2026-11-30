@@ -75,6 +75,10 @@ export function testOpensFromCampTwice(mechanic: string): void {
         ({ inventory, xp }) => {
           localStorage.setItem('warchest.graphics', 'low');
           localStorage.setItem('warchest.camp', '3d');
+          // The simpler trees and no scenery past the fence, as every woodcutting e2e pins them:
+          // CI draws 3D in software, where the detailed trees took the tree line's visit to 90 s.
+          localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
+          localStorage.setItem('warchest.woodcutting.scenery', 'off');
           localStorage.setItem(
             'warchest.save',
             JSON.stringify({
