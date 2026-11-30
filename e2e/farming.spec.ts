@@ -51,10 +51,15 @@ async function holePoint(page: Page) {
 }
 
 function touches(session: CDPSession) {
-  const send = (
+  const send = async (
     type: 'touchStart' | 'touchMove' | 'touchEnd',
     points: { x: number; y: number }[],
-  ) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  ) => {
+    // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page,
+    // and Chrome then swallows the next tap's click.
+    if (type === 'touchMove') await new Promise((done) => setTimeout(done, 30));
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  };
   return {
     down: (x: number, y: number) => send('touchStart', [{ x, y }]),
     move: (x: number, y: number) => send('touchMove', [{ x, y }]),

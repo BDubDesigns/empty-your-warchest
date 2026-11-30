@@ -122,10 +122,15 @@ test('Siege: the castle from the hill, drag to look, Fire and follow, and Sense'
   const session = await page.context().newCDPSession(page);
   const x = box.x + box.width / 2;
   const y = box.y + box.height * 0.6;
-  const touch = (
+  const touch = async (
     type: 'touchStart' | 'touchMove' | 'touchEnd',
     points: { x: number; y: number }[],
-  ) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  ) => {
+    // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page,
+    // and Chrome then swallows the next tap's click (Fire).
+    if (type === 'touchMove') await page.waitForTimeout(30);
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  };
   await touch('touchStart', [{ x, y }]);
   for (let step = 1; step <= 5; step++) {
     await touch('touchMove', [{ x: x + step * 8, y: y - step * 4 }]);

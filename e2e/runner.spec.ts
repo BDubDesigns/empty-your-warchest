@@ -51,6 +51,9 @@ test('Attack Run: steer through gates, clash, break the wall, see results, run a
     touchPoints: [{ x: start, y }],
   });
   for (let step = 1; step <= 6; step++) {
+    // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page, and
+    // Chrome then swallows the next tap's click.
+    await page.waitForTimeout(30);
     await client.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x: start - (canvas.width * 0.4 * step) / 6, y }],

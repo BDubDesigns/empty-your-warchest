@@ -17,6 +17,20 @@ export default defineConfig({
   use: {
     baseURL: origin,
     trace: 'retain-on-failure',
+    // Local runs draw 3D on the machine's GPU (ANGLE on Vulkan, as the budget phone does): about 5×
+    // faster than the software renderer, and a machine with no GPU falls back to software anyway.
+    // CI's runners have no GPU and stay in software; PW_SOFTWARE=1 does the same locally.
+    ...(!process.env.CI &&
+      !process.env.PW_SOFTWARE && {
+        launchOptions: {
+          args: [
+            '--use-angle=vulkan',
+            '--enable-features=Vulkan',
+            '--ignore-gpu-blocklist',
+            '--enable-gpu',
+          ],
+        },
+      }),
     // The Debug button is hidden until five taps in a corner; the specs that open Debug start with
     // it shown, as it's kept on the phone (src/debug/button.ts). debug.spec.ts starts without.
     storageState: {

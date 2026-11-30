@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 // Debug → Castle preview builds the siege's castle and draws it, flies to a vantage point, and
-// closes back to the camp. CI draws 3D in software, which the graphics tier reads as a low-end
-// phone, so this is the Low build: the lighter one.
+// closes back to the camp. It pins the Low build, the lighter
+// one, so the tier doesn't depend on the machine (a GPU run would pick High).
 test('the castle preview opens from Debug, flies to a vantage point and closes', async ({
   page,
 }) => {
@@ -10,6 +10,9 @@ test('the castle preview opens from Debug, flies to a vantage point and closes',
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.graphics', 'low');
+  });
   await page.goto('/');
   await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
 

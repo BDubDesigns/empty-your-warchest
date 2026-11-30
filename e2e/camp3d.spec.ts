@@ -86,6 +86,9 @@ test('the 3D camp pinches and wheels to zoom, its signs say more near, and a sig
   ];
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) });
   for (let step = 1; step <= 8; step++) {
+    // A finger's pace: moves sent in the same instant read as a wild swipe on a GPU-drawn page, and
+    // Chrome then swallows the next tap's click.
+    await page.waitForTimeout(30);
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: fingers(40 + step * 30),
