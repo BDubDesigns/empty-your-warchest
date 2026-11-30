@@ -152,21 +152,20 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   const shown = await chest.getAttribute('data-count');
   expect(shown).toBe('9');
 
-  // End round shows the round so far; trees are still standing, so it offers to keep going.
+  // End round, confirmed, ends the round: its card, with no going back to chop more. A tutorial
+  // has no par run to watch.
   await page.getByRole('button', { name: 'End round' }).tap();
   await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
   const summary = page.locator('.w3d-summary');
   await expect(summary).toBeVisible();
-  await expect(summary).toContainText('Round so far');
+  await expect(summary).toContainText('Round over');
   await expect(summary).toContainText('Tutorial: Chains');
   await expect(summary).toHaveAttribute('data-stars', /[1-3]/);
-  await summary.getByRole('button', { name: 'Keep chopping' }).tap();
-  await expect(summary).toBeHidden();
+  await expect(summary.getByRole('button', { name: 'Keep chopping' })).toHaveCount(0);
+  await expect(summary.getByRole('button', { name: 'Watch the par run' })).toBeHidden();
   // Next clearing goes straight into a new one, with this screen's and the HUD chest's graphics
   // still alive (giving them back and asking again in the same moment left the screen white).
   // The tutorial isn't finished, so it starts again.
-  await page.getByRole('button', { name: 'End round' }).tap();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
   await summary.getByRole('button', { name: 'Next clearing' }).tap();
   await expect(summary).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick');
@@ -196,6 +195,9 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   const roundStart = exported.events.find((event) => event.type === 'woodcutting.roundStart');
   expect(roundStart?.data?.view).toBe('3d');
   expect(roundStart?.data?.tutorial).toBe('chains');
+  // Each End round ended its round, in the rules' log too.
+  const ends = exported.events.filter((event) => event.type === 'woodcutting.roundEnd');
+  expect(ends.map((event) => event.data?.reason)).toEqual(['ended', 'ended']);
   const types = exported.events.map((event) => event.type);
   for (const type of [
     'woodcutting.aim',
@@ -205,6 +207,7 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
     'woodcutting.lessonStart',
     'woodcutting.lessonTry',
     'woodcutting.lessonPass',
+    'woodcutting3d.endRound',
     'woodcutting3d.perf',
   ]) {
     expect(types).toContain(type);

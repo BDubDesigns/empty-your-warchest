@@ -22,6 +22,26 @@ export interface ClearingPlan {
   tutorial?: WoodcuttingTutorial;
   /** Whether this round has moss and mushrooms to forage (from their unlock, or laid out by hand). */
   forage: boolean;
+  /**
+   * The par run: the shots par was worked out from, in order (a generated clearing's only; a
+   * tutorial's par comes from its lessons).
+   */
+  parRun?: ParShot[];
+}
+
+/** One shot of the par run: the tree felled, which way, and what its chain banked. */
+export interface ParShot {
+  tree: string;
+  angle: number;
+  /** Trees in its chain, and the logs they bank. */
+  trees: number;
+  logs: number;
+}
+
+/** Par and the shots it's banked with. */
+export interface ParPlan {
+  par: number;
+  shots: ParShot[];
 }
 
 export interface BestChain {
@@ -72,10 +92,24 @@ export function clearingPar(
   samples: number,
   rules: BoulderRules,
 ): number {
+  return clearingParPlan(clearing, exponent, samples, rules).par;
+}
+
+/**
+ * Par, and the shots that bank it (the par run): each chain the solid player takes, in order.
+ * Recorded as par is worked out, so the par run can never disagree with par.
+ */
+export function clearingParPlan(
+  clearing: Clearing,
+  exponent: number,
+  samples: number,
+  rules: BoulderRules,
+): ParPlan {
   const standing = new Set(clearing.trees.map((tree) => tree.id));
   // Boulders stay where they roll, so each chain plays on the clearing the last one left.
   let field = clearing;
-  let logs = 0;
+  let par = 0;
+  const shots: ParShot[] = [];
   while (standing.size > 0) {
     const best = bestChain(field, standing, samples, rules);
     // Whatever's left can only reach the cabin: a solid player leaves it standing.
@@ -83,9 +117,11 @@ export function clearingPar(
     const chain = resolveFall(field, standing, best.tree, best.angle, rules);
     for (const step of chain.steps) standing.delete(step.tree);
     field = afterChain(field, chain);
-    logs += chainLogs(chain.steps.length, exponent);
+    const logs = chainLogs(chain.steps.length, exponent);
+    par += logs;
+    shots.push({ tree: best.tree, angle: best.angle, trees: chain.steps.length, logs });
   }
-  return logs;
+  return { par, shots };
 }
 
 /** How boulders roll, from the feel numbers in data (live tuning doesn't change par). */
@@ -139,12 +175,13 @@ export function generateClearing(
     if (good) break;
   }
   if (!chosen) throw new Error('The clearing generator made no attempts');
-  return {
-    clearing: chosen.clearing,
-    par: clearingPar(chosen.clearing, chainExponent, generator.aimSamples, rules),
-    seed,
-    forage: forest.forage,
-  };
+  const { par, shots } = clearingParPlan(
+    chosen.clearing,
+    chainExponent,
+    generator.aimSamples,
+    rules,
+  );
+  return { clearing: chosen.clearing, par, seed, forage: forest.forage, parRun: shots };
 }
 
 /** The clearing every random one is laid out on (its size and tree shape). */

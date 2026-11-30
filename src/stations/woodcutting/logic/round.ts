@@ -179,8 +179,8 @@ export interface RoundHooks {
   tutorialRetry?: WoodcuttingTutorialRetry;
 }
 
-/** Why a round ended. */
-export type RoundEndReason = 'cleared' | 'exit' | 'cabin' | 'felledRest';
+/** Why a round ended. `ended`: the player ended it (End round, confirmed). */
+export type RoundEndReason = 'cleared' | 'exit' | 'ended' | 'cabin' | 'felledRest';
 
 /**
  * One round of domino felling, without any rendering: aim, chop, the chain, banking and
@@ -499,6 +499,39 @@ export class WoodcuttingRound {
     };
   }
 
+  // Scripted shots (the par run)
+
+  /** Shows `tree` aimed at `angle`, as if a finger had just set it (no chopping follows). */
+  showAim(treeId: string, angle: number): void {
+    const kind = this.phase.kind;
+    if (!this.standing.has(treeId) || (kind !== 'pick' && kind !== 'aim')) return;
+    this.phase = {
+      kind: 'aim',
+      tree: treeId,
+      angle,
+      dragging: false,
+      samples: [],
+      adjustments: 0,
+      startedAt: this.now,
+    };
+  }
+
+  /** `tree` goes down at `angle` now, with no chopping: the chain falls as a chopped one would. */
+  fellAt(treeId: string, angle: number): void {
+    const kind = this.phase.kind;
+    if (!this.standing.has(treeId) || (kind !== 'pick' && kind !== 'aim')) return;
+    this.#fell(treeId, angle);
+  }
+
+  /**
+   * The falling chain is down at once: every tree, log and boulder where the rules put it (as if
+   * it had played out), and it banks.
+   */
+  finishChain(): void {
+    if (this.phase.kind !== 'falling') return;
+    this.#settle();
+  }
+
   // Chopping
 
   /** Grab the axe and start pulling it back; the bar marker starts sweeping. */
@@ -581,6 +614,20 @@ export class WoodcuttingRound {
   exit(): void {
     this.#settle();
     this.#end('exit');
+  }
+
+  /**
+   * The player ended the round (End round, confirmed): anything still falling banks (unless it's
+   * crashing), a chop or a tutorial retry still to come is dropped, and the round is over, its
+   * stars final. A round already over stays as it ended.
+   */
+  end(): void {
+    if (this.#ended) return;
+    // Settling can end it (the chain cleared or hit the cabin): it then stays as that ended.
+    this.#settle();
+    const kind = this.phase.kind;
+    if (kind === 'aim' || kind === 'chop' || kind === 'retry') this.phase = { kind: 'pick' };
+    this.#end('ended');
   }
 
   #impact(): void {

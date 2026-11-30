@@ -51,6 +51,7 @@ import type { FastFall } from '../fastFall';
 import { forkOutlineShown } from '../forkOutline';
 import { fastFallUnlocked, logUnlocks, woodcuttingSkill } from '../logic/unlocks';
 import type { ClearingPlan } from '../logic/generate';
+import { startParRun, type ParRun } from '../logic/parRun';
 import {
   treeStyleFor,
   type SceneryDetail,
@@ -67,6 +68,7 @@ import {
   setMeterStar,
   uiButton,
   uiCard,
+  uiPill,
   uiStarMeter,
   type ButtonOptions,
   type FlashTone,
@@ -157,6 +159,15 @@ const SOUNDS: Record<string, string> = Object.fromEntries(
     'crash-rumble',
   ].map((name) => [name, `audio/woodcutting/${name}.mp3`]),
 );
+/** Round events the par run's view ignores: the par run ends no round and banks nothing. */
+const PAR_RUN_QUIET = new Set<RoundEvent['type']>([
+  'cleared',
+  'lost',
+  'felledRest',
+  'missed',
+  'reset',
+  'tutorialDone',
+]);
 /** The chain counter's colour by length: 2 trees, 3, 4, 5, 6, 7+. */
 const COMBO_COLORS = ['#ffffff', '#fbe7a6', '#f6cf5a', '#f4a63a', '#f07f2c', '#ee5b2a'];
 const COLORS = {
@@ -179,6 +190,8 @@ const COLORS = {
   /** A tutorial lesson's tree and the aim to line up; green once the aim is lined up. */
   lesson: 0xffffff,
   linedUp: 0x8fd16f,
+  /** The par run's aim line and landing ring: a pale ghost blue, so it reads as a replay. */
+  parRun: 0x9fd8ff,
 };
 /** The fence: how tall, and posts about this far apart (clearing units). */
 const FENCE_HEIGHT = 0.42;
@@ -290,15 +303,48 @@ interface TreeVisual {
 
 /** Banked logs held back from the HUD chest until they pour in from the felled trees. */
 interface PendingPour {
-  deposit: Deposit;
+  /** None in the par run: its trees are hauled off, but nothing pours into the chest. */
+  deposit?: Deposit;
   trees: string[];
   /** What was foraged: each item poured from where it came from. */
   drops: Deposit[];
   forage: ChainForage;
 }
 
-/** Why the summary is up: every tree down, End round (can keep chopping), or the cabin hit. */
-type SummaryKind = 'cleared' | 'paused' | 'crashed';
+/** A boulder: where it sits (`holder`), its tumble (`spinner`, `turned` once stopped), its outline. */
+interface BoulderVisual {
+  holder: THREE.Group;
+  spinner: THREE.Group;
+  turned: THREE.Quaternion;
+  ring: THREE.Mesh;
+}
+
+/** The round's cabin, and once it's hit, its wreck and the trunk that hit it. */
+interface CabinState {
+  model: CabinModel;
+  wreck?: Wreck;
+  tree?: string;
+  trunk?: number;
+}
+
+/**
+ * The live round's scene, put aside while the par run plays its own on the same clearing, and put
+ * back as it was (trees, notches, boulders, a wrecked cabin) when the par run is left.
+ */
+interface LiveScene {
+  round: WoodcuttingRound;
+  trees: Map<string, TreeVisual>;
+  carvers: Map<string, TrunkCarver>;
+  forageLooks: Map<string, THREE.Object3D>;
+  boulders: Map<string, BoulderVisual>;
+  rolling: RoundRoller[];
+  cabin: CabinState | undefined;
+  hazards: THREE.Object3D[];
+  fxRng: Rng;
+}
+
+/** Why the summary is up: every tree down, End round (confirmed), or the cabin hit. */
+type SummaryKind = 'cleared' | 'ended' | 'crashed';
 
 interface CloseUpFrame {
   base: THREE.Vector3;
@@ -450,8 +496,8 @@ export class Woodcutting3DView implements ScreenView {
    */
   #forageLooks = new Map<string, THREE.Object3D>();
   /**
-   * The summary to show once the last logs are in the chest: the clearing is cleared, or the
-   * player tapped End round (and can still keep chopping).
+   * The summary to show once the last logs are in the chest: the clearing is cleared, the cabin
+   * hit, or the player ended the round.
    */
   #summaryPending: SummaryKind | undefined;
   #summaryTimers: number[] = [];
@@ -498,7 +544,7 @@ export class Woodcutting3DView implements ScreenView {
   /** This round's boulders, cabin and the fence. */
   readonly #hazards = new THREE.Group();
   /** This round's cabin, and once it's hit, its wreck and the trunk that hit it. */
-  #cabin: { model: CabinModel; wreck?: Wreck; tree?: string; trunk?: number } | undefined;
+  #cabin: CabinState | undefined;
   /** Grass, undergrowth, forest and props outside the fence, and the birds in that forest. */
   #scenery!: Scenery;
   readonly #birds: Birds;
@@ -513,10 +559,7 @@ export class Woodcutting3DView implements ScreenView {
    * This round's boulders: where each sits (`holder`), its tumble (`spinner`, `turned` once it's
    * stopped), and an outline shown while aiming.
    */
-  #boulders = new Map<
-    string,
-    { holder: THREE.Group; spinner: THREE.Group; turned: THREE.Quaternion; ring: THREE.Mesh }
-  >();
+  #boulders = new Map<string, BoulderVisual>();
   /** Boulders rolling right now. */
   #rolling: RoundRoller[] = [];
   /** The cabin hint is up this round (the first clearing with one). */
@@ -539,6 +582,11 @@ export class Woodcutting3DView implements ScreenView {
   #rewardXp: XpDeposit | undefined;
   /** What the hint says now, so it's only rewritten when that changes. */
   #hintKey = '';
+  /**
+   * The par run playing (from the result card): its run, the live round's scene put aside, and
+   * whether its end card is up.
+   */
+  #parRun: { run: ParRun; live: LiveScene; ended: boolean } | undefined;
   /** The forked trees' gold outline materials, by leaf texture (see #outlineMaterial). */
   readonly #outlineMaterials = new Map<string, THREE.ShaderMaterial>();
 
@@ -728,6 +776,13 @@ export class Woodcutting3DView implements ScreenView {
    * for again in the same moment (the screen stayed white).
    */
   #endClearing(): void {
+    this.#leaveParRun('screen');
+    // Leaving from the card some other way (the phone's back): the round is over, and its star
+    // bonus is banked if it hasn't poured yet (only once, so not again after the card's buttons).
+    if (!this.#ui.summary.hidden) {
+      this.#round.end();
+      this.#round.claimStarBonus();
+    }
     this.#renderer.setAnimationLoop(null);
     this.#pendingPour = undefined;
     this.#summaryPending = undefined;
@@ -1824,7 +1879,9 @@ export class Woodcutting3DView implements ScreenView {
           preview.danger ? COLORS.danger : color,
         );
       };
-      for (const mesh of [set.line, set.ghost]) tint(mesh, COLORS.guide);
+      // The par run's own aim reads as a replay: ghost blue.
+      for (const mesh of [set.line, set.ghost])
+        tint(mesh, this.#parRun ? COLORS.parRun : COLORS.guide);
       for (const mesh of [set.hitLine, set.hitHead, set.hitLand, ...set.rollLegs])
         tint(mesh, COLORS.gold);
       this.#element.dataset.guide = preview.danger
@@ -2342,8 +2399,8 @@ export class Woodcutting3DView implements ScreenView {
     const canvas = this.#renderer.domElement;
     canvas.addEventListener('pointerdown', (event) => {
       this.#sfx.unlock();
-      // The round waits while its summary is up (or about to be).
-      if (!this.#ui.summary.hidden || this.#summaryPending) return;
+      // The round waits while its summary is up (or about to be); the par run is only watched.
+      if (!this.#ui.summary.hidden || this.#summaryPending || this.#parRun) return;
       if (!capturePointer(canvas, event.pointerId)) return;
       this.#pointer = { id: event.pointerId, startX: event.clientX, startY: event.clientY };
       const phase = this.#round.phase;
@@ -2425,6 +2482,18 @@ export class Woodcutting3DView implements ScreenView {
 
   #onEvent(event: RoundEvent): void {
     const feel = this.#round.feel;
+    // The par run only plays its chains: it ends no round, pours nothing, shows no summary.
+    if (this.#parRun && PAR_RUN_QUIET.has(event.type)) return;
+    if (this.#parRun && event.type === 'banked') {
+      this.#pendingPour = {
+        trees: [...this.#trees.values()]
+          .filter((visual) => visual.fallen && visual.fallen.sinkAt === undefined)
+          .map((visual) => visual.tree.id),
+        drops: [],
+        forage: event.forage,
+      };
+      return;
+    }
     if (event.type === 'impact') {
       const { swing } = event;
       const phase = this.#round.phase;
@@ -2472,7 +2541,7 @@ export class Woodcutting3DView implements ScreenView {
         if (visual && carver && visual.brokenAt === undefined) this.#breakAtNotch(visual, carver);
       }
       this.#startChase(event.steps[0]);
-      if (this.#hazardHint) {
+      if (this.#hazardHint && !this.#parRun) {
         // The cabin hint has done its job once the first tree goes down.
         this.#hazardHint = false;
         this.#lastPhase = '';
@@ -2726,28 +2795,256 @@ export class Woodcutting3DView implements ScreenView {
     });
   }
 
-  /** End round: once anything still falling has landed and poured in, show the summary. */
+  /**
+   * End round (confirmed): the round is over. Once anything still falling has landed and poured
+   * in, its card shows (a chain that clears or hits the cabin as it lands shows that card instead).
+   */
   #endRound(): void {
     if (this.#summaryPending || !this.#ui.summary.hidden) return;
     this.#deps.logger.log('woodcutting3d.endRound', {
       phase: this.#round.phase.kind,
       logs: this.#round.logs,
+      stars: this.#round.stars,
       standing: this.#round.standing.size,
+      fellRest: this.#round.canFellRest,
     });
     this.#deps.backButton.set('hidden');
-    this.#summaryPending = 'paused';
+    this.#summaryPending = 'ended';
   }
 
-  /** Keep chopping: back to the round from the summary. */
-  #resume(): void {
-    this.#clearSummaryTimers();
-    this.#ui.summary.hidden = true;
-    this.#deps.logger.log('woodcutting3d.resume', { logs: this.#round.logs });
-    this.#showEndRound();
+  // The par run
+
+  /**
+   * Watch the par run (from a finished round's card): the live round's scene is put aside, and
+   * par's shots play out on the clearing as it started, every tree standing and the boulders back.
+   * It banks nothing; leaving it puts the round and its card back as they were.
+   */
+  #startParRun(): void {
+    const plan = this.#plan;
+    if (this.#parRun || !plan || this.#ui.summaryButtons.dataset.busy === 'true') return;
+    const { woodcutting } = this.#deps.game.data;
+    const run = startParRun(plan, woodcutting, (event) => {
+      this.#onEvent(event);
+    });
+    if (!run) return;
+    // The round is over for good now (an ended round's Fell the rest goes), and the card's stars,
+    // XP and star bonus land now, as if it had been watched to the end.
+    this.#round.end();
+    this.#ui.summaryFellRest.hidden = true;
+    this.#finishSummary();
+    const live: LiveScene = {
+      round: this.#round,
+      trees: this.#trees,
+      carvers: this.#carvers,
+      forageLooks: this.#forageLooks,
+      boulders: this.#boulders,
+      rolling: this.#rolling,
+      cabin: this.#cabin,
+      hazards: [...this.#hazards.children],
+      fxRng: this.#fxRng,
+    };
+    for (const visual of live.trees.values()) {
+      this.#scene.remove(visual.root);
+      if (visual.fork) visual.fork.badge.style.visibility = 'hidden';
+    }
+    this.#hazards.clear();
+    this.#trees = new Map();
+    this.#carvers = new Map();
+    this.#forageLooks = new Map();
+    this.#boulders = new Map();
+    this.#rolling = [];
+    this.#cabin = undefined;
+    this.#round = run.round;
+    this.#parRun = { run, live, ended: false };
+    this.#fxRng = new Rng(plan.seed ?? 0);
+    this.#resetCameraToOverview();
+    this.#buildTrees({ keepFallen: false });
+    this.#buildHazards();
+    const ui = this.#ui;
+    ui.summary.hidden = true;
+    ui.liveStars.hidden = true;
+    ui.parRunLabel.hidden = false;
+    ui.parRunControls.hidden = false;
+    ui.parRunEnd.hidden = true;
+    this.#lastPhase = '';
+    this.#element.dataset.parRun = 'playing';
+    this.#deps.logger.log('woodcutting3d.parRun', {
+      action: 'open',
+      seed: plan.seed,
+      shots: run.shots.length,
+      par: plan.par,
+      logs: live.round.logs,
+      stars: live.round.stars,
+    });
   }
 
   /**
-   * Fell the rest (from the HUD button or the round-so-far summary): the rules bank it at once,
+   * The summary's stars, XP and star bonus, all at once (they're timed to pop in one by one): the
+   * par run is about to cover the card, and the card comes back as it ended.
+   */
+  #finishSummary(): void {
+    const ui = this.#ui;
+    this.#clearSummaryTimers();
+    const earned = this.#round.stars;
+    ui.stars.forEach((star, index) => {
+      lightCardStar(star, index < earned);
+    });
+    this.#showXp();
+    this.#pourStarBonus();
+  }
+
+  /**
+   * Leaving the par run (Done, its end card, or the screen closing): its scene goes, and the live
+   * round's comes back as it was, with its card.
+   */
+  #leaveParRun(reason: 'done' | 'end' | 'screen'): void {
+    const parRun = this.#parRun;
+    if (!parRun) return;
+    const { run, live } = parRun;
+    this.#deps.logger.log('woodcutting3d.parRun', {
+      action: 'leave',
+      reason,
+      shot: run.shotNumber,
+      shots: run.shots.length,
+      done: run.done,
+      logs: run.logs,
+      speed: run.speed,
+    });
+    this.#parRun = undefined;
+    this.#pendingPour = undefined;
+    for (const carver of this.#carvers.values()) carver.dispose();
+    for (const visual of this.#trees.values()) {
+      this.#scene.remove(visual.root);
+      visual.fork?.badge.remove();
+      for (const geometry of visual.fork?.owned ?? []) geometry.dispose();
+    }
+    this.#hazards.clear();
+    this.#round = live.round;
+    this.#trees = live.trees;
+    this.#carvers = live.carvers;
+    this.#forageLooks = live.forageLooks;
+    this.#boulders = live.boulders;
+    this.#rolling = live.rolling;
+    this.#cabin = live.cabin;
+    this.#fxRng = live.fxRng;
+    for (const visual of live.trees.values()) this.#scene.add(visual.root);
+    if (live.hazards.length > 0) this.#hazards.add(...live.hazards);
+    this.#resetCameraToOverview();
+    const ui = this.#ui;
+    ui.parRunLabel.hidden = true;
+    ui.parRunControls.hidden = true;
+    ui.parRunEnd.hidden = true;
+    ui.liveStars.hidden = live.round.par === undefined;
+    ui.summary.hidden = false;
+    this.#lastPhase = '';
+    this.#hintKey = '';
+    delete this.#element.dataset.parRun;
+  }
+
+  /** Straight to the overview, with nothing chasing, punching in or slowed. */
+  #resetCameraToOverview(): void {
+    this.#chase = undefined;
+    this.#punch = undefined;
+    this.#slowUntil = 0;
+    this.#frozenUntil = 0;
+    this.#shake = 0;
+    this.#cameraPose = this.#overview;
+    this.#shownPose = this.#overview;
+    this.#cameraFrom = this.#cameraTo = undefined;
+    this.#cameraPhase = '';
+  }
+
+  #pauseParRun(): void {
+    const run = this.#parRun?.run;
+    if (!run || run.done) return;
+    const paused = run.togglePause();
+    this.#deps.logger.log('woodcutting3d.parRun', {
+      action: paused ? 'pause' : 'play',
+      shot: run.shotNumber,
+    });
+  }
+
+  #cycleParRunSpeed(): void {
+    const run = this.#parRun?.run;
+    if (!run) return;
+    const speed = run.cycleSpeed();
+    this.#deps.logger.log('woodcutting3d.parRun', { action: 'speed', speed, shot: run.shotNumber });
+  }
+
+  /**
+   * Skip to the next tree: the rules put the chain down at once, and the view snaps to it: every
+   * felled tree flat where it fell, every boulder where it stopped, the camera back on the
+   * clearing.
+   */
+  #skipParRun(): void {
+    const run = this.#parRun?.run;
+    if (!run || run.done) return;
+    const shot = run.shotNumber;
+    run.skip();
+    // Boulders rolling keep their tumble; every one, rolled yet or not, sits where the rules say.
+    for (const roller of [...this.#rolling]) this.#settleBoulder(roller.roll.boulder);
+    for (const boulder of this.#round.clearing.boulders) {
+      const visual = this.#boulders.get(boulder.id);
+      if (!visual) continue;
+      visual.holder.position.copy(this.#world(boulder));
+      visual.ring.position.copy(this.#world(boulder, 0.03));
+    }
+    this.#resetCameraToOverview();
+    this.#deps.logger.log('woodcutting3d.parRun', { action: 'skip', shot });
+  }
+
+  /** The par run's label and controls: which shot, its logs so far, the speed, paused or not. */
+  #updateParRunUi(run: ParRun): void {
+    const ui = this.#ui;
+    const par = this.#plan?.par ?? 0;
+    const label = run.done
+      ? `Par run · ${String(run.logs)} / ${String(par)} logs`
+      : `Par run · tree ${String(run.shotNumber)} of ${String(run.shots.length)} · ${String(run.logs)} / ${String(par)} logs`;
+    setText(ui.parRunLabel, label);
+    const speed = `${String(run.speed)}×`;
+    if (ui.parRunSpeed.textContent !== speed) {
+      ui.parRunSpeed.textContent = speed;
+      ui.parRunSpeed.setAttribute('aria-label', `Speed ${speed}`);
+    }
+    const icon = run.paused ? '▶' : '⏸';
+    if (ui.parRunPause.textContent !== icon) {
+      ui.parRunPause.textContent = icon;
+      ui.parRunPause.setAttribute('aria-label', run.paused ? 'Play' : 'Pause');
+    }
+    ui.parRunPause.disabled = run.done;
+    ui.parRunSkip.disabled = run.done;
+    const state = run.done ? 'done' : run.paused ? 'paused' : 'playing';
+    if (this.#element.dataset.parRun !== state) this.#element.dataset.parRun = state;
+    this.#element.dataset.parRunSpeed = String(run.speed);
+  }
+
+  /** The par run is over: its logs against par, and this round's for comparison. */
+  #showParRunEnd(): void {
+    const parRun = this.#parRun;
+    if (!parRun) return;
+    const { run, live } = parRun;
+    const ui = this.#ui;
+    const par = this.#plan?.par ?? run.logs;
+    const left = run.round.standing.size;
+    const plural = (count: number, word: string) =>
+      `${String(count)} ${word}${count === 1 ? '' : 's'}`;
+    ui.parRunEndText.textContent =
+      `The par run banked ${plural(run.logs, 'log')} (par ${String(par)}) in ${plural(run.shots.length, 'shot')}` +
+      (left > 0 ? `, leaving ${plural(left, 'tree')} by the cabin.` : '.') +
+      `\nYou banked ${plural(live.round.logs, 'log')}.`;
+    ui.parRunControls.hidden = true;
+    ui.parRunEnd.hidden = false;
+    this.#deps.logger.log('woodcutting3d.parRun', {
+      action: 'end',
+      logs: run.logs,
+      par,
+      left,
+      roundLogs: live.round.logs,
+    });
+  }
+
+  /**
+   * Fell the rest (from the HUD button or an ended round's card): the rules bank it at once,
    * and the view plays the trees toppling (see #startRipple).
    */
   #fellRest(): void {
@@ -2845,17 +3142,18 @@ export class Woodcutting3DView implements ScreenView {
     const ui = this.#ui;
     const round = this.#round;
     const plan = this.#plan;
+    // Ended with trees standing and enough stars, Fell the rest is still a gain to take: the
+    // round ends (and its bonus pours) as they choose. Otherwise it ends now, its stars final.
+    const fellRest = kind === 'ended' && round.canFellRest;
+    if (!fellRest) round.end();
     const earned = round.stars;
-    // Ended early with trees still standing: the round so far, and the choice to keep going.
-    const paused = kind === 'paused' && round.standing.size > 0;
-    ui.summaryTitle.textContent = paused
-      ? 'Round so far'
-      : kind === 'crashed'
-        ? 'Cabin hit!'
-        : 'Clearing cleared!';
+    ui.summaryTitle.textContent =
+      kind === 'ended' ? 'Round over' : kind === 'crashed' ? 'Cabin hit!' : 'Clearing cleared!';
     ui.summary.dataset.kind = kind;
-    ui.keepChopping.hidden = !paused;
-    ui.summaryFellRest.hidden = !(paused && round.canFellRest);
+    ui.summaryFellRest.hidden = !fellRest;
+    // Every card is a finished round's: watching par's shots and then playing on would be a
+    // walkthrough. A tutorial has no par run.
+    ui.watchParRun.hidden = !plan?.parRun || plan.parRun.length === 0;
     setText(ui.summaryFellRest, fellRestLabel(round.fellRestLogs));
     this.#deps.backButton.set('hidden');
     this.#clearSummaryTimers();
@@ -2890,7 +3188,8 @@ export class Woodcutting3DView implements ScreenView {
       }, STAR_DELAY_MS),
     );
     const bonus = round.starBonus;
-    // Cleared: the bonus is earned now. Ended early: it lands if they leave, not if they keep going.
+    // The bonus pours as the stars land, as for a cleared round; with Fell the rest on offer it
+    // waits for their choice (Fell the rest raises it), pouring as they leave or watch par.
     ui.summaryBonus.textContent =
       kind === 'crashed'
         ? round.stars > 0
@@ -2898,13 +3197,13 @@ export class Woodcutting3DView implements ScreenView {
           : 'Hitting the cabin ends the round: no star bonus'
         : bonus <= 0
           ? ''
-          : paused
-            ? `End the round for a star bonus: +${String(bonus)} logs`
+          : fellRest
+            ? `Star bonus +${String(bonus)} logs as you go`
             : '';
     ui.summaryBonus.className = 'w3d-summary-bonus';
     ui.summary.hidden = false;
     const feel = round.feel;
-    if (!paused && bonus > 0) {
+    if (!fellRest && bonus > 0) {
       this.#summaryTimers.push(
         window.setTimeout(
           () => {
@@ -2961,19 +3260,21 @@ export class Woodcutting3DView implements ScreenView {
   }
 
   /**
-   * Leaving from the summary (Back to camp or Next clearing). Ended early, the star bonus pours
-   * in first, so the player sees it land before the screen changes.
+   * Leaving from the summary (Back to camp or Next clearing): the round is over for good, and a
+   * star bonus not yet poured (it waited, or they were quick) pours in first, so the player sees
+   * it land before the screen changes.
    */
   #leaveSummary(then: () => void): void {
     const ui = this.#ui;
     if (ui.summaryButtons.dataset.busy === 'true') return;
+    this.#round.end();
     if (!this.#pourStarBonus()) {
       then();
       return;
     }
     ui.summaryButtons.dataset.busy = 'true';
-    ui.keepChopping.hidden = true;
     ui.summaryFellRest.hidden = true;
+    ui.watchParRun.hidden = true;
     const waitForPour = () => {
       if (!this.#hud.settled) {
         this.#summaryTimers.push(window.setTimeout(waitForPour, 100));
@@ -3175,14 +3476,19 @@ export class Woodcutting3DView implements ScreenView {
     this.#sampleFrame(realDt * 1000);
     const now = performance.now();
     // Frozen for a hit-stop; slowed for a crash.
-    const dt =
+    const stepDt =
       now < this.#frozenUntil
         ? 0
         : now < this.#slowUntil
           ? realDt * this.#round.feel.crashSlowMo
           : realDt;
     windTime.value += realDt * this.#deps.game.data.woodcutting.scenery.windSpeed;
-    this.#round.tick(dt);
+    // The par run plays at its chosen speed (or stands still, paused), and so does what it shows.
+    const run = this.#parRun?.run;
+    const pace = run ? (run.paused ? 0 : run.speed) : 1;
+    const dt = stepDt * pace;
+    if (run) run.tick(stepDt);
+    else this.#round.tick(dt);
     // Chop is a button, so the phase can change between frames: compare with last frame's.
     const kind = this.#round.phase.kind;
     if (kind !== this.#cameraPhase) {
@@ -3196,7 +3502,7 @@ export class Woodcutting3DView implements ScreenView {
     this.#updateAxe();
     this.#updateParticles(dt);
     this.#birds.update(dt);
-    this.#updateCamera(realDt);
+    this.#updateCamera(realDt * pace);
     this.#updateRipple();
     this.#startPendingPour();
     const levelUp = this.#levelUpPending;
@@ -3220,6 +3526,18 @@ export class Woodcutting3DView implements ScreenView {
       this.#summaryPending = undefined;
       this.#showSummary(pending);
     }
+    const parRun = this.#parRun;
+    if (
+      parRun &&
+      !parRun.ended &&
+      parRun.run.done &&
+      !this.#pendingPour &&
+      !this.#chase &&
+      !this.#cameraTo
+    ) {
+      parRun.ended = true;
+      this.#showParRunEnd();
+    }
     this.#updateUi();
     this.#renderer.render(this.#scene, this.#camera);
   }
@@ -3239,7 +3557,7 @@ export class Woodcutting3DView implements ScreenView {
       points.push({ x: ((projected.x + 1) / 2) * width, y: ((1 - projected.y) / 2) * height });
       this.#burst('chip', this.#world(visual.tree, 0.25), 8);
     }
-    pending.deposit.pour(points);
+    pending.deposit?.pour(points);
     // Foraged things pour from where they were: the stumps, the patches, the boulders.
     const { forage } = pending;
     if (pending.drops.length === 0) return;
@@ -3632,14 +3950,7 @@ export class Woodcutting3DView implements ScreenView {
     const summaryXpFill = el('div', 'w3d-xp-fill');
     summaryXpBar.append(summaryXpFill);
     summaryXp.append(summaryXpLabel, summaryXpBar);
-    const keepChopping = button(
-      'Keep chopping',
-      () => {
-        this.#resume();
-      },
-      { wide: true, className: 'w3d-keep' },
-    );
-    // Fell the rest: on the round-so-far summary, and under the live stars during the round.
+    // Fell the rest: on an ended round's card, and under the live stars during the round.
     const summaryFellRest = button(
       '',
       () => {
@@ -3648,6 +3959,15 @@ export class Woodcutting3DView implements ScreenView {
       { variant: 'secondary', className: 'w3d-fell-rest-summary' },
     );
     summaryFellRest.hidden = true;
+    // The par run: on a finished round's card, a replay of par's own shots on this clearing.
+    const watchParRun = button(
+      'Watch the par run',
+      () => {
+        this.#startParRun();
+      },
+      { variant: 'secondary', className: 'w3d-watch-par-run' },
+    );
+    watchParRun.hidden = true;
     const fellRest = button(
       '',
       () => {
@@ -3665,11 +3985,64 @@ export class Woodcutting3DView implements ScreenView {
       summaryBonus,
       summaryXp,
       summarySeed,
-      keepChopping,
       summaryFellRest,
+      watchParRun,
       summaryButtons,
     );
     summary.hidden = true;
+    // Playing the par run: a label up top (on a kit pill), and its controls where the aim's are.
+    const parRunLabel = uiPill('w3d-par-run-label', { size: 'sm' });
+    parRunLabel.hidden = true;
+    const parRunControls = el('div', 'w3d-par-run');
+    parRunControls.hidden = true;
+    const parRunPause = button(
+      '⏸',
+      () => {
+        this.#pauseParRun();
+      },
+      { variant: 'icon', size: 'sm', ariaLabel: 'Pause', className: 'w3d-par-run-pause' },
+    );
+    const parRunSpeed = button(
+      '1×',
+      () => {
+        this.#cycleParRunSpeed();
+      },
+      // On the icon face: its body font's figures read clearly (the display face's 1 reads as I).
+      { variant: 'icon', size: 'sm', ariaLabel: 'Speed', className: 'w3d-par-run-speed' },
+    );
+    const parRunSkip = button(
+      'Next tree',
+      () => {
+        this.#skipParRun();
+      },
+      { variant: 'secondary', size: 'sm', className: 'w3d-par-run-skip' },
+    );
+    const parRunDone = button(
+      'Done',
+      () => {
+        this.#leaveParRun('done');
+      },
+      { size: 'sm', className: 'w3d-par-run-done' },
+    );
+    parRunControls.append(parRunPause, parRunSpeed, parRunSkip, parRunDone);
+    panel.append(parRunControls);
+    // The par run's end: what it banked against par, and what this round banked.
+    const parRunCard = uiCard('w3d-par-run-end', {
+      hook: 'w3d-par-run-end',
+      title: 'Par run done',
+      stars: false,
+    });
+    const parRunEnd = parRunCard.root;
+    parRunEnd.hidden = true;
+    parRunCard.buttons.append(
+      button(
+        'Done',
+        () => {
+          this.#leaveParRun('end');
+        },
+        { wide: true },
+      ),
+    );
     // The round's stars so far, under the level bar: three stars and a bar to the next one.
     const meter = uiStarMeter('w3d-live-stars', { bar: true, textClass: 'w3d-live-star-text' });
     const liveStars = meter.root;
@@ -3688,7 +4061,9 @@ export class Woodcutting3DView implements ScreenView {
       counter,
       levelUp.element,
       summary,
+      parRunEnd,
       liveStars,
+      parRunLabel,
       fellRest,
     );
     this.#element.append(root);
@@ -3721,9 +4096,16 @@ export class Woodcutting3DView implements ScreenView {
       levelUp,
       summarySeed,
       summaryButtons,
-      keepChopping,
       fellRest,
       summaryFellRest,
+      watchParRun,
+      parRunLabel,
+      parRunControls,
+      parRunPause,
+      parRunSpeed,
+      parRunSkip,
+      parRunEnd,
+      parRunEndText: parRunCard.text,
       stars,
     };
   }
@@ -3756,11 +4138,15 @@ export class Woodcutting3DView implements ScreenView {
       this.#banner.set(guide.tutorial.banner, this.#lessonLine(guide.tutorial, guide.index));
     }
     const { game, fastFall } = this.#deps;
-    ui.fast.hidden = waiting || !fastFallUnlocked(game.data.woodcutting, game.level(this.#skill));
+    ui.fast.hidden =
+      waiting ||
+      this.#parRun !== undefined ||
+      !fastFallUnlocked(game.data.woodcutting, game.level(this.#skill));
     ui.fast.textContent = `⏩ Fast fall: ${fastFall.value === 'on' ? 'on' : 'off'}`;
     ui.fast.setAttribute('aria-pressed', String(fastFall.value === 'on'));
     // Fell the rest, once the stars it needs have lit up and nothing is still pouring in.
     const offer =
+      !this.#parRun &&
       round.canFellRest &&
       !waiting &&
       !this.#pendingPour &&
@@ -3768,7 +4154,9 @@ export class Woodcutting3DView implements ScreenView {
       this.#starsShown >= game.data.woodcutting.fellRest.minStars;
     ui.fellRest.hidden = !offer;
     if (offer) setText(ui.fellRest, fellRestLabel(round.fellRestLogs));
-    ui.aim.hidden = phase.kind !== 'aim' || waiting;
+    const parRun = this.#parRun;
+    ui.aim.hidden = phase.kind !== 'aim' || waiting || parRun !== undefined;
+    if (parRun) this.#updateParRunUi(parRun.run);
     ui.chop.disabled = !round.canChop;
     ui.chopPanel.hidden = phase.kind !== 'chop' || waiting;
     if (phase.kind === 'chop') {
@@ -3823,6 +4211,10 @@ export class Woodcutting3DView implements ScreenView {
    * aim is lined up, to chop), or that a try missed.
    */
   #hint(): { key: string; text: string; warn: boolean; lesson: boolean } {
+    // The par run is only watched: its label and controls say it all.
+    if (this.#parRun) return { key: 'parRun', text: '', warn: false, lesson: false };
+    // The round is over: no hint behind (or peeking out under) its card, ended with trees standing.
+    if (!this.#ui.summary.hidden) return { key: 'summary', text: '', warn: false, lesson: false };
     const round = this.#round;
     const phase = round.phase;
     const guide = round.guide;
@@ -3890,17 +4282,23 @@ export class Woodcutting3DView implements ScreenView {
   #publishTreePositions(): void {
     if (this.#cameraTo || this.#cameraPose !== this.#overview) return;
     const { clientWidth: width, clientHeight: height } = this.#element;
-    const positions: Record<string, [number, number]> = {};
-    for (const id of this.#round.standing) {
-      const tree = this.#trees.get(id)?.tree;
-      if (!tree) continue;
-      const projected = this.#world(tree).project(this.#camera);
-      positions[id] = [
+    const onScreen = (point: Point): [number, number] => {
+      const projected = this.#world(point).project(this.#camera);
+      return [
         Math.round(((projected.x + 1) / 2) * width),
         Math.round(((1 - projected.y) / 2) * height),
       ];
+    };
+    const positions: Record<string, [number, number]> = {};
+    for (const id of this.#round.standing) {
+      const tree = this.#trees.get(id)?.tree;
+      if (tree) positions[id] = onScreen(tree);
     }
     this.#element.dataset.trees = JSON.stringify(positions);
+    // And the cabin's middle, on the ground.
+    const cabin = this.#clearing.cabin;
+    if (cabin) this.#element.dataset.cabin = JSON.stringify(onScreen(cabin));
+    else delete this.#element.dataset.cabin;
   }
 
   #flash(

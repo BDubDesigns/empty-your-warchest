@@ -15,7 +15,7 @@ export const LEAVE_WORDING = {
   /** A station's own top-left action (woodcutting's End round); its label is the Go button. */
   action: {
     title: 'End this round?',
-    text: "You'll see your round summary first.",
+    text: "The round ends here. You'll see its summary.",
     keep: 'Keep playing',
   },
   /** The phone's back at the camp. */
