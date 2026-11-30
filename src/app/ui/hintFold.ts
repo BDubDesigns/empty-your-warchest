@@ -1,4 +1,4 @@
-import type { Choice, HintSetting } from '../../core';
+import type { Choice, HintHideSource, HintSetting } from '../../core';
 import { uiButton } from './button';
 import { el } from './dom';
 
@@ -11,8 +11,10 @@ export interface HintSource {
   rounds(key: string): number;
   /** Whether the how-to hint is behind the ? on a round with `roundsBefore` rounds before it. */
   tucked(roundsBefore: number): boolean;
-  /** The ? was tapped: the hint came back (`open`), or went behind it again. */
-  tapped(key: string, open: boolean, rounds: number): void;
+  /** The ? was tapped: the hint came back for the round. */
+  shown(key: string, rounds: number): void;
+  /** The hint was tucked by hand: its × (`close`), or a tap anywhere on it (`tap`). */
+  hidden(key: string, rounds: number, source: HintHideSource): void;
 }
 
 export interface HintFoldOptions {
@@ -27,20 +29,26 @@ export interface HintFoldOptions {
 }
 
 /**
- * A hint that fades (panel.css): the kit's hint in a box with a small ? beside it. For a
- * station's first few rounds the hint shows in full; then it's tucked behind the ?, at the box's
- * right end, and a tap on the ? brings it back for the round (another tap, or the next round,
- * tucks it away again). Words that must be read (a lesson, a warning, a status) are `keep`: they
- * show in full whatever the round count. The station places `root` and writes `hint` as before
- * (its text, `hidden`, its classes); the fold follows what it says.
+ * A hint that fades (panel.css): the kit's hint with a small × in its top-right corner, and a
+ * small ? beside it when it's tucked. For a station's first few rounds the hint shows in full; then
+ * it's tucked behind the ?, at the box's right end. A tap anywhere on the hint (or its ×) tucks it
+ * for the rest of the round, whenever it's in the way, and a tap on the ? brings it back, in full
+ * width, with no ? beside it. The next round follows the rules again. Words that must be read (a
+ * lesson, a warning, a status) are `keep`: they show in full whatever the round count, with no ×.
+ * The station places `root` and writes `hint` as before (its text, `hidden`, its classes); the
+ * fold follows what it says.
  */
 export class HintFold {
   /** The box: the station places it. Hidden when the hint has nothing to say. */
   readonly root: HTMLElement;
   /** The hint's panel: the station writes its words and hides it when there are none. */
   readonly hint: HTMLElement;
-  /** The ?: a kit icon button (40 px at least), pressed in while the hint is brought back. */
+  /** The ?: a kit icon button (40 px at least), shown while the hint is tucked. */
   readonly ask: HTMLButtonElement;
+  /** The ×: a small kit mark on the hint's corner, in a 40 px touch area. */
+  readonly close: HTMLButtonElement;
+  /** Holds the hint and its ×, and takes a tap on the hint (so it never reaches the scene). */
+  readonly #face: HTMLElement;
   readonly #key: string;
   readonly #hints: HintSource;
   readonly #observer: MutationObserver;
@@ -49,6 +57,8 @@ export class HintFold {
   #roundsBefore: number | undefined;
   /** The player has shown they know it (e.g. their first shot): tucked for the rest of the round. */
   #learned = false;
+  /** The player tucked it by hand: tucked for the rest of the round. */
+  #dismissed = false;
   /** Brought back with the ? for this round. */
   #open = false;
   #keep = false;
@@ -58,18 +68,36 @@ export class HintFold {
     this.#hints = options.hints;
     this.root = el('div', `ui-hint-fold ${options.boxClass}`);
     this.hint = el('div', `ui-hint ${options.className}`, options.text ?? '');
+    this.#face = el('div', 'ui-hint-face');
+    this.close = uiButton('×', {
+      variant: 'icon',
+      size: 'tag',
+      className: 'ui-hint-close',
+      ariaLabel: 'Hide hint',
+      onTap: () => {
+        this.#dismiss('close');
+      },
+    });
+    // The × is a button in its own right: its tap is its own, not also a tap on the hint.
+    this.close.addEventListener('click', (event) => {
+      event.stopPropagation();
+    });
+    this.#face.addEventListener('click', () => {
+      this.#dismiss('tap');
+    });
+    this.#face.append(this.hint, this.close);
     this.ask = uiButton('?', {
       variant: 'icon',
       size: 'sm',
       className: 'ui-hint-ask',
       ariaLabel: 'Hint',
       onTap: () => {
-        this.#open = !this.#open;
-        this.#hints.tapped(this.#key, this.#open, this.#rounds());
+        this.#open = true;
+        this.#hints.shown(this.#key, this.#rounds());
         this.#sync();
       },
     });
-    this.root.append(this.hint, this.ask);
+    this.root.append(this.#face, this.ask);
     // The station writes the hint's words and `hidden` whenever it likes: follow them.
     this.#observer = new MutationObserver(() => {
       this.#sync();
@@ -89,7 +117,7 @@ export class HintFold {
 
   /** Whether the how-to hint is behind the ? now (brought back or not). */
   get folded(): boolean {
-    return !this.#keep && (this.#learned || this.#hints.tucked(this.#rounds()));
+    return !this.#keep && (this.#learned || this.#dismissed || this.#hints.tucked(this.#rounds()));
   }
 
   /** Whether it's tucked away now, showing only the ?. */
@@ -101,6 +129,7 @@ export class HintFold {
   newRound(): void {
     this.#roundsBefore = this.#hints.startRound(this.#key);
     this.#learned = false;
+    this.#dismissed = false;
     this.#open = false;
     this.#sync();
   }
@@ -128,6 +157,15 @@ export class HintFold {
     this.#unlisten();
   }
 
+  /** The player tucked the hint by hand (its ×, or a tap on it): it stays tucked for the round. */
+  #dismiss(source: HintHideSource): void {
+    if (this.#keep || this.tucked) return;
+    this.#dismissed = true;
+    this.#open = false;
+    this.#hints.hidden(this.#key, this.#rounds(), source);
+    this.#sync();
+  }
+
   /**
    * The rounds before this one: before the first round of a visit (the farm's plots before you
    * dig one, say), the rounds played so far.
@@ -143,9 +181,10 @@ export class HintFold {
     const tucked = folded && !this.#open;
     const fold = !folded ? 'full' : tucked ? 'tucked' : 'open';
     if (this.root.dataset.fold === fold && this.root.hidden === !words) return;
-    this.hint.dataset.tucked = String(tucked);
-    this.ask.hidden = !(words && folded);
-    this.ask.setAttribute('aria-pressed', String(folded && this.#open));
+    this.#face.dataset.tucked = String(tucked);
+    this.#face.dataset.keep = String(this.#keep);
+    this.ask.hidden = !(words && tucked);
+    this.close.hidden = this.#keep || tucked;
     this.root.hidden = !words;
     this.root.dataset.fold = fold;
   }

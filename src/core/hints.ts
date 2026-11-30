@@ -10,6 +10,9 @@ import type { KeyValueStore } from './storage';
  */
 export type HintSetting = 'fade' | 'on' | 'off';
 
+/** How a shown hint was tucked by hand: its × (`close`), or a tap anywhere on it (`tap`). */
+export type HintHideSource = 'close' | 'tap';
+
 /** The Hints setting, kept on this phone. */
 export function hintSettingChoice(store: KeyValueStore): LiveChoice<HintSetting> {
   return new LiveChoice<HintSetting>(
@@ -74,8 +77,13 @@ export class StationHints {
     return hintTucked(this.setting.value, roundsBefore, this.#game.data.hints.fadeAfterRounds);
   }
 
-  /** The player tapped the ?: the hint came back (`open`), or went behind it again. */
-  tapped(key: string, open: boolean, rounds: number): void {
-    this.#logger.log(open ? 'hint.show' : 'hint.hide', { station: key, rounds });
+  /** The player tapped the ?: the hint came back for the round. */
+  shown(key: string, rounds: number): void {
+    this.#logger.log('hint.show', { station: key, rounds });
+  }
+
+  /** The player tucked the hint by hand: with its × (`close`), or a tap on it (`tap`). */
+  hidden(key: string, rounds: number, source: HintHideSource): void {
+    this.#logger.log('hint.hide', { station: key, rounds, source });
   }
 }

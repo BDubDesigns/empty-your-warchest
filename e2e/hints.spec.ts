@@ -53,14 +53,77 @@ async function openFirePit(page: Page, rounds: number, setting?: string) {
 }
 
 const hint = (page: Page) => page.locator('.fm-hint');
-const ask = (page: Page) => page.locator('.fm-hint-box').getByRole('button', { name: 'Hint' });
+const ask = (page: Page) => page.locator('.fm-hint-box').getByRole('button', { name: 'Hint', exact: true });
+const close = (page: Page) =>
+  page.locator('.fm-hint-box').getByRole('button', { name: 'Hide hint' });
 
-test('a station shows its hint in full for its first rounds, with no ?', async ({ page }) => {
+/** The wrapped hint's height: it's the same when it's brought back as when it showed first. */
+const hintHeight = async (page: Page) => (await hint(page).boundingBox())?.height ?? 0;
+
+/** The rounds the save has counted at each station. */
+const savedRounds = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        JSON.parse(localStorage.getItem('warchest.save') ?? '{}') as {
+          state?: { hintRounds?: Record<string, number> };
+        }
+      ).state?.hintRounds,
+  );
+
+test('a station shows its hint in full for its first rounds, with a × and no ?', async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await openFirePit(page, hints.fadeAfterRounds - 1);
   await expect(hint(page)).toBeVisible();
   await expect(hint(page)).toContainText('Tap a fuel spot');
   await expect(ask(page)).toBeHidden();
+  await expect(close(page)).toBeVisible();
+  // The × is drawn small, in a touch area of 40 px at least that reaches over the hint's corner.
+  const frame = await close(page).evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    const inset = Number.parseFloat(getComputedStyle(button, '::before').top);
+    return { width: rect.width - 2 * inset, height: rect.height - 2 * inset };
+  });
+  expect(frame.width).toBeGreaterThanOrEqual(40);
+  expect(frame.height).toBeGreaterThanOrEqual(40);
+});
+
+test('a tap on the × or anywhere on the hint tucks it for the round, and the ? brings it back', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openFirePit(page, 0);
+  const first = await hintHeight(page);
+  expect(first).toBeGreaterThan(0);
+  // The ×.
+  await close(page).tap();
+  await expect(hint(page)).toBeHidden();
+  await expect(close(page)).toBeHidden();
+  await expect(ask(page)).toBeVisible();
+  // The ? brings it back at its full width, with the × and no ? beside it.
+  await ask(page).tap();
+  await expect(hint(page)).toBeVisible();
+  await expect(ask(page)).toBeHidden();
+  await expect(close(page)).toBeVisible();
+  expect(await hintHeight(page)).toBe(first);
+  // A tap on the hint's words tucks it again, and never reaches the scene under it.
+  await page.evaluate(() => {
+    const w = window as unknown as { canvasDowns: number };
+    w.canvasDowns = 0;
+    for (const canvas of document.querySelectorAll('canvas'))
+      canvas.addEventListener('pointerdown', () => (w.canvasDowns += 1));
+  });
+  await hint(page).tap();
+  expect(
+    await page.evaluate(() => (window as unknown as { canvasDowns: number }).canvasDowns),
+  ).toBe(0);
+  await expect(hint(page)).toBeHidden();
+  await expect(ask(page)).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('after its first rounds the hint waits behind a ?, which brings it back for the round', async ({
@@ -77,20 +140,12 @@ test('after its first rounds the hint waits behind a ?, which brings it back for
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
   await ask(page).tap();
   await expect(hint(page)).toBeVisible();
-  await expect(ask(page)).toHaveAttribute('aria-pressed', 'true');
-  await ask(page).tap();
+  await expect(ask(page)).toBeHidden();
+  await close(page).tap();
   await expect(hint(page)).toBeHidden();
-  await expect(ask(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(ask(page)).toBeVisible();
   // Counted: this round is the next one.
-  const saved = await page.evaluate(
-    () =>
-      (
-        JSON.parse(localStorage.getItem('warchest.save') ?? '{}') as {
-          state?: { hintRounds?: Record<string, number> };
-        }
-      ).state?.hintRounds,
-  );
-  expect(saved).toEqual({ firemaking: hints.fadeAfterRounds + 1 });
+  expect(await savedRounds(page)).toEqual({ firemaking: hints.fadeAfterRounds + 1 });
   expect(errors).toEqual([]);
 });
 

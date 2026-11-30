@@ -189,7 +189,8 @@ test('Debug → UI kit shows every component and closes', async ({ page }) => {
   for (const selector of [
     '.ui-hint-warn',
     '.ui-hint-fold[data-fold="tucked"] .ui-hint-ask',
-    '.ui-hint-fold[data-fold="open"] .ui-hint-ask[aria-pressed="true"]',
+    '.ui-hint-fold[data-fold="full"] .ui-hint-close',
+    '.ui-hint-fold[data-fold="open"] .ui-hint-close',
     '.ui-pill-hot',
     '.ui-pill-danger',
     '.ui-meter .ui-meter-star-on',
@@ -226,7 +227,11 @@ test('the UI goes compact on a small phone, Debug → UI kit forces either, and 
         .filter((button) => button.offsetParent !== null)
         .map((button) => {
           const { height } = button.getBoundingClientRect();
-          if (!button.classList.contains('ui-btn-tag')) return height;
+          if (
+            !button.classList.contains('ui-btn-tag') &&
+            !button.classList.contains('ui-hint-close')
+          )
+            return height;
           return height - 2 * Number.parseFloat(getComputedStyle(button, '::before').top);
         }),
     ),
