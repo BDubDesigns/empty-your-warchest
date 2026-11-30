@@ -212,6 +212,84 @@ describe('Fell the rest', () => {
   });
 });
 
+describe('End round (the player ends the round)', () => {
+  it('ends it there: logged as ended, its stars final, no Fell the rest after, the bonus once', async () => {
+    const { round, logger, bankCalls } = setup();
+    bankTheChain(round);
+    expect(round.canFellRest).toBe(true);
+    round.end();
+    expect(round.canFellRest).toBe(false);
+    round.fellRest();
+    expect(bankCalls).toHaveLength(1);
+    expect(round.stars).toBe(3);
+    const bonus = round.starBonus;
+    expect(bonus).toBeGreaterThan(0);
+    expect(round.claimStarBonus()).toBe(bonus);
+    expect(round.claimStarBonus()).toBe(0);
+    // Ending (or leaving) again doesn't end it twice.
+    round.end();
+    round.exit();
+    const logs = await logger.readAll();
+    const end = logs.filter((event) => event.type === 'woodcutting.roundEnd');
+    expect(end).toHaveLength(1);
+    expect(end[0]?.data).toMatchObject({
+      reason: 'ended',
+      logs: 16,
+      stars: 3,
+      standing: tutorial.trees.length - 4,
+    });
+  });
+
+  it('banks a chain still falling first, and drops a chop still to land', async () => {
+    const falling = setup();
+    aim(falling.round, 'a1', towardA2);
+    falling.round.chop();
+    while (falling.round.phase.kind === 'chop') perfectChop(falling.round);
+    expect(falling.round.phase.kind).toBe('falling');
+    falling.round.end();
+    expect(falling.round.logs).toBe(16);
+    expect(falling.round.phase.kind).toBe('pick');
+
+    const chopping = setup();
+    aim(chopping.round, 'a1', towardA2);
+    chopping.round.chop();
+    // Enough chops to fell it, the last one swung but not yet landed.
+    for (let i = 0; i < 10; i++) {
+      const phase = chopping.round.phase;
+      if (phase.kind !== 'chop') throw new Error(`Not chopping: ${phase.kind}`);
+      chopping.round.grab();
+      chopping.round.setPull(1);
+      chopping.round.tick(phase.target / feel.meterSpeed);
+      chopping.round.releaseAxe();
+      if (phase.points + (phase.swing?.points ?? 0) >= feel.chopPoints) break;
+      chopping.round.tick(feel.swingSeconds);
+    }
+    expect(chopping.round.phase.kind).toBe('chop');
+    chopping.round.end();
+    expect(chopping.round.phase.kind).toBe('pick');
+    for (let i = 0; i < 20; i++) chopping.round.tick(0.1);
+    expect(chopping.round.felled).toBe(0);
+    const logs = await chopping.logger.readAll();
+    expect(logs.find((event) => event.type === 'woodcutting.roundEnd')?.data).toMatchObject({
+      reason: 'ended',
+      logs: 0,
+    });
+  });
+
+  it('leaves a round already over as it ended', async () => {
+    const { round, logger } = setup();
+    bankTheChain(round);
+    round.fellRest();
+    round.end();
+    expect(round.phase.kind).toBe('cleared');
+    const logs = await logger.readAll();
+    const reasons = logs
+      .filter((event) => event.type === 'woodcutting.roundEnd')
+      .map((event) => event.data?.reason);
+    expect(reasons).toEqual(['felledRest']);
+  });
+});
+
 describe('fellRestSteps', () => {
   it('is the same for the same seed, and ripples out from the middle', () => {
     const standing = new Set(tutorial.trees.map((tree) => tree.id));

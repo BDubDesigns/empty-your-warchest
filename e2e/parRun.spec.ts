@@ -65,16 +65,9 @@ const savedState = (page: Page) =>
     return JSON.stringify([save.state?.inventory, save.state?.skills, save.state?.done]);
   });
 
-test('the par run: watched from the result card, with speed, pause and skip, banking nothing', async ({
-  page,
-}) => {
-  // Software 3D in CI: a round and a replay take a while.
-  test.setTimeout(150_000);
+/** Opens the tree line on clearing `seed`, past the tutorials, at the level with the cabin. */
+async function openClearing(page: Page, seed: number) {
   if (!tile) throw new Error('No tree line in data');
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  const { seed, tree, plan } = crashSeed();
-  const shots = plan.parRun ?? [];
   const xp = Object.fromEntries(
     skills.map((skill) => [skill.id, skill.id === 'woodcutting' ? curve.xpForLevel(level) : 0]),
   );
@@ -117,6 +110,19 @@ test('the par run: watched from the result card, with speed, pause and skip, ban
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 30_000,
   });
+}
+
+test('the par run: watched from the result card, with speed, pause and skip, banking nothing', async ({
+  page,
+}) => {
+  // Software 3D in CI: a round and a replay take a while.
+  test.setTimeout(150_000);
+  if (!tile) throw new Error('No tree line in data');
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { seed, tree, plan } = crashSeed();
+  const shots = plan.parRun ?? [];
+  await openClearing(page, seed);
 
   // Fell a tree onto the cabin: the round is over, and its card offers the par run.
   const screen = page.locator('#screen-wood3d');
@@ -218,5 +224,48 @@ test('the par run: watched from the result card, with speed, pause and skip, ban
   // The save is written on a timer: give it the chance to (it shouldn't change).
   await page.waitForTimeout(1_500);
   expect(await savedState(page)).toBe(before.save);
+  expect(errors).toEqual([]);
+});
+
+test('End round, confirmed, ends the round: its card offers the par run, not more chopping', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { seed, plan } = crashSeed();
+  await openClearing(page, seed);
+
+  // The confirm card says the round ends.
+  await page.getByRole('button', { name: 'End round' }).tap();
+  const endCard = page.getByRole('alertdialog', { name: 'End this round?' });
+  await expect(endCard).toContainText('The round ends here.');
+  await endCard.getByRole('button', { name: 'End round' }).tap();
+
+  // A finished round's card: no going back to chop, and par's shots to watch.
+  const summary = page.locator('.w3d-summary');
+  await expect(summary).toBeVisible({ timeout: 20_000 });
+  await expect(summary).toContainText('Round over');
+  await expect(summary).toContainText(`par ${String(plan.par)}`);
+  await expect(summary.getByRole('button', { name: 'Keep chopping' })).toHaveCount(0);
+  await expect(summary.locator('.w3d-fell-rest-summary')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'End round' })).toBeHidden();
+  const watch = summary.getByRole('button', { name: 'Watch the par run' });
+  await expect(watch).toBeVisible();
+  await watch.tap();
+  await expect(summary).toBeHidden();
+  const screen = page.locator('#screen-wood3d');
+  await expect(screen).toHaveAttribute('data-par-run', 'playing');
+  await expect(page.locator('.w3d-par-run-label')).toContainText(
+    `tree 1 of ${String(plan.parRun?.length ?? 0)}`,
+  );
+
+  // Done: back to the same card, the round still over.
+  await page.locator('.w3d-par-run').getByRole('button', { name: 'Done' }).tap();
+  await expect(summary).toBeVisible();
+  await expect(summary).toContainText('Round over');
+  await expect(screen).not.toHaveAttribute('data-par-run', /.*/);
+  await summary.getByRole('button', { name: 'Back to camp' }).tap();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   expect(errors).toEqual([]);
 });

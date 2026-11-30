@@ -179,8 +179,8 @@ export interface RoundHooks {
   tutorialRetry?: WoodcuttingTutorialRetry;
 }
 
-/** Why a round ended. */
-export type RoundEndReason = 'cleared' | 'exit' | 'cabin' | 'felledRest';
+/** Why a round ended. `ended`: the player ended it (End round, confirmed). */
+export type RoundEndReason = 'cleared' | 'exit' | 'ended' | 'cabin' | 'felledRest';
 
 /**
  * One round of domino felling, without any rendering: aim, chop, the chain, banking and
@@ -614,6 +614,20 @@ export class WoodcuttingRound {
   exit(): void {
     this.#settle();
     this.#end('exit');
+  }
+
+  /**
+   * The player ended the round (End round, confirmed): anything still falling banks (unless it's
+   * crashing), a chop or a tutorial retry still to come is dropped, and the round is over, its
+   * stars final. A round already over stays as it ended.
+   */
+  end(): void {
+    if (this.#ended) return;
+    // Settling can end it (the chain cleared or hit the cabin): it then stays as that ended.
+    this.#settle();
+    const kind = this.phase.kind;
+    if (kind === 'aim' || kind === 'chop' || kind === 'retry') this.phase = { kind: 'pick' };
+    this.#end('ended');
   }
 
   #impact(): void {
