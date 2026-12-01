@@ -13,7 +13,7 @@ import {
 } from '../src/camp3d/logic/camera';
 import { emberAge, emberAt, flicker } from '../src/camp3d/logic/fire';
 import { campPlanFor } from '../src/camp3d/logic/plan';
-import { campSignText, signsNear } from '../src/camp3d/logic/signs';
+import { campSignText } from '../src/camp3d/logic/signs';
 import { summariseFrames } from '../src/camp3d/logic/frames';
 import { pickStation } from '../src/camp3d/logic/pick';
 import {
@@ -289,7 +289,7 @@ describe('the camp zoom', () => {
 });
 
 describe('camp signs', () => {
-  it("say the station's icon and name far out, and its level and what it makes near", () => {
+  it("say the station's icon and name shut, and its level and what it makes open", () => {
     const workbench = data.stations.find((station) => station.id === 'workbench');
     if (!workbench) throw new Error('No workbench');
     expect(campSignText(data, 'workbench', 12, false)).toEqual({
@@ -297,8 +297,6 @@ describe('camp signs', () => {
       name: workbench.name,
     });
     expect(campSignText(data, 'workbench', 12, true).detail).toBe(`Lv 12 · ${workbench.makes}`);
-    expect(signsNear(data, 1)).toBe(false);
-    expect(signsNear(data, camp.signs.detail)).toBe(true);
   });
 
   it('has a sign for every station in the camp', () => {

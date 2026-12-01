@@ -26,6 +26,8 @@ export interface CampPlaced {
 /** A house's walls, corners and roof, placed. */
 export interface LaidHouse {
   id: string;
+  /** The station it is, if it's one (its roof lifts when its pile is collected). */
+  station?: string;
   min: Vec2;
   max: Vec2;
   /** Its walls' height (m) to the roof's foot. */
@@ -69,6 +71,21 @@ export interface CampTap {
   height: number;
   /** Where its sign hangs (x, y, z): over the middle of its box, `signs.lift` over its top. */
   sign: Vec3;
+  /** Where its workers' pile shows as a heap (x, y, z), on the ground. */
+  heap: Vec3;
+  /** Where a collected pile flies from (x, y, z): over its middle, `collect.from` over its top. */
+  from: Vec3;
+}
+
+/**
+ * The keep: its box on the ground (min, max x and z) and height, and the warchest's chest at its
+ * door (x, y, z, turned `turn` radians). A tap on it opens the warchest.
+ */
+export interface CampKeep {
+  min: Vec2;
+  max: Vec2;
+  height: number;
+  chest: { at: Vec3; turn: number };
 }
 
 /** A fire burning in the camp (the fire pit's): where (x, y, z), and whose station it is. */
@@ -99,6 +116,7 @@ export interface CampLayout {
   gate: { towers: LaidHouse[]; hinges: { at: Vec2; side: -1 | 1 }[]; z: number };
   plots: { id: string; min: Vec2; max: Vec2; empty: boolean }[];
   taps: CampTap[];
+  keep: CampKeep;
   fires: CampFire[];
 }
 
@@ -320,6 +338,7 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
   const props: CampPlaced[] = [];
   const taps: CampTap[] = [];
   const fires: CampFire[] = [];
+  let keep: CampKeep | undefined;
   for (const building of camp.buildings) {
     const at = spots.get(building.id);
     // Not on the plan (not built yet): nothing of it is drawn, tapped or signed.
@@ -328,17 +347,33 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
       const [x, y, z] = building.fire.at;
       fires.push({ at: [at[0] + x, y, at[1] + z], station: building.station });
     }
-    if (building.kind === 'house') houses.push(layHouse(camp, building.id, building, at));
+    if (building.kind === 'house') {
+      const laid = layHouse(camp, building.id, building, at);
+      if (building.station) laid.station = building.station;
+      houses.push(laid);
+    }
     if (building.kind === 'tent') {
       tents.push({ id: building.id, at, size: building.size, color: building.color });
     }
     for (const piece of building.props) props.push(place(piece, at));
+    const [min, max] = buildingTapBox(camp, building, at) as [Vec2, Vec2];
+    const height =
+      building.kind === 'house'
+        ? building.storeys * camp.storey + camp.module * Math.min(...building.modules) * 0.6
+        : building.size[1];
+    if (building.id === camp.keep.building) {
+      const { chest } = camp.collect;
+      keep = {
+        min,
+        max,
+        height,
+        chest: {
+          at: [at[0] + chest.at[0], chest.at[1], at[1] + chest.at[2]],
+          turn: chest.turn * DEG,
+        },
+      };
+    }
     if (building.station) {
-      const [min, max] = buildingTapBox(camp, building, at) as [Vec2, Vec2];
-      const height =
-        building.kind === 'house'
-          ? building.storeys * camp.storey + camp.module * Math.min(...building.modules) * 0.6
-          : building.size[1];
       // The props out front count too: a tap on the bench opens the shed. The sign is over the
       // building itself.
       taps.push({
@@ -348,6 +383,8 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
         max: [max[0], Math.max(max[1], at[1] + maxPropZ(building))],
         height,
         sign: signOver(camp, min, max, height),
+        heap: heapAt(building.heap, at, max),
+        from: fromOver(camp, min, max, height),
       });
     }
   }
@@ -363,8 +400,12 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
       max,
       height,
       sign: signOver(camp, min, max, height),
+      heap: heapAt(spot.heap, spot.at, max),
+      from: fromOver(camp, min, max, height),
     });
   }
+  // The data's checks make sure the keep is a building, so it's always laid.
+  if (!keep) throw new Error(`The keep "${camp.keep.building}" isn't a building`);
   const { middle, halfSize, gate } = camp.palisade;
   const gateZ = middle[1] + halfSize[1];
   const towerX = gate.width / 2 + (gate.tower.modules[0] * camp.module) / 2;
@@ -391,8 +432,20 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
       empty: plan[plot.id] === undefined,
     })),
     taps,
+    keep,
     fires,
   };
+}
+
+/** A heap's spot: its own (from `at`), or else by the front right of its tap box. */
+function heapAt(own: Vec3 | undefined, at: Vec2, max: Vec2): Vec3 {
+  if (own) return [at[0] + own[0], own[1], at[1] + own[2]];
+  return [max[0] - 0.6, 0, max[1] - 0.4];
+}
+
+/** Where a collected pile flies from: over the middle of its box, `collect.from` over its top. */
+function fromOver(camp: Camp, min: Vec2, max: Vec2, height: number): Vec3 {
+  return [(min[0] + max[0]) / 2, height + camp.collect.from, (min[1] + max[1]) / 2];
 }
 
 /** How far in front of its middle a building's props reach (m), with a little to spare. */
@@ -473,6 +526,20 @@ export function campProblems(data: GameData): CampProblem[] {
     }
   });
 
+  // The keep is the warchest's, never a station's: a tap on it opens the warchest.
+  const keepBuilding = camp.buildings.find((building) => building.id === camp.keep.building);
+  if (keepBuilding?.station) problem(['keep', 'building'], 'The keep is no station');
+  // Its taps share the stations' (its box and sign go by its building's id).
+  if (stationIds.has(camp.keep.building)) {
+    problem(['keep', 'building'], "The keep must not share a station's id");
+  }
+  // Every item can fly into the chest and sit in a heap.
+  for (const item of data.items) {
+    if (!(item.look in camp.collect.pieces)) {
+      problem(['collect', 'pieces'], `No piece for the "${item.look}" look (${item.id})`);
+    }
+  }
+
   // Houses: known walls and letters, facades as long as their sides, as many as their storeys.
   const nodes: { node: string; path: (string | number)[] }[] = [];
   camp.buildings.forEach((building, index) => {
@@ -529,6 +596,10 @@ export function campProblems(data: GameData): CampProblem[] {
     node: camp.palisade.gate.tower.roof.node,
     path: ['palisade', 'gate', 'tower', 'roof', 'node'],
   });
+  nodes.push(
+    { node: camp.collect.chest.base, path: ['collect', 'chest', 'base'] },
+    { node: camp.collect.chest.lid, path: ['collect', 'chest', 'lid'] },
+  );
   // Every kit piece named is one the build script puts in the kit (it fails loudly if not, when the
   // camp loads; this is only the names' shape).
   for (const { node, path } of nodes) {

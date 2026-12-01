@@ -3,6 +3,8 @@
  * (straight down, or turned toward it by aimSign).
  *   .ui-sign          the board: the panel's dark wood and gold edge, the name in Cinzel.
  *   .ui-sign-detail   a quieter second line (a level, what it makes); empty, it's gone.
+ *   .ui-sign-actions  tag buttons on the board (they take their own taps), one under another or in
+ *                     a .ui-sign-row; empty, it's gone.
  *   .ui-sign-locked   not open yet: greyed, as a locked chip.
  * A screen's CSS only places it.
  */
@@ -56,10 +58,33 @@
   margin-top: 1px;
   color: var(--parchment-shade);
   font: 600 var(--text-xs) / 1.25 var(--font-body);
-  white-space: nowrap;
+  /* A long line (what a station makes) wraps inside the board rather than running out of it. */
+  text-wrap: balance;
 }
 
 .ui-sign-detail:empty {
+  display: none;
+}
+
+/* The board's buttons, under its words: one under another, or side by side in a .ui-sign-row,
+ * each in its own touch area (button.css). Quiet lines (.ui-sign-detail) may sit between them. */
+.ui-sign-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: center;
+  margin-top: var(--space-1);
+  white-space: nowrap;
+}
+
+.ui-sign-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-sign-actions:empty {
   display: none;
 }
 

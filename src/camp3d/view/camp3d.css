@@ -40,3 +40,34 @@
 .camp3d-sign[hidden] {
   display: none;
 }
+
+/* The warchest's button, top right (the kit's icon button), and Collect all under it while two
+ * or more piles wait: over the signs. */
+.camp3d-chest {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--hud-gap));
+  right: calc(var(--safe-right) + var(--hud-gap));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+/* The warchest panel over everything on the camp, the signs too. */
+#screen-camp3d .warchest-overlay {
+  z-index: 3;
+}
+
+.camp3d-collect-all[hidden] {
+  display: none;
+}
+
+/* The open sign over the shut ones round it. */
+.camp3d-sign[data-open] {
+  z-index: 1;
+}
+
+.camp3d-crew-label {
+  white-space: nowrap;
+}

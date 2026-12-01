@@ -49,10 +49,10 @@ test('the 3D camp turns on from Debug, draws, pans and turns off again', async (
   expect(errors).toEqual([]);
 });
 
-// Zoom: two fingers pinch in (and the pinch opens nothing), the wheel zooms back out; near, the
-// signs say each station's level and what it makes, far just its name; a tap on a sign opens its
-// station.
-test('the 3D camp pinches and wheels to zoom, its signs say more near, and a sign opens', async ({
+// Zoom: two fingers pinch in (and the pinch opens nothing), the wheel zooms back out; the signs say
+// just each station's name either way (its level and the rest are behind its ▾, C1c); a tap on a
+// sign opens its station.
+test('the 3D camp pinches and wheels to zoom, its signs stay short, and a sign opens', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -65,11 +65,10 @@ test('the 3D camp pinches and wheels to zoom, its signs say more near, and a sig
   await page.goto('/');
   const camp = page.locator('#screen-camp3d');
   await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
-  const signs = camp.locator('.camp3d-signs');
   const workbench = camp.locator('.camp3d-sign[data-station="workbench"]');
   await expect(workbench).toContainText('Workbench');
-  await expect(signs).not.toHaveAttribute('data-near', '');
-  await expect(workbench.locator('.ui-sign-detail')).toBeHidden();
+  // The kit's second line (the level): none while the sign's shut.
+  await expect(workbench.locator('> .ui-sign-detail')).toBeHidden();
 
   const box = await camp.locator('canvas').boundingBox();
   if (!box) throw new Error('No camp canvas');
@@ -99,21 +98,21 @@ test('the 3D camp pinches and wheels to zoom, its signs say more near, and a sig
   // The pinch was no tap.
   await page.waitForTimeout(500);
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  await expect(signs).toHaveAttribute('data-near', '');
 
-  // Zoomed in on the fire pit: its sign says its level and what it makes.
+  // Zoomed in on the fire pit: its sign is still just its name, until it's opened.
   const pitSign = camp.locator('.camp3d-sign[data-station="fire_pit"]');
   await expect(pitSign).toBeVisible();
-  await expect(pitSign.locator('.ui-sign-detail')).toContainText(/^Lv \d+ · Staves/);
+  await expect(pitSign.locator('> .ui-sign-detail')).toBeHidden();
+  await pitSign.getByRole('button', { name: /^More about/ }).tap();
+  await expect(pitSign.locator('> .ui-sign-detail')).toContainText(/^Lv \d+ · Staves/);
 
   // The wheel zooms out again, all the way.
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let notch = 0; notch < 12; notch++) await page.mouse.wheel(0, 200);
   await expect.poll(async () => Number(await camp.getAttribute('data-zoom'))).toBe(1);
-  await expect(signs).not.toHaveAttribute('data-near', '');
 
-  // A tap on the workbench's sign opens it.
-  const sign = await workbench.boundingBox();
+  // A tap on the workbench's sign (its name, clear of its ▾) opens it.
+  const sign = await workbench.locator('.ui-sign-name').boundingBox();
   if (!sign) throw new Error('No workbench sign');
   await page.touchscreen.tap(sign.x + sign.width / 2, sign.y + sign.height / 2);
   await expect(page.locator('body')).toHaveAttribute('data-view', 'station:workbench', {

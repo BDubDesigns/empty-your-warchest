@@ -885,6 +885,7 @@ body[data-debug-button='hidden'] {
 
 .warchest-rows {
   min-height: 0;
+  grid-auto-rows: max-content;
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -917,6 +918,27 @@ body[data-debug-button='hidden'] {
     opacity: 1;
     transform: none;
   }
+}
+
+/* An item the workers use (the camp's warchest): its "Workers keep N" line and − / + under it. */
+.warchest-row-kept {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-block: var(--space-1);
+}
+
+.warchest-keep {
+  display: flex;
+  flex-basis: 100%;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--size-touch);
+}
+
+.warchest-keep-label {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 
 /* The item this station collects: picked out in gold. */

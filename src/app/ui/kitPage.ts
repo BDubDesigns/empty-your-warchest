@@ -107,6 +107,20 @@ function variantRow(label: string, options: ButtonOptions): HTMLElement {
   );
 }
 
+/** A sign with buttons on its board (the camp's Collect chip, and a row of − / +). */
+function demoSignActions(): HTMLElement {
+  const sign = uiSign();
+  setSign(sign, { icon: '🪚', name: 'Workbench', detail: 'Lv 12 · Logs → staves' });
+  const crew = el('div', 'ui-sign-row');
+  crew.append(
+    uiButton('−', { variant: 'secondary', size: 'tag' }),
+    el('span', 'ui-sign-detail', '👷 2'),
+    uiButton('+', { variant: 'secondary', size: 'tag' }),
+  );
+  sign.actions.append(crew, uiButton('🧺 8', { size: 'tag' }));
+  return sign.root;
+}
+
 /** A sign, its post pointing `aim` (across, down) from its foot: straight down by default. */
 function demoSign(detail?: string, locked = false, aim: [number, number] = [0, 1]): HTMLElement {
   const sign = uiSign(locked ? 'ui-sign-locked' : '');
@@ -357,8 +371,9 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
         ),
       ),
       section(
-        "Signs (the camp's): far, near (level and what it makes), not open yet",
+        "Signs (the camp's): shut, open (level and what it makes), with buttons, not built yet",
         row(demoSign(), demoSign('Lv 12 · Logs → staves'), demoSign('Lv 1 · Logs', true)),
+        row(demoSignActions()),
       ),
       section(
         'Signs kept on screen away from what they name: the post points at it (left, right)',
