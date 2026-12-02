@@ -1,21 +1,21 @@
 import { LiveChoice, type KeyValueStore } from '../core';
 
-/** Which camp shows: the Phaser camp (the default), or the castle camp while it's a preview. */
+/** Which camp shows: the castle camp (the default), or the old Phaser camp until it's deleted (C1c-3). */
 export type CampStyle = '2d' | '3d';
 
 /**
- * Debug → Options → Camp: the 3D castle camp (C1a) behind a switch, kept on the phone, until it
- * replaces the Phaser camp (C1c).
+ * Debug → Options → Camp, kept on the phone: the 3D castle camp is the default (Brandon, Dec 2); the
+ * Phaser camp stays behind the switch until C1c-3 deletes it.
  */
 export function campStyleChoice(store: KeyValueStore): LiveChoice<CampStyle> {
   return new LiveChoice<CampStyle>(
     'warchest.camp',
     'Camp',
     [
-      { value: '2d', label: '2D' },
-      { value: '3d', label: '3D (preview)' },
+      { value: '2d', label: '2D (old)' },
+      { value: '3d', label: '3D' },
     ],
-    '2d',
+    '3d',
     store,
   );
 }

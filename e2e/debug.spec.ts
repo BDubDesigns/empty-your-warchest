@@ -256,7 +256,8 @@ test('the UI goes compact on a small phone, Debug → UI kit forces either, and 
 });
 
 test.describe('the Debug button gesture', () => {
-  // The config's phone starts with the button shown; these start as a new phone does.
+  // The config's phone starts with the button shown (and the old 2D camp); these start as a new
+  // phone does, in the 3D camp, the default.
   test.use({ storageState: { cookies: [], origins: [] } });
 
   const toggle = (page: Page) => page.getByRole('button', { name: 'Open debug menu' });
@@ -270,7 +271,7 @@ test.describe('the Debug button gesture', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+    await expect(page.locator('body')).toHaveAttribute('data-screen', 'camp3d');
     await expect(toggle(page)).toBeHidden();
     await expect(page.locator('body')).toHaveAttribute('data-debug-button', 'hidden');
 
@@ -296,7 +297,7 @@ test.describe('the Debug button gesture', () => {
 
   test('the ?debug address shows it', async ({ page }) => {
     await page.goto('/?debug');
-    await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+    await expect(page.locator('body')).toHaveAttribute('data-screen', 'camp3d');
     await expect(toggle(page)).toBeVisible();
   });
 });

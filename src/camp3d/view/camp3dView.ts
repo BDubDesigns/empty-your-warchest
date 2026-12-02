@@ -40,7 +40,7 @@ import { CampSelection } from './selection';
 import { collectAllShown } from '../logic/card';
 import './camp3d.css';
 
-// The castle camp (C1, behind Debug → Camp: 3D while it's a preview): the diorama of your castle,
+// The castle camp (C1, the default camp since Dec 2; Debug → Camp still has the old 2D): the diorama of your castle,
 // seen from above the gate. A one-finger drag pans it (the ground under the finger stays under it)
 // and a fling glides on; two fingers pinch to zoom (a mouse wheel too), round the point between
 // them, from the whole camp in to one building. The pan's clamp loosens as it zooms in, so the
@@ -500,7 +500,7 @@ export class Camp3DView implements ScreenView {
     const tier = this.#tier === 'high' ? 'High' : 'Low';
     const rate = fps === undefined ? '' : ` · ${String(fps)} fps`;
     this.#stats.textContent =
-      `3D camp preview · ${tier}${rate} · ${String(this.#costs.drawCalls)} draws · ` +
+      `3D camp · ${tier}${rate} · ${String(this.#costs.drawCalls)} draws · ` +
       `${(this.#costs.triangles / 1000).toFixed(0)}k tris`;
   }
 

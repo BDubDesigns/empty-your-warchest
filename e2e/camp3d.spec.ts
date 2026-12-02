@@ -25,7 +25,7 @@ async function bareGround(page: Page): Promise<{ x: number; y: number }> {
   throw new Error('No bare ground on the camp');
 }
 
-// Debug → Options → Camp: 3D (preview) swaps the Phaser camp for the castle camp, which builds and
+// Debug → Options → Camp: 3D swaps the old Phaser camp (pinned for the specs) back for the castle camp, which builds and
 // draws, pans under a drag, keeps the pick on reload, and goes back to 2D. Pinned to the Low tier,
 // the lighter build, since CI draws 3D in software.
 test('the 3D camp turns on from Debug, draws, pans and turns off again', async ({ page }) => {
@@ -40,7 +40,7 @@ test('the 3D camp turns on from Debug, draws, pans and turns off again', async (
 
   const menu = page.getByRole('dialog', { name: 'Debug menu' });
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
-  await menu.getByRole('button', { name: '3D (preview)' }).tap();
+  await menu.getByRole('button', { name: '3D', exact: true }).tap();
   await menu.getByRole('button', { name: 'Close' }).tap();
 
   const camp = page.locator('#screen-camp3d');
@@ -66,7 +66,7 @@ test('the 3D camp turns on from Debug, draws, pans and turns off again', async (
   await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
 
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
-  await menu.getByRole('button', { name: '2D', exact: true }).tap();
+  await menu.getByRole('button', { name: '2D (old)' }).tap();
   await menu.getByRole('button', { name: 'Close' }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
   await expect(page.locator('#screen-phaser')).toBeVisible();

@@ -33,9 +33,19 @@ export default defineConfig({
       }),
     // The Debug button is hidden until five taps in a corner; the specs that open Debug start with
     // it shown, as it's kept on the phone (src/debug/button.ts). debug.spec.ts starts without.
+    // The 3D camp is the default, but most specs still walk into their station through the old 2D
+    // camp, so it's pinned here; the 3D camp's specs set their own, and C1c-3 moves the rest over.
     storageState: {
       cookies: [],
-      origins: [{ origin, localStorage: [{ name: 'warchest.debugButton', value: 'shown' }] }],
+      origins: [
+        {
+          origin,
+          localStorage: [
+            { name: 'warchest.debugButton', value: 'shown' },
+            { name: 'warchest.camp', value: '2d' },
+          ],
+        },
+      ],
     },
   },
   projects: [{ name: 'mobile-chromium', use: { ...devices['Pixel 7'] } }],
