@@ -39,6 +39,8 @@ export interface CampScene {
    * it); the chest's base is merged with the camp.
    */
   chestLid: THREE.Object3D;
+  /** The last of the see-through ground layers' draw order: what lies on the ground draws after. */
+  groundOrder: number;
   /** Texture memory (MB) and the camp's own triangles and meshes, once its textures are in. */
   measure(): { textureMB: number; geometryMB: number; triangles: number; meshes: number };
   /** Moves what moves on its own (the fire) to `t` s. */
@@ -689,6 +691,7 @@ export async function buildCampScene(
     layout,
     roofs,
     chestLid,
+    groundOrder: Math.max(...grounds.map((one) => one.renderOrder)),
     measure() {
       const textures = new Set<THREE.Texture>();
       const geometries = new Set<THREE.BufferGeometry>();

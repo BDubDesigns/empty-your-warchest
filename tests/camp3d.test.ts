@@ -13,7 +13,7 @@ import {
 } from '../src/camp3d/logic/camera';
 import { emberAge, emberAt, flicker } from '../src/camp3d/logic/fire';
 import { campPlanFor } from '../src/camp3d/logic/plan';
-import { campSignText } from '../src/camp3d/logic/signs';
+import { campCardText } from '../src/camp3d/logic/card';
 import { summariseFrames } from '../src/camp3d/logic/frames';
 import { pickStation } from '../src/camp3d/logic/pick';
 import {
@@ -288,21 +288,21 @@ describe('the camp zoom', () => {
   });
 });
 
-describe('camp signs', () => {
-  it("say the station's icon and name shut, and its level and what it makes open", () => {
+describe('camp cards', () => {
+  it("say the station's icon and name, its level and what it makes", () => {
     const workbench = data.stations.find((station) => station.id === 'workbench');
     if (!workbench) throw new Error('No workbench');
-    expect(campSignText(data, 'workbench', 12, false)).toEqual({
+    expect(campCardText(data, 'workbench', 12)).toEqual({
       icon: workbench.icon,
       name: workbench.name,
+      detail: `Lv 12 · ${workbench.makes}`,
     });
-    expect(campSignText(data, 'workbench', 12, true).detail).toBe(`Lv 12 · ${workbench.makes}`);
   });
 
-  it('has a sign for every station in the camp', () => {
-    const signed = layoutCamp(camp).taps.map((tap) => campSignText(data, tap.station, 1, true));
-    expect(signed).toHaveLength(data.stations.length);
-    for (const text of signed) expect(text.detail).toMatch(/^Lv 1 · ./);
+  it('has a card for every station in the camp', () => {
+    const cards = layoutCamp(camp).taps.map((tap) => campCardText(data, tap.station, 1));
+    expect(cards).toHaveLength(data.stations.length);
+    for (const text of cards) expect(text.detail).toMatch(/^Lv 1 · ./);
   });
 });
 

@@ -34,8 +34,10 @@ import { pickStation, type ScreenBox } from '../logic/pick';
 import { campPlanFor } from '../logic/plan';
 import { buildCampScene, type CampScene } from './campScene';
 import { CampCollect } from './collect';
-import { CampSigns } from './signs';
-import { collectAllShown } from '../logic/signs';
+import { CampBubbles } from './bubbles';
+import { CampCard } from './card';
+import { CampSelection } from './selection';
+import { collectAllShown } from '../logic/card';
 import './camp3d.css';
 
 // The castle camp (C1, behind Debug → Camp: 3D while it's a preview): the diorama of your castle,
@@ -97,7 +99,9 @@ export class Camp3DView implements ScreenView {
   readonly #ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   readonly #point = new THREE.Vector3();
   #built: CampScene | undefined;
-  #signs: CampSigns | undefined;
+  #bubbles: CampBubbles | undefined;
+  #selection: CampSelection | undefined;
+  readonly #card: CampCard;
   #collect: CampCollect | undefined;
   readonly #sfx = new Sfx();
   readonly #panel: WarchestPanel;
@@ -137,7 +141,7 @@ export class Camp3DView implements ScreenView {
   #glide: Vec2 = [0, 0];
   /** Where a tap (no pan, one finger) let go, until its click opens what's there. */
   #tapAt: [number, number] | undefined;
-  /** The camera the signs and the element's tap boxes were last placed for. */
+  /** The camera the bubbles and the element's tap boxes were last placed for. */
   #placedKey = '';
   #frames: number[] = [];
   #readoutFrames: number[] = [];
@@ -190,6 +194,23 @@ export class Camp3DView implements ScreenView {
     corner.className = 'camp3d-chest';
     corner.append(this.#chestButton, this.#collectAllButton);
     element.append(this.#renderer.domElement, this.#stats, corner);
+    // The card for the building tapped, at the bottom.
+    this.#card = new CampCard(element, deps.game, deps.farmNow, {
+      collect: (station) => {
+        if (this.#running) this.#collectPile(station, 0, false);
+      },
+      crew: (station, change) => {
+        if (this.#running) deps.game.assignWorker(station, change);
+      },
+      goIn: (station) => {
+        if (!this.#running) return;
+        deps.logger.log('camp3d.goIn', { station });
+        deps.onStationTap(station);
+      },
+      down: () => {
+        this.#sfx.unlock();
+      },
+    });
     this.#panel = new WarchestPanel(element, {
       onClose: () => {
         deps.onWarchestClose();
@@ -218,8 +239,8 @@ export class Camp3DView implements ScreenView {
       this.#refreshWork();
       this.#panel.update(warchestRows(deps.game.data, deps.game.inventory));
     });
-    // The signs' display face arriving widens them: placed again, or one kept at the screen's edge
-    // was measured narrow and ran off it (the Hunting stand's at 360 px wide).
+    // The display face arriving widens the bubbles: placed again, or one kept at the screen's edge
+    // was measured narrow and ran off it.
     document.fonts.addEventListener('loadingdone', () => {
       this.#placedKey = '';
     });
@@ -259,23 +280,24 @@ export class Camp3DView implements ScreenView {
     this.#zoomGoal = this.#zoom;
     this.#zoomAnchor = undefined;
     this.#collect?.settle();
-    this.#signs?.shut();
+    this.#select(undefined);
     this.#pouredSkills.clear();
     this.#panel.hide();
     this.#logFrames('leave');
     releaseContext(this.#renderer, this.#deps.logger, 'camp3d');
   }
 
-  /** The signs' words and the heaps, for the piles, crews and levels now. */
+  /** The bubbles, the card and the heaps, for the piles, crews and levels now. */
   #refreshWork(): void {
     const { game } = this.#deps;
-    // New words, new widths: placed again (kept clear of the edges) on the next frame.
-    if (this.#signs?.refresh()) this.#placedKey = '';
+    // A bubble come or gone: placed again (kept clear of the edges) on the next frame.
+    if (this.#bubbles?.refresh()) this.#placedKey = '';
+    this.#card.refresh();
     const piles = this.#built?.layout.taps.map((tap) => game.pile(tap.station)) ?? [];
     const all = collectAllShown(piles);
     if (this.#collectAllButton.hidden === all) {
       this.#collectAllButton.hidden = !all;
-      // The signs keep clear of it: placed again.
+      // The bubbles keep clear of it: placed again.
       this.#placedKey = '';
     }
     this.#collect?.setHeaps(
@@ -367,22 +389,14 @@ export class Camp3DView implements ScreenView {
     );
     this.#built?.dispose();
     this.#built = built;
-    this.#signs?.dispose();
-    this.#signs = new CampSigns(
+    this.#bubbles?.dispose();
+    this.#bubbles = new CampBubbles(
       element,
       this.#deps.game,
       built.layout.taps,
-      this.#deps.farmNow,
       {
         collect: (station) => {
           if (this.#running) this.#collectPile(station, 0, false);
-        },
-        crew: (station, change) => {
-          if (this.#running) this.#deps.game.assignWorker(station, change);
-        },
-        opened: (station) => {
-          this.#deps.logger.log('camp3d.signOpen', { station: station ?? null });
-          this.#refreshWork();
         },
         down: () => {
           this.#sfx.unlock();
@@ -390,6 +404,9 @@ export class Camp3DView implements ScreenView {
       },
       [this.#chestButton, this.#collectAllButton],
     );
+    this.#selection?.dispose();
+    this.#selection = new CampSelection(built.scene, built.layout, built.groundOrder);
+    this.#select(undefined);
     this.#collect?.dispose();
     this.#collect = new CampCollect(this.#deps.game.data, built, {
       land: () => {
@@ -407,7 +424,7 @@ export class Camp3DView implements ScreenView {
     this.#place();
     built.animate(0);
     this.#renderer.render(built.scene, this.#camera);
-    this.#placeSigns();
+    this.#placeBubbles();
     const info = this.#renderer.info.render;
     this.#costs = { drawCalls: info.calls, triangles: info.triangles };
     const memory = built.measure();
@@ -457,13 +474,14 @@ export class Camp3DView implements ScreenView {
     this.#place();
     built.animate(time / 1000);
     this.#collect?.animate(time / 1000);
-    // The farm's countdown ticks on its sign.
+    this.#selection?.animate(time / 1000);
+    // The farm's countdown ticks on its card.
     if (time - this.#ripeAt > RIPE_TICK_MS) {
       this.#ripeAt = time;
-      if (this.#signs?.refresh()) this.#placedKey = '';
+      this.#card.refresh();
     }
     this.#renderer.render(built.scene, this.#camera);
-    this.#placeSigns();
+    this.#placeBubbles();
     const info = this.#renderer.info.render;
     this.#costs = { drawCalls: info.calls, triangles: info.triangles };
     if (time - this.#readoutAt > READOUT_MS) {
@@ -510,16 +528,16 @@ export class Camp3DView implements ScreenView {
     this.#camera.updateMatrixWorld();
   }
 
-  /** The signs over their buildings, and the tap boxes on the element: when the camera's moved. */
-  #placeSigns(): void {
+  /** The bubbles over their buildings, and the tap boxes on the element: when the camera's moved. */
+  #placeBubbles(): void {
     const key = `${this.#target.join(',')},${String(this.#fitDistance * this.#zoom)}`;
     if (key === this.#placedKey) return;
     this.#placedKey = key;
     const boxes = this.#screenBoxes();
-    const signs = this.#signs;
-    if (signs) {
+    const bubbles = this.#bubbles;
+    if (bubbles) {
       const canvas = this.#renderer.domElement;
-      signs.place((at) => this.#project(at), boxes, canvas.clientWidth, canvas.clientHeight);
+      bubbles.place((at) => this.#project(at), boxes, canvas.clientWidth, canvas.clientHeight);
     }
     // For the e2e tests: where each station's tap box is now.
     this.#element.dataset.zoom = this.#zoom.toFixed(2);
@@ -777,20 +795,33 @@ export class Camp3DView implements ScreenView {
     });
   }
 
+  /**
+   * A tap on the camp (not on a bubble or a button, which take their own): the keep opens the
+   * warchest; a building picks it, raising its card; anywhere else lets the card sink away.
+   */
   #tap(x: number, y: number): void {
-    const rules = this.#rules();
-    // A sign is its station's too, before the buildings (it may hang over the one behind).
-    const onSign = this.#signs?.stationAt(this.#renderer.domElement, x, y);
-    const station = onSign ?? pickStation(this.#screenBoxes(), x, y, rules.snapPx);
+    const station = pickStation(this.#screenBoxes(), x, y, this.#rules().snapPx);
     this.#deps.logger.log('camp3d.tap', {
       station: station ?? null,
-      sign: onSign !== undefined,
       x: Math.round(x),
       y: Math.round(y),
       zoom: Math.round(this.#zoom * 100) / 100,
     });
-    if (station === this.#deps.game.data.camp.keep.building) this.#deps.onWarchestTap();
-    else if (station) this.#deps.onStationTap(station);
+    if (station === this.#deps.game.data.camp.keep.building) {
+      this.#select(undefined);
+      this.#deps.onWarchestTap();
+      return;
+    }
+    this.#select(station);
+  }
+
+  /** Picks a station's building (its ring and its card), or none. */
+  #select(station: string | undefined): void {
+    if (station === this.#card.station) return;
+    this.#card.show(station);
+    this.#selection?.select(station);
+    this.#element.dataset.selected = station ?? '';
+    if (station) this.#deps.logger.log('camp3d.select', { station });
   }
 
   /** Each station's tap box on the screen now, for tests (CSS px in the canvas). */

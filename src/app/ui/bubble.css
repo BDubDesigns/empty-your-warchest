@@ -1,0 +1,69 @@
+/*
+ * Bubble (bubble.ts): a small round button over a thing in the scene, on a short tail that points
+ * at it (aimPost turns it, as a sign's post). An icon and a count, in gold on wood, e.g. the camp's
+ * 🧺 12 over a building with a pile to collect. A screen's CSS only places it.
+ */
+.ui-bubble {
+  /* The tail's length (the screens that place bubbles read it: the tail's foot is the spot). */
+  --ui-post-length: 8px;
+  --ui-post-extra: 20px;
+  --ui-post-gap: 4px;
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--size-touch);
+  height: var(--size-touch);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 2px solid var(--gold-deep);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--gold), var(--gold-deep));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    var(--shadow-panel);
+  color: var(--wood-dark);
+  font: 800 var(--text-sm) / 1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  animation: ui-bubble-in 0.32s var(--motion-spring) both;
+}
+
+.ui-bubble:active {
+  transform: scale(0.92);
+}
+
+/* The tail, down to what it belongs to. */
+.ui-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 4px;
+  height: calc(var(--ui-post-length) + var(--ui-post-extra) * var(--ui-post-lean, 0));
+  margin-left: -2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--gold-deep);
+  transform: rotate(var(--ui-post-turn, 0deg));
+  transform-origin: 50% 0;
+}
+
+.ui-bubble-icon {
+  font-size: var(--text-md);
+}
+
+@keyframes ui-bubble-in {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}

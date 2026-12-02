@@ -2,10 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { skills } from '../src/data/skills';
 import { tapBoxOnScreen } from './campVisits';
 
-// The castle camp's workers (C1c): each station's sign has its pile's Collect chip, which pours it
-// into the warchest; Collect all (under the warchest's button) takes every pile at once; an open
-// sign moves workers on and off; and the warchest opens from the keep or its button, with the
-// workers' "keep" rows. Pinned to the Low tier, as CI draws 3D in software. Each test has its own
+// The castle camp's workers (C1c): a bubble over each station with a pile pours it into the
+// warchest when tapped; Collect all (under the warchest's button) takes every pile at once; a
+// tapped building's card moves its workers on and off and collects too; and the warchest opens
+// from the keep or its button, with the workers' "keep" rows. Pinned to the Low tier, as CI draws 3D in software. Each test has its own
 // page and save, so CI's shards can share them.
 
 type Stack = { item: string; count: number };
@@ -57,15 +57,16 @@ async function campWithPiles(page: Page, errors: string[]): Promise<void> {
   await expect.poll(async () => total((await saved(page)).work.piles.workbench)).toBeGreaterThan(0);
 }
 
-test('Collect on a sign pours its pile into the warchest, exactly', async ({ page }) => {
+test("a pile's bubble pours it into the warchest, exactly", async ({ page }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   await campWithPiles(page, errors);
   const before = await saved(page);
   const pile = before.work.piles.workbench ?? [];
-  const sign = page.locator('.camp3d-sign[data-station="workbench"]');
-  await expect(sign).toHaveAttribute('data-pile', String(total(pile)));
-  await sign.locator('.camp3d-collect').tap();
+  const bubble = page.locator('.camp3d-bubble[data-station="workbench"]');
+  await expect(bubble).toHaveAttribute('data-pile', String(total(pile)));
+  await expect(bubble).toHaveAttribute('aria-label', /^Collect /);
+  await bubble.tap();
 
   await expect.poll(async () => (await saved(page)).work.piles.workbench).toEqual([]);
   const after = await saved(page);
@@ -73,9 +74,9 @@ test('Collect on a sign pours its pile into the warchest, exactly', async ({ pag
     const had = before.inventory.find((one) => one.item === stack.item)?.count ?? 0;
     expect(after.inventory.find((one) => one.item === stack.item)?.count).toBe(had + stack.count);
   }
-  // Its chip goes once the pile's gone; the other piles wait.
-  await expect(sign).toHaveAttribute('data-pile', '0');
-  await expect(sign.locator('.camp3d-collect')).toBeHidden();
+  // Its bubble goes once the pile's gone; the other piles wait.
+  await expect(bubble).toHaveAttribute('data-pile', '0');
+  await expect(bubble).toBeHidden();
   expect(total(after.work.piles.tree_line)).toBe(total(before.work.piles.tree_line));
   expect(errors).toEqual([]);
 });
@@ -102,32 +103,35 @@ test('Collect all, under the warchest button, takes every pile at once', async (
   expect(errors).toEqual([]);
 });
 
-test("an open sign moves its station's workers on and off, one sign open at a time", async ({
-  page,
-}) => {
+test("a tapped building's card moves its workers on and off, and collects", async ({ page }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   await campWithPiles(page, errors);
-  const sign = page.locator('.camp3d-sign[data-station="workbench"]');
-  const crew = Number(await sign.getAttribute('data-crew'));
+  const sheet = page.locator('#screen-camp3d .camp3d-sheet');
+  await expect(sheet).toHaveAttribute('data-state', 'shut');
+  const at = await tapBoxOnScreen(page, 'workbench');
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(sheet).toHaveAttribute('data-state', 'open');
+  await expect(sheet).toHaveAttribute('data-station', 'workbench');
+  const crew = Number(await sheet.getAttribute('data-crew'));
   expect(crew).toBeGreaterThan(0);
-  // Shut, it's the name (and its chip): no workers' line.
-  await expect(sign.locator('.camp3d-crew')).toBeHidden();
-  await sign.getByRole('button', { name: /^More about/ }).tap();
-  await expect(sign).toHaveAttribute('data-open', '');
-  await expect(sign.locator('.camp3d-crew')).toBeVisible();
 
-  await sign.getByRole('button', { name: 'One worker off' }).tap();
-  await expect(sign).toHaveAttribute('data-crew', String(crew - 1));
+  await sheet.getByRole('button', { name: 'One worker off' }).tap();
+  await expect(sheet).toHaveAttribute('data-crew', String(crew - 1));
   await expect.poll(async () => (await saved(page)).work.crew.workbench).toBe(crew - 1);
-  await sign.getByRole('button', { name: 'One worker on' }).tap();
-  await expect(sign).toHaveAttribute('data-crew', String(crew));
+  await sheet.getByRole('button', { name: 'One worker on' }).tap();
+  await expect(sheet).toHaveAttribute('data-crew', String(crew));
 
-  // Opening another shuts this one.
-  const pit = page.locator('.camp3d-sign[data-station="fire_pit"]');
-  await pit.getByRole('button', { name: /^More about/ }).tap();
-  await expect(pit).toHaveAttribute('data-open', '');
-  await expect(sign).not.toHaveAttribute('data-open', '');
+  // Its Collect takes the pile, as the bubble does.
+  expect(total((await saved(page)).work.piles.workbench)).toBeGreaterThan(0);
+  await sheet.getByRole('button', { name: /^Collect / }).tap();
+  await expect.poll(async () => total((await saved(page)).work.piles.workbench)).toBe(0);
+  await expect(sheet.getByRole('button', { name: /^Collect / })).toBeHidden();
+
+  // Another building's tap swaps the card: one at a time.
+  const pit = await tapBoxOnScreen(page, 'fire_pit');
+  await page.touchscreen.tap(pit.x, pit.y);
+  await expect(sheet).toHaveAttribute('data-station', 'fire_pit');
   expect(errors).toEqual([]);
 });
 

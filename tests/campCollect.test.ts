@@ -8,7 +8,7 @@ import {
   openness,
   pourPieces,
 } from '../src/camp3d/logic/collect';
-import { campSignWork, collectAllShown, collectLabel } from '../src/camp3d/logic/signs';
+import { campWork, collectAllShown, collectLabel } from '../src/camp3d/logic/card';
 import { campProblems, layoutCamp, parseGameData, type GameDataInput } from '../src/data';
 import { data, editableRawData } from './helpers';
 
@@ -117,7 +117,7 @@ describe('the camp pour', () => {
   });
 });
 
-describe('camp signs for the workers', () => {
+describe('the camp card and bubbles for the workers', () => {
   const state = { pile: [], crew: 1, freeWorkers: 0, plots: 4, ripeIn: undefined };
 
   it('offer Collect as the icon and the count, said aloud in full', () => {
@@ -132,31 +132,28 @@ describe('camp signs for the workers', () => {
         { item: 'sunflower_seed', count: 2 },
       ]).aria,
     ).toBe('Collect 5 items');
-    expect(campSignWork(data, 'workbench', state, false).collect).toBeUndefined();
+    expect(campWork(data, 'workbench', state).collect).toBeUndefined();
   });
 
-  it('show the crew and what they make when open, − only if one is on, + only if one is free', () => {
-    expect(campSignWork(data, 'workbench', state, false).crew).toBeUndefined();
-    const crew = campSignWork(data, 'workbench', { ...state, freeWorkers: 2 }, true).crew;
+  it('show the crew and what they make, − only if one is on, + only if one is free', () => {
+    const crew = campWork(data, 'workbench', { ...state, freeWorkers: 2 }).crew;
     expect(crew?.label).toMatch(/^👷 1 · .*staves\/min$/);
     expect(crew).toMatchObject({ less: true, more: true });
-    expect(campSignWork(data, 'workbench', { ...state, crew: 0 }, true).crew).toMatchObject({
+    expect(campWork(data, 'workbench', { ...state, crew: 0 }).crew).toMatchObject({
       label: '👷 0 · No workers',
       less: false,
       more: false,
     });
     // No job, no crew: the cauldron.
-    expect(campSignWork(data, 'cauldron', state, true).crew).toBeUndefined();
+    expect(campWork(data, 'cauldron', state).crew).toBeUndefined();
   });
 
-  it("show the farm's plots tended open, and when it's ripe open or shut", () => {
-    expect(campSignWork(data, 'farm', { ...state, crew: 2 }, true)).toMatchObject({
+  it("show the farm's plots tended, and when it's ripe", () => {
+    expect(campWork(data, 'farm', { ...state, crew: 2 })).toMatchObject({
       plots: '👷 2 of 4 plots tended',
     });
-    expect(campSignWork(data, 'farm', { ...state, ripeIn: 2.8 }, false)).toEqual({
-      ripe: 'Ripe in 2:48',
-    });
-    expect(campSignWork(data, 'farm', { ...state, ripeIn: 0 }, false).ripe).toBe('🌾 Ripe!');
+    expect(campWork(data, 'farm', { ...state, ripeIn: 2.8 }).ripe).toBe('Ripe in 2:48');
+    expect(campWork(data, 'farm', { ...state, ripeIn: 0 }).ripe).toBe('🌾 Ripe!');
   });
 
   it('offer Collect all only once two or more stations have piles', () => {

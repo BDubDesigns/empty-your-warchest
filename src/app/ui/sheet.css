@@ -1,0 +1,27 @@
+/*
+ * Sheet (sheet.ts): one kit card docked along the bottom of the screen, in the HUD's gutter, rising
+ * into view when shown (data-state='open') and sinking away when shut. A screen's CSS only places
+ * it (its z-index among the screen's layers).
+ */
+.ui-sheet {
+  position: absolute;
+  left: calc(var(--safe-left, 0px) + var(--hud-gap));
+  right: calc(var(--safe-right, 0px) + var(--hud-gap));
+  bottom: calc(var(--safe-bottom, 0px) + var(--hud-gap));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition:
+    transform 0.28s var(--motion-spring),
+    opacity 0.18s var(--motion-ease);
+}
+
+.ui-sheet[data-state='shut'] {
+  opacity: 0;
+  transform: translateY(calc(100% + var(--hud-gap)));
+}
+
+.ui-sheet > * {
+  width: min(100%, 420px);
+  pointer-events: auto;
+}

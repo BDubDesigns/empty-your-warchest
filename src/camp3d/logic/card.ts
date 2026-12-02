@@ -3,40 +3,44 @@ import { itemText } from '../../app/itemText';
 import { hasJob, tendsPlots, workerRate, type Stack } from '../../core';
 import { byId, type GameData } from '../../data';
 
-/** What a station's camp sign says. */
-export interface CampSignText {
+// What the camp says about a station (C1c): the bubble over its building while it has a pile to
+// collect, and the card that rises at the bottom when its building is tapped. Pure, so it's tested
+// without a page.
+
+/** The top of a station's card: its icon and name, and its skill's level and what it makes. */
+export interface CampCardText {
   icon: string;
   name: string;
-  /** Its level and what it makes: only while it's open (none while it's shut). */
-  detail?: string;
+  detail: string;
 }
 
-/** A station's sign: its icon and name from data, and open, its skill's level and what it makes. */
-export function campSignText(
+/** A station's card's title and line: from data, and its skill's level now. */
+export function campCardText(
   data: Pick<GameData, 'stations'>,
   stationId: string,
   level: number,
-  open: boolean,
-): CampSignText {
+): CampCardText {
   const station = byId(data.stations, stationId);
-  const text: CampSignText = { icon: station.icon, name: station.name };
-  if (open) text.detail = `Lv ${String(level)} · ${station.makes}`;
-  return text;
+  return {
+    icon: station.icon,
+    name: station.name,
+    detail: `Lv ${String(level)} · ${station.makes}`,
+  };
 }
 
-/** What a station's workers show on its sign: a Collect for their pile, and open, the crew. */
-export interface CampSignWork {
-  /** The Collect chip, when there's a pile: its label ("🧺 12") and what it says aloud. */
+/** What a station's workers show: a Collect for their pile, and their crew. */
+export interface CampWork {
+  /** The pile's Collect, when there's a pile: its label ("🧺 12") and what it says aloud. */
   collect?: { label: string; aria: string };
-  /** Open, a station with a recipe job: its crew, what they make, and which way it can go. */
+  /** A station with a recipe job: its crew, what they make, and which way it can go. */
   crew?: { label: string; less: boolean; more: boolean };
-  /** Open, the farm: how many of its plots the workers tend. */
+  /** The farm: how many of its plots the workers tend. */
   plots?: string;
-  /** The farm, open or shut: when its next crop is ripe ("Ripe in 2:48"), once one's planted. */
+  /** The farm: when its next crop is ripe ("Ripe in 2:48"), once one's planted. */
   ripe?: string;
 }
 
-/** What the workers' side of a station's sign says now. */
+/** The workers' state at a station now. */
 export interface CampWorkState {
   pile: readonly Stack[];
   crew: number;
@@ -47,8 +51,8 @@ export interface CampWorkState {
 }
 
 /**
- * The Collect chip: the camp's collect icon and the pile's count ("🧺 12"), small enough for a
- * shut sign (the heap by the building shows what it is), and said aloud in full ("Collect 12 logs",
+ * A pile's Collect: the camp's collect icon and the pile's count ("🧺 12"), small enough for a
+ * bubble (the heap by the building shows what it is), and said aloud in full ("Collect 12 logs",
  * or for a mixed pile "Collect 9 items").
  */
 export function collectLabel(
@@ -64,24 +68,23 @@ export function collectLabel(
   return { label: `${data.camp.collect.icon} ${shown}`, aria: `Collect ${what}` };
 }
 
-/** The workers' side of a station's sign, from the state now, open or shut. */
-export function campSignWork(
+/** What a station's workers show, from the state now. */
+export function campWork(
   data: Pick<GameData, 'items' | 'workers' | 'recipes' | 'camp'>,
   stationId: string,
   state: CampWorkState,
-  open: boolean,
-): CampSignWork {
-  const work: CampSignWork = {};
+): CampWork {
+  const work: CampWork = {};
   if (state.pile.some((stack) => stack.count > 0)) work.collect = collectLabel(data, state.pile);
   if (tendsPlots(data, stationId)) {
-    if (open) work.plots = `👷 ${String(state.crew)} of ${String(state.plots)} plots tended`;
+    work.plots = `👷 ${String(state.crew)} of ${String(state.plots)} plots tended`;
     if (state.ripeIn !== undefined) {
       work.ripe = state.ripeIn <= 0 ? '🌾 Ripe!' : `Ripe in ${clockText(state.ripeIn)}`;
     }
     return work;
   }
   const rate = workerRate(data, stationId);
-  if (!open || !rate || !hasJob(data, stationId)) return work;
+  if (!rate || !hasJob(data, stationId)) return work;
   const made =
     state.crew > 0 ? `${itemText(data, rate.item, rate.count * state.crew)}/min` : 'No workers';
   work.crew = {
@@ -92,7 +95,7 @@ export function campSignWork(
   return work;
 }
 
-/** Whether the keep's sign shows Collect all: two or more stations have something to collect. */
+/** Whether Collect all shows: two or more stations have something to collect. */
 export function collectAllShown(piles: readonly (readonly Stack[])[]): boolean {
   return piles.filter((pile) => pile.some((stack) => stack.count > 0)).length >= 2;
 }

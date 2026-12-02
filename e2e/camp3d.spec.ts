@@ -1,5 +1,29 @@
-import { expect, test } from '@playwright/test';
-import type { TapBox } from './campVisits';
+import { expect, test, type Page } from '@playwright/test';
+import { goInFromCamp, tapBoxOnScreen, type TapBox } from './campVisits';
+
+/** A spot on the camp's canvas (CSS px in it) far from every tap box, and clear of the corners. */
+async function bareGround(page: Page): Promise<{ x: number; y: number }> {
+  const camp = page.locator('#screen-camp3d');
+  const canvas = await camp.locator('canvas').boundingBox();
+  if (!canvas) throw new Error('No camp canvas');
+  const boxes = JSON.parse((await camp.getAttribute('data-taps')) ?? '[]') as TapBox[];
+  const away = (x: number, y: number) =>
+    Math.min(
+      ...boxes.map((one) =>
+        Math.hypot(
+          Math.max(one.left - x, 0, x - one.right),
+          Math.max(one.top - y, 0, y - one.bottom),
+        ),
+      ),
+    );
+  for (let y = canvas.height * 0.25; y < canvas.height * 0.75; y += 10) {
+    for (let x = canvas.width * 0.2; x < canvas.width * 0.8; x += 10) {
+      // Past the camp's 40 px snap to the nearest building, with room to spare.
+      if (away(x, y) > 56) return { x, y };
+    }
+  }
+  throw new Error('No bare ground on the camp');
+}
 
 // Debug → Options → Camp: 3D (preview) swaps the Phaser camp for the castle camp, which builds and
 // draws, pans under a drag, keeps the pick on reload, and goes back to 2D. Pinned to the Low tier,
@@ -49,10 +73,10 @@ test('the 3D camp turns on from Debug, draws, pans and turns off again', async (
   expect(errors).toEqual([]);
 });
 
-// Zoom: two fingers pinch in (and the pinch opens nothing), the wheel zooms back out; the signs say
-// just each station's name either way (its level and the rest are behind its ▾, C1c); a tap on a
-// sign opens its station.
-test('the 3D camp pinches and wheels to zoom, its signs stay short, and a sign opens', async ({
+// Zoom: two fingers pinch in (and the pinch picks nothing), the wheel zooms back out; a tap on a
+// building raises its card at the bottom (C1c), a tap off every building lets it sink away, and
+// the card's Go in opens the station.
+test('the 3D camp pinches and wheels to zoom, and a tapped building raises its card', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -65,10 +89,9 @@ test('the 3D camp pinches and wheels to zoom, its signs stay short, and a sign o
   await page.goto('/');
   const camp = page.locator('#screen-camp3d');
   await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
-  const workbench = camp.locator('.camp3d-sign[data-station="workbench"]');
-  await expect(workbench).toContainText('Workbench');
-  // The kit's second line (the level): none while the sign's shut.
-  await expect(workbench.locator('> .ui-sign-detail')).toBeHidden();
+  const sheet = camp.locator('.camp3d-sheet');
+  // No signs: nothing's picked, so no card.
+  await expect(sheet).toHaveAttribute('data-state', 'shut');
 
   const box = await camp.locator('canvas').boundingBox();
   if (!box) throw new Error('No camp canvas');
@@ -98,23 +121,28 @@ test('the 3D camp pinches and wheels to zoom, its signs stay short, and a sign o
   // The pinch was no tap.
   await page.waitForTimeout(500);
   await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-
-  // Zoomed in on the fire pit: its sign is still just its name, until it's opened.
-  const pitSign = camp.locator('.camp3d-sign[data-station="fire_pit"]');
-  await expect(pitSign).toBeVisible();
-  await expect(pitSign.locator('> .ui-sign-detail')).toBeHidden();
-  await pitSign.getByRole('button', { name: /^More about/ }).tap();
-  await expect(pitSign.locator('> .ui-sign-detail')).toContainText(/^Lv \d+ · Staves/);
+  await expect(sheet).toHaveAttribute('data-state', 'shut');
 
   // The wheel zooms out again, all the way.
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let notch = 0; notch < 12; notch++) await page.mouse.wheel(0, 200);
   await expect.poll(async () => Number(await camp.getAttribute('data-zoom'))).toBe(1);
 
-  // A tap on the workbench's sign (its name, clear of its ▾) opens it.
-  const sign = await workbench.locator('.ui-sign-name').boundingBox();
-  if (!sign) throw new Error('No workbench sign');
-  await page.touchscreen.tap(sign.x + sign.width / 2, sign.y + sign.height / 2);
+  // A tap on the fire pit raises its card: its name, level and what it makes.
+  const pitAt = await tapBoxOnScreen(page, 'fire_pit');
+  await page.touchscreen.tap(pitAt.x, pitAt.y);
+  await expect(sheet).toHaveAttribute('data-state', 'open');
+  await expect(sheet).toHaveAttribute('data-station', 'fire_pit');
+  await expect(sheet.locator('.ui-card-text')).toContainText(/^Lv \d+ · Staves/);
+  await expect(camp).toHaveAttribute('data-selected', 'fire_pit');
+  // A tap on bare ground, well clear of every building, lets it sink away.
+  const bare = await bareGround(page);
+  await page.touchscreen.tap(box.x + bare.x, box.y + bare.y);
+  await expect(sheet).toHaveAttribute('data-state', 'shut');
+  await expect(camp).toHaveAttribute('data-selected', '');
+
+  // The workbench's card's Go in opens it.
+  await goInFromCamp(page, 'workbench');
   await expect(page.locator('body')).toHaveAttribute('data-view', 'station:workbench', {
     timeout: 30_000,
   });

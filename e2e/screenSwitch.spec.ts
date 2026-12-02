@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { stations } from '../src/data/stations';
+import { goInFromCamp } from './campVisits';
 
 /**
  * #64: back from a station, the 3D camp showed white for half a second. Each 3D screen gives its
@@ -84,12 +85,8 @@ async function openStation(page: Page, camp: '2d' | '3d'): Promise<void> {
   const body = page.locator('body');
   for (let attempt = 0; attempt < 3; attempt++) {
     if (camp === '3d') {
-      const boxes = JSON.parse(
-        (await page.locator('#screen-camp3d').getAttribute('data-taps')) ?? '[]',
-      ) as { station: string; left: number; right: number; top: number; bottom: number }[];
-      const box = boxes.find((one) => one.station === station?.id);
-      if (!box) throw new Error('No tap box for the fire pit');
-      await page.touchscreen.tap((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      if (!station) throw new Error('No fire pit');
+      await goInFromCamp(page, station.id);
     } else {
       const canvas = await page.locator('#screen-phaser canvas').boundingBox();
       if (!canvas || !station) throw new Error('Camp canvas has no size');
@@ -100,7 +97,7 @@ async function openStation(page: Page, camp: '2d' | '3d'): Promise<void> {
     }
     // A worker's Collect button may take the first tap.
     const opened = await expect(body)
-      .toHaveAttribute('data-view', `station:${String(station?.id)}`, { timeout: 15_000 })
+      .toHaveAttribute('data-view', `station:${station.id}`, { timeout: 15_000 })
       .then(() => true)
       .catch(() => false);
     if (opened) return;
