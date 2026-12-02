@@ -66,8 +66,33 @@ test("a pile's bubble pours it into the warchest, exactly", async ({ page }) => 
   const bubble = page.locator('.camp3d-bubble[data-station="workbench"]');
   await expect(bubble).toHaveAttribute('data-pile', String(total(pile)));
   await expect(bubble).toHaveAttribute('aria-label', /^Collect /);
+  const other = page.locator('.camp3d-bubble[data-station="tree_line"]');
+  await expect(other).toBeVisible();
+  // While it pours, every bubble is out of the way; the piles still waiting come back once it's in.
+  // The pour can be over before a check comes round (CI draws slowly), so the page notes, every
+  // frame, whether the other bubble was hidden while the pour went on.
+  await page.evaluate(() => {
+    const camp = document.querySelector<HTMLElement>('#screen-camp3d');
+    const layer = camp?.querySelector<HTMLElement>('.camp3d-bubbles');
+    const other = camp?.querySelector<HTMLElement>('.camp3d-bubble[data-station="tree_line"]');
+    const seen = { pouring: false, hidden: false };
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    const look = () => {
+      if (layer?.dataset.pouring === 'true') {
+        seen.pouring = true;
+        if (other && getComputedStyle(other).visibility === 'hidden') seen.hidden = true;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await bubble.tap();
-
+  const layer = page.locator('#screen-camp3d .camp3d-bubbles');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { seen: unknown }).seen))
+    .toEqual({ pouring: true, hidden: true });
+  await expect(layer).toHaveAttribute('data-pouring', 'false', { timeout: 15_000 });
+  await expect(other).toBeVisible();
   await expect.poll(async () => (await saved(page)).work.piles.workbench).toEqual([]);
   const after = await saved(page);
   for (const stack of pile) {

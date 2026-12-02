@@ -1,7 +1,8 @@
 /*
- * Bubble (bubble.ts): a small round button over a thing in the scene, on a short tail that points
- * at it (aimPost turns it, as a sign's post). An icon and a count, in gold on wood, e.g. the camp's
- * 🧺 12 over a building with a pile to collect. A screen's CSS only places it.
+ * Bubble (bubble.ts): a small gold pill over a thing in the scene, on a short tail that points at it
+ * (aimPost turns it, as a sign's post). An icon and a count side by side, e.g. the camp's 🧺 12 over
+ * a building with a pile to collect: drawn as low as a tag so it hides little of the scene, its
+ * touch area (an invisible frame round it) still --size-touch tall. A screen's CSS only places it.
  */
 .ui-bubble {
   /* The tail's length (the screens that place bubbles read it: the tail's foot is the spot). */
@@ -15,9 +16,9 @@
   align-items: center;
   justify-content: center;
   min-width: var(--size-touch);
-  height: var(--size-touch);
+  height: var(--size-tag);
   margin: 0;
-  padding: 0 var(--space-2);
+  padding: 0 var(--pad-tag);
   border: 2px solid var(--gold-deep);
   border-radius: var(--radius-pill);
   background: linear-gradient(180deg, var(--gold), var(--gold-deep));
@@ -32,6 +33,13 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   animation: ui-bubble-in 0.32s var(--motion-spring) both;
+}
+
+/* The touch area, round the pill. */
+.ui-bubble::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--size-tag) - var(--size-touch)) / 2) -2px;
 }
 
 .ui-bubble:active {
@@ -54,7 +62,7 @@
 }
 
 .ui-bubble-icon {
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 
 @keyframes ui-bubble-in {

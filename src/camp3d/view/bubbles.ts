@@ -11,7 +11,8 @@ import { stackAlongEdges, type StackItem } from '../logic/signStack';
 // its building's spot each time the camera moves, as the signs were: kept on the screen while any
 // of its building is, its tail turned to point at the building, and stacked along an edge rather
 // than overlapping there. Only the bubbles take taps; the layer round them passes them to the
-// canvas.
+// canvas. While a pour plays they all fade out, whichever was tapped, so the pour is all that moves;
+// the piles still waiting come back once it's in (Brandon, Dec 1).
 
 /** Where a point in the scene is on the screen (CSS px in the canvas), if it's in front. */
 export type Project = (at: readonly [number, number, number]) => [number, number] | undefined;
@@ -39,6 +40,7 @@ export class CampBubbles {
     this.#avoid = avoid;
     this.#layer = document.createElement('div');
     this.#layer.className = 'camp3d-bubbles';
+    this.#layer.dataset.pouring = 'false';
     this.#bubbles = taps.map((tap) => {
       const bubble = uiBubble({
         className: 'camp3d-bubble',
@@ -152,6 +154,11 @@ export class CampBubbles {
       const y = item.top + item.height;
       aimPost(bubble.root, at[0] - x, Math.max(at[1], (box.top + box.bottom) / 2) - y);
     }
+  }
+
+  /** Fades every bubble out (and off taps) while a pour plays, and back once it's in. */
+  set pouring(pouring: boolean) {
+    this.#layer.dataset.pouring = String(pouring);
   }
 
   dispose(): void {

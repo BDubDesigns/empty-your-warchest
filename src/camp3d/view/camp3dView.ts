@@ -280,6 +280,7 @@ export class Camp3DView implements ScreenView {
     this.#zoomGoal = this.#zoom;
     this.#zoomAnchor = undefined;
     this.#collect?.settle();
+    if (this.#bubbles) this.#bubbles.pouring = false;
     this.#select(undefined);
     this.#pouredSkills.clear();
     this.#panel.hide();
@@ -336,6 +337,7 @@ export class Camp3DView implements ScreenView {
     const { items } = game.collect(station);
     if (items.length === 0) return items;
     this.#collect?.pour(station, items, delay);
+    if (this.#bubbles) this.#bubbles.pouring = true;
     const skill = game.data.stations.find((one) => one.id === station)?.skill;
     if (skill) this.#pouredSkills.add(skill);
     if (!all) this.#deps.logger.log('camp3d.collect', { station, items });
@@ -363,6 +365,7 @@ export class Camp3DView implements ScreenView {
   /** The last piece is in: the latch, and any level-up the collected XP brought. */
   #settled(): void {
     this.#sfx.play('chest-latch', 0.5);
+    if (this.#bubbles) this.#bubbles.pouring = false;
     for (const skill of this.#pouredSkills) this.#deps.levelReveal.afterRound(skill);
     this.#pouredSkills.clear();
   }

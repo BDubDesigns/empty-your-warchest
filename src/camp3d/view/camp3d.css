@@ -29,6 +29,18 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  transition:
+    opacity var(--motion-base) ease-out,
+    visibility 0s;
+}
+
+/* A pour under way: every bubble out of the way till it's in. */
+.camp3d-bubbles[data-pouring='true'] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--motion-base) ease-out,
+    visibility 0s var(--motion-base);
 }
 
 .camp3d-bubble {

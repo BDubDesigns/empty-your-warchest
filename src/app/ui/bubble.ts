@@ -8,8 +8,8 @@ export interface Bubble {
 }
 
 /**
- * A bubble over a thing in the scene (bubble.css): a small round gold button on a short tail that
- * points at it (`aimPost`), an icon and a count, e.g. the camp's 🧺 12 over a building with a pile.
+ * A bubble over a thing in the scene (bubble.css): a small gold pill on a short tail that points
+ * at it (`aimPost`), an icon and a count, e.g. the camp's 🧺 12 over a building with a pile.
  * It takes its own tap (`onTap`); the scene round it keeps its own. `className` is the screen's own.
  */
 export function uiBubble(
