@@ -14,6 +14,9 @@
   --ui-btn-height: var(--size-button);
   /* The face's lip: the dark edge under it that goes away as it presses in. */
   --ui-btn-lip: var(--wood-deep);
+  /* What it stands on: a hard base this deep under it, then a soft drop. Thinner on small ones. */
+  --ui-btn-raised: var(--shadow-raised);
+  --ui-btn-base: 3px;
   position: relative;
   box-sizing: border-box;
   display: inline-flex;
@@ -68,7 +71,7 @@
   box-shadow:
     inset 0 1px 0 var(--brass-light),
     inset 0 -4px 0 var(--ui-btn-lip),
-    var(--shadow-raised);
+    var(--ui-btn-raised);
   color: #2a1a0c;
   text-shadow: 0 1px 0 rgb(255 232 180 / 0.55);
 }
@@ -89,7 +92,7 @@
   box-shadow:
     inset 0 1px 0 rgb(255 230 190 / 0.16),
     inset 0 -3px 0 var(--ui-btn-lip),
-    var(--shadow-raised);
+    var(--ui-btn-raised);
   color: var(--fg);
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
 }
@@ -113,7 +116,7 @@
   box-shadow:
     inset 0 1px 0 rgb(255 200 170 / 0.6),
     inset 0 -4px 0 var(--ui-btn-lip),
-    var(--shadow-raised);
+    var(--ui-btn-raised);
   color: #fff6e6;
   text-shadow: 0 1px 2px rgb(60 10 0 / 0.7);
 }
@@ -137,8 +140,6 @@
  * It looks small, but its touch area (an invisible frame round it) is still --size-touch tall. */
 .ui-btn-tag {
   --ui-btn-height: var(--size-tag);
-  /* As wide as it stands tall on its 3px base (--shadow-raised), so a lone − or + reads square. */
-  min-width: calc(var(--size-tag) + 3px);
   gap: var(--space-1);
   padding: 0 var(--pad-tag) 2px;
   border-width: 1px;
@@ -187,6 +188,14 @@
   text-wrap: balance;
 }
 
+/* Small ones stand on a thinner base: 3px is a tenth of a tag's height, but a twentieth of the
+ * regular size's. */
+.ui-btn-tag,
+.ui-btn-sm {
+  --ui-btn-raised: var(--shadow-raised-sm);
+  --ui-btn-base: 2px;
+}
+
 /* One glyph (− or +): a font draws them small and thin in the line, so it's drawn as big as the
  * button allows (about 70% of a tag's height), bold. */
 .ui-btn.ui-btn-glyph {
@@ -219,7 +228,7 @@
 }
 
 /* Disabled: flat and dull, so it never looks like it can be pressed. Its base stays as deep as a
- * raised button's (3px), only faint, so a − / + pair keeps one size when one end turns off. */
+ * raised button's, only faint, so a − / + pair keeps one size when one end turns off. */
 .ui-btn:disabled,
 .ui-btn[aria-disabled='true'] {
   cursor: default;
@@ -227,7 +236,7 @@
   opacity: 0.6;
   box-shadow:
     inset 0 -1px 0 var(--ui-btn-lip),
-    0 3px 0 rgb(0 0 0 / 0.3);
+    0 var(--ui-btn-base) 0 rgb(0 0 0 / 0.3);
 }
 
 /* On and busy (a potion working): it stays lit rather than dull. */
@@ -268,7 +277,7 @@
   box-shadow:
     inset 0 1px 0 rgb(255 230 190 / 0.16),
     inset 0 -3px 0 var(--ui-btn-lip),
-    var(--shadow-raised);
+    var(--ui-btn-raised);
 }
 
 .ui-btn-hold[data-hold='ready']::before {

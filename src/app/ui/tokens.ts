@@ -123,6 +123,8 @@ export const tokens = {
   shadow: {
     /** Under a raised control: a hard lip, then a soft drop. */
     raised: '0 3px 0 #1a120a, 0 5px 10px rgb(0 0 0 / 0.35)',
+    /** The same under a small control (a tag, the small size): a 3px lip is too heavy on those. */
+    raisedSm: '0 2px 0 #1a120a, 0 4px 8px rgb(0 0 0 / 0.35)',
     pressed: '0 1px 0 #1a120a, 0 2px 4px rgb(0 0 0 / 0.3)',
     /** A panel or tray floating over the scene. */
     panel: '0 4px 12px rgb(0 0 0 / 0.45)',
@@ -246,7 +248,8 @@ export function tokenProperties(): [string, string][] {
   out.push(...pxProperties({ space: tokens.space, radius: tokens.radius }));
   for (const [name, value] of Object.entries(tokens.font)) out.push([`--font-${name}`, value]);
   out.push(...pxProperties({ text: tokens.text, size: tokens.size, pad: tokens.pad }));
-  for (const [name, value] of Object.entries(tokens.shadow)) out.push([`--shadow-${name}`, value]);
+  for (const [name, value] of Object.entries(tokens.shadow))
+    out.push([`--shadow-${kebab(name)}`, value]);
   for (const [name, value] of Object.entries(tokens.motion)) {
     out.push([`--motion-${kebab(name)}`, value]);
   }
