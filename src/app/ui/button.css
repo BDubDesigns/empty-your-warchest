@@ -137,6 +137,8 @@
  * It looks small, but its touch area (an invisible frame round it) is still --size-touch tall. */
 .ui-btn-tag {
   --ui-btn-height: var(--size-tag);
+  /* As wide as it stands tall on its 3px base (--shadow-raised), so a lone − or + reads square. */
+  min-width: calc(var(--size-tag) + 3px);
   gap: var(--space-1);
   padding: 0 var(--pad-tag) 2px;
   border-width: 1px;
@@ -205,7 +207,8 @@
     var(--shadow-pressed);
 }
 
-/* Disabled: flat and dull, so it never looks like it can be pressed. */
+/* Disabled: flat and dull, so it never looks like it can be pressed. Its base stays as deep as a
+ * raised button's (3px), only faint, so a − / + pair keeps one size when one end turns off. */
 .ui-btn:disabled,
 .ui-btn[aria-disabled='true'] {
   cursor: default;
@@ -213,7 +216,7 @@
   opacity: 0.6;
   box-shadow:
     inset 0 -1px 0 var(--ui-btn-lip),
-    0 1px 0 rgb(0 0 0 / 0.3);
+    0 3px 0 rgb(0 0 0 / 0.3);
 }
 
 /* On and busy (a potion working): it stays lit rather than dull. */
