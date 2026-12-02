@@ -173,11 +173,14 @@ export function testOpensFromCampTwice(mechanic: string): void {
           `station:${station.id}`,
         );
         // The taps' clicks (the building, then Go in) were the camp's: none reached the station's
-        // screen.
-        expect(
-          await page.evaluate(() => (window as unknown as { clicks: string[] }).clicks),
-          `${station.id}, visit ${String(visit)}: where the taps' clicks landed`,
-        ).toEqual(['screen-camp3d', 'screen-camp3d']);
+        // screen. A station outside the walls is panned onto the screen first, and that drag's
+        // mouse click lands on the camp too.
+        const clicks = await page.evaluate(
+          () => (window as unknown as { clicks: string[] }).clicks,
+        );
+        const where = `${station.id}, visit ${String(visit)}: where the taps' clicks landed`;
+        expect(clicks.length, where).toBeGreaterThanOrEqual(2);
+        expect(new Set(clicks), where).toEqual(new Set(['screen-camp3d']));
         if (station.mechanic === 'woodcutting3d') {
           await expect(back).toHaveText('End round', { timeout: 30_000 });
           await back.tap();

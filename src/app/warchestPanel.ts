@@ -151,7 +151,8 @@ export class WarchestPanel {
       const shown: ShownRow = { element, detail, value: row.detail };
       const keep = this.#keep;
       if (keep?.items.includes(row.item)) {
-        // The workers' least of it, with − / + (a line under the row's name and count).
+        // The workers' least of it, with − / + (a line under the row's name and count): small tags,
+        // their glyphs drawn big.
         const line = document.createElement('div');
         line.className = 'warchest-keep';
         const label = document.createElement('span');
@@ -159,6 +160,7 @@ export class WarchestPanel {
         const less = uiButton('−', {
           variant: 'secondary',
           size: 'tag',
+          glyph: true,
           className: 'warchest-keep-less',
           ariaLabel: `Workers keep fewer ${row.name.toLowerCase()}s`,
           onTap: () => {
@@ -168,6 +170,7 @@ export class WarchestPanel {
         const more = uiButton('+', {
           variant: 'secondary',
           size: 'tag',
+          glyph: true,
           className: 'warchest-keep-more',
           ariaLabel: `Workers keep more ${row.name.toLowerCase()}s`,
           onTap: () => {

@@ -187,6 +187,17 @@
   text-wrap: balance;
 }
 
+/* One glyph (− or +): a font draws them small and thin in the line, so it's drawn as big as the
+ * button allows (about 70% of a tag's height), bold. */
+.ui-btn.ui-btn-glyph {
+  padding-bottom: 3px;
+  font: 800 var(--text-icon) / 1 var(--font-body);
+}
+
+.ui-btn-icon.ui-btn-glyph:not(.ui-btn-tag) {
+  font-size: var(--text-icon-lg);
+}
+
 /* Pressed: the face sinks onto its lip. A toggle that's on stays down, lit gold. */
 .ui-btn:not(:disabled, [aria-disabled='true']):active,
 .ui-btn[aria-pressed='true'] {

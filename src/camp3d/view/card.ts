@@ -39,6 +39,7 @@ export class CampCard {
     this.#less = uiButton('−', {
       variant: 'icon',
       size: 'sm',
+      glyph: true,
       ariaLabel: 'One worker off',
       onDown: actions.down,
       onTap: on((station) => {
@@ -48,6 +49,7 @@ export class CampCard {
     this.#more = uiButton('+', {
       variant: 'icon',
       size: 'sm',
+      glyph: true,
       ariaLabel: 'One worker on',
       onDown: actions.down,
       onTap: on((station) => {

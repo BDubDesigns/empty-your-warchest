@@ -93,16 +93,20 @@ function row(...children: Node[]): HTMLElement {
   return element;
 }
 
+/** A button shown turned off. */
+function disabled(button: HTMLButtonElement): HTMLButtonElement {
+  button.disabled = true;
+  return button;
+}
+
 /** A row of one button variant: plain, pressed (a toggle on), disabled, small, and large. */
 function variantRow(label: string, options: ButtonOptions): HTMLElement {
   const pressed = uiButton(label, options);
   pressed.setAttribute('aria-pressed', 'true');
-  const disabled = uiButton(label, options);
-  disabled.disabled = true;
   return row(
     uiButton(label, options),
     pressed,
-    disabled,
+    disabled(uiButton(label, options)),
     uiButton(label, { ...options, size: 'sm' }),
     uiButton(label, { ...options, size: 'lg' }),
   );
@@ -395,11 +399,21 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
         row(demoMeter(1, { bar: true }), demoMeter(2, { bar: true, danger: true })),
       ),
       section(
-        'Tag buttons (on a thing in the scene), beside the small size',
+        'Tag buttons (on a thing in the scene), beside the small size; − / + glyphs, one off',
         row(
           uiButton('⏩ Skip', { variant: 'secondary', size: 'tag' }),
           uiButton('💧 +2', { variant: 'secondary', size: 'tag' }),
           uiButton('⏩ Skip', { variant: 'secondary', size: 'sm' }),
+        ),
+        row(
+          disabled(
+            uiButton('−', { variant: 'secondary', size: 'tag', glyph: true, ariaLabel: 'Fewer' }),
+          ),
+          uiButton('+', { variant: 'secondary', size: 'tag', glyph: true, ariaLabel: 'More' }),
+          uiButton('−', { variant: 'icon', size: 'sm', glyph: true, ariaLabel: 'One off' }),
+          disabled(
+            uiButton('+', { variant: 'icon', size: 'sm', glyph: true, ariaLabel: 'One on' }),
+          ),
         ),
       ),
       section(
