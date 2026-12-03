@@ -54,6 +54,19 @@ export async function tapBoxOnScreen(
   throw new Error(`Couldn't pan ${station} onto the screen`);
 }
 
+/**
+ * Opens a station from the 3D camp: a tap on its building raises its card (C1c), and the card's
+ * Go in opens it. Both taps' clicks land on the camp's screen.
+ */
+export async function goInFromCamp(page: Page, station: string): Promise<void> {
+  const at = await tapBoxOnScreen(page, station);
+  await page.touchscreen.tap(at.x, at.y);
+  const sheet = page.locator('#screen-camp3d .camp3d-sheet');
+  await expect(sheet).toHaveAttribute('data-station', station);
+  await expect(sheet).toHaveAttribute('data-state', 'open');
+  await sheet.getByRole('button', { name: 'Go in' }).tap();
+}
+
 // #64's white screens: a station opened from the 3D camp, already built from an earlier visit,
 // shut again at once (or showed white), because the tap's click, which comes after its pointerup,
 // landed on the station (its card's Back to camp). Every station, twice in a row, from the 3D
@@ -146,11 +159,10 @@ export function testOpensFromCampTwice(mechanic: string): void {
       for (let visit = 1; visit <= 2; visit++) {
         await expect(body).toHaveAttribute('data-view', 'camp');
         await expect(camp).toBeVisible();
-        const at = await tapBoxOnScreen(page, station.id);
         await page.evaluate(() => {
           (window as unknown as { clicks: string[] }).clicks.length = 0;
         });
-        await page.touchscreen.tap(at.x, at.y);
+        await goInFromCamp(page, station.id);
         await expect(body).toHaveAttribute('data-view', `station:${station.id}`, {
           timeout: 30_000,
         });
@@ -160,11 +172,15 @@ export function testOpensFromCampTwice(mechanic: string): void {
           'data-view',
           `station:${station.id}`,
         );
-        // The tap's click was the camp's: none reached the station's screen.
-        expect(
-          await page.evaluate(() => (window as unknown as { clicks: string[] }).clicks),
-          `${station.id}, visit ${String(visit)}: where the tap's click landed`,
-        ).toEqual(['screen-camp3d']);
+        // The taps' clicks (the building, then Go in) were the camp's: none reached the station's
+        // screen. A station outside the walls is panned onto the screen first, and that drag's
+        // mouse click lands on the camp too.
+        const clicks = await page.evaluate(
+          () => (window as unknown as { clicks: string[] }).clicks,
+        );
+        const where = `${station.id}, visit ${String(visit)}: where the taps' clicks landed`;
+        expect(clicks.length, where).toBeGreaterThanOrEqual(2);
+        expect(new Set(clicks), where).toEqual(new Set(['screen-camp3d']));
         if (station.mechanic === 'woodcutting3d') {
           await expect(back).toHaveText('End round', { timeout: 30_000 });
           await back.tap();

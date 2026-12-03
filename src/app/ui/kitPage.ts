@@ -6,7 +6,8 @@ import { Flashes, type FlashTone } from './flash';
 import { HintFold, type HintSource } from './hintFold';
 import { hudLayout } from './hud';
 import { setMeterStar, uiHint, uiPill, uiStarMeter } from './panel';
-import { aimSign, setSign, uiSign } from './sign';
+import { setBubble, uiBubble } from './bubble';
+import { aimPost, aimSign, setSign, uiSign } from './sign';
 import { compact, compactQuery, tokens } from './tokens';
 import { scrollTray } from './tray';
 import './kitPage.css';
@@ -92,19 +93,39 @@ function row(...children: Node[]): HTMLElement {
   return element;
 }
 
+/** A button shown turned off. */
+function disabled(button: HTMLButtonElement): HTMLButtonElement {
+  button.disabled = true;
+  return button;
+}
+
 /** A row of one button variant: plain, pressed (a toggle on), disabled, small, and large. */
 function variantRow(label: string, options: ButtonOptions): HTMLElement {
   const pressed = uiButton(label, options);
   pressed.setAttribute('aria-pressed', 'true');
-  const disabled = uiButton(label, options);
-  disabled.disabled = true;
   return row(
     uiButton(label, options),
     pressed,
-    disabled,
+    disabled(uiButton(label, options)),
     uiButton(label, { ...options, size: 'sm' }),
     uiButton(label, { ...options, size: 'lg' }),
   );
+}
+
+/** A bubble (the camp's pile to collect), its tail pointing `aim` from its foot. */
+function demoBubble(count: string, aim: [number, number] = [0, 1]): HTMLElement {
+  const bubble = uiBubble();
+  setBubble(bubble, '🧺', count);
+  aimPost(bubble.root, ...aim);
+  return bubble.root;
+}
+
+/** A sheet's card (the camp's, for a building tapped), shown in place rather than docked. */
+function demoSheetCard(): HTMLElement {
+  const card = uiCard('', { place: 'plain', stars: false, title: '🪵 Chopping block' });
+  card.text.textContent = 'Lv 12 · Logs → staves';
+  card.buttons.append(uiButton('🧺 8', { variant: 'secondary' }), uiButton('Go in'));
+  return card.root;
 }
 
 /** A sign, its post pointing `aim` (across, down) from its foot: straight down by default. */
@@ -357,8 +378,16 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
         ),
       ),
       section(
-        "Signs (the camp's): far, near (level and what it makes), not open yet",
+        'Signs: just a name, with a second line, not built yet',
         row(demoSign(), demoSign('Lv 12 · Logs → staves'), demoSign('Lv 1 · Logs', true)),
+      ),
+      section(
+        "Bubbles (the camp's piles to collect): over it, kept on screen pointing left and right",
+        row(demoBubble('8'), demoBubble('22', [-40, 30]), demoBubble('140', [60, 20])),
+      ),
+      section(
+        "A sheet's card (the camp's, for the building tapped; docked at the bottom on a screen)",
+        row(demoSheetCard()),
       ),
       section(
         'Signs kept on screen away from what they name: the post points at it (left, right)',
@@ -370,11 +399,21 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
         row(demoMeter(1, { bar: true }), demoMeter(2, { bar: true, danger: true })),
       ),
       section(
-        'Tag buttons (on a thing in the scene), beside the small size',
+        'Tag buttons (on a thing in the scene), beside the small size; − / + glyphs, one off',
         row(
           uiButton('⏩ Skip', { variant: 'secondary', size: 'tag' }),
           uiButton('💧 +2', { variant: 'secondary', size: 'tag' }),
           uiButton('⏩ Skip', { variant: 'secondary', size: 'sm' }),
+        ),
+        row(
+          disabled(
+            uiButton('−', { variant: 'secondary', size: 'tag', glyph: true, ariaLabel: 'Fewer' }),
+          ),
+          uiButton('+', { variant: 'secondary', size: 'tag', glyph: true, ariaLabel: 'More' }),
+          uiButton('−', { variant: 'icon', size: 'sm', glyph: true, ariaLabel: 'One off' }),
+          disabled(
+            uiButton('+', { variant: 'icon', size: 'sm', glyph: true, ariaLabel: 'One on' }),
+          ),
         ),
       ),
       section(

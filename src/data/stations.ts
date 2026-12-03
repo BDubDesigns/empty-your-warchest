@@ -15,11 +15,12 @@ export const stations = [
   },
   {
     id: 'workbench',
-    name: 'Workbench',
+    // Splitting logs on a stump (Brandon, Dec 1: the name matches what you do there).
+    name: 'Chopping block',
     skill: 'splitting',
     mechanic: 'splitting',
     camp: { x: 0.27, y: 0.345 },
-    icon: '🪚',
+    icon: '🪵',
     makes: 'Logs → staves',
   },
   {

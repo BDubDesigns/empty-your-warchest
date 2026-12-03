@@ -3,17 +3,19 @@
  * (straight down, or turned toward it by aimSign).
  *   .ui-sign          the board: the panel's dark wood and gold edge, the name in Cinzel.
  *   .ui-sign-detail   a quieter second line (a level, what it makes); empty, it's gone.
+ *   .ui-sign-actions  tag buttons on the board (they take their own taps), one under another or in
+ *                     a .ui-sign-row; empty, it's gone.
  *   .ui-sign-locked   not open yet: greyed, as a locked chip.
  * A screen's CSS only places it.
  */
 .ui-sign {
   /* The post's length: read by the screens that place signs (the post's foot is the spot). */
-  --ui-sign-post: 8px;
-  /* How much longer it grows as it turns flat (aimSign sets --ui-sign-lean, 0 down to 1 flat), so
+  --ui-post-length: 8px;
+  /* How much longer it grows as it turns flat (aimSign sets --ui-post-lean, 0 down to 1 flat), so
    * the way it points reads when turned: 8px straight down, 28px flat. */
-  --ui-sign-post-extra: 20px;
+  --ui-post-extra: 20px;
   /* The gap between signs kept against the same edge (the screens that place them stack by it). */
-  --ui-sign-gap: 4px;
+  --ui-post-gap: 4px;
   position: relative;
   box-sizing: border-box;
   width: max-content;
@@ -31,7 +33,7 @@
   pointer-events: none;
 }
 
-/* The post, down to what it names: turned (--ui-sign-turn, set by aimSign) to point at it when the
+/* The post, down to what it names: turned (--ui-post-turn, set by aimSign) to point at it when the
  * sign has been kept on screen away from it. */
 .ui-sign::after {
   content: '';
@@ -39,11 +41,11 @@
   top: 100%;
   left: 50%;
   width: 4px;
-  height: calc(var(--ui-sign-post) + var(--ui-sign-post-extra) * var(--ui-sign-lean, 0));
+  height: calc(var(--ui-post-length) + var(--ui-post-extra) * var(--ui-post-lean, 0));
   margin-left: -2px;
   border-radius: 0 0 2px 2px;
   background: var(--wood-deep);
-  transform: rotate(var(--ui-sign-turn, 0deg));
+  transform: rotate(var(--ui-post-turn, 0deg));
   transform-origin: 50% 0;
 }
 
@@ -56,10 +58,33 @@
   margin-top: 1px;
   color: var(--parchment-shade);
   font: 600 var(--text-xs) / 1.25 var(--font-body);
-  white-space: nowrap;
+  /* A long line (what a station makes) wraps inside the board rather than running out of it. */
+  text-wrap: balance;
 }
 
 .ui-sign-detail:empty {
+  display: none;
+}
+
+/* The board's buttons, under its words: one under another, or side by side in a .ui-sign-row,
+ * each in its own touch area (button.css). Quiet lines (.ui-sign-detail) may sit between them. */
+.ui-sign-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: center;
+  margin-top: var(--space-1);
+  white-space: nowrap;
+}
+
+.ui-sign-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-sign-actions:empty {
   display: none;
 }
 

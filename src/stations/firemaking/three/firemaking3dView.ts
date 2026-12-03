@@ -16,7 +16,7 @@ import {
   type ButtonOptions,
   HintFold,
 } from '../../../app/ui';
-import { itemText } from '../../../app/itemText';
+import { itemText, stationName } from '../../../app/itemText';
 import type { ScreenView } from '../../../app/screen';
 import { Sfx, type SoundLoop } from '../../../app/sfx';
 import { SkillBar, type XpDeposit } from '../../../app/skillBar';
@@ -1852,7 +1852,8 @@ export class Firemaking3DView implements ScreenView {
     ui.cardStars.replaceChildren();
     ui.cardTitle.textContent = 'No staves';
     ui.cardText.textContent =
-      'The warchest has no staves to harden. Split some logs at the workbench.';
+      'The warchest has no staves to harden. Split some logs at the ' +
+      `${stationName(this.#deps.game.data, 'splitting')}.`;
     ui.next.hidden = true;
     ui.card.hidden = false;
   }

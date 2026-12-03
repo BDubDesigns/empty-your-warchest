@@ -11,6 +11,7 @@ import { LoadingCard, noticeIfSlow } from './loadingCard';
 import { Navigation, type View } from './navigation';
 import { PhoneBack } from './phoneBack';
 import type { PhaserView } from './phaserView';
+import type { Camp3DView } from '../camp3d/view/camp3dView';
 import { Preloader, whenIdle } from './preloader';
 import { lazyScreen, type LazyScreen } from './screen';
 import { ScreenSwitcher } from './screenSwitcher';
@@ -192,6 +193,7 @@ export async function startApp(): Promise<void> {
   const farming3dElement = byId('screen-farming3d');
   const siege3dElement = byId('screen-siege3d');
   let phaser: PhaserView | undefined;
+  let camp3d: Camp3DView | undefined;
   const run = (action: () => Promise<void>) => () => {
     action().catch((error: unknown) => {
       logger.log('app.error', {
@@ -276,14 +278,20 @@ export async function startApp(): Promise<void> {
       camp3dElement,
       async () => {
         const { Camp3DView } = await camp3dView();
-        return Camp3DView.create(camp3dElement, {
+        camp3d = await Camp3DView.create(camp3dElement, {
           game,
           logger,
           graphics,
+          haptics,
+          levelReveal,
+          farmNow: () => work.farmAt(clock.now()),
           onStationTap: (stationId) => {
             run(() => navigation.openStation(stationId))();
           },
+          onWarchestTap: run(() => navigation.openWarchest()),
+          onWarchestClose: run(() => navigation.back()),
         });
+        return camp3d;
       },
       async () => {
         await camp3dView();
@@ -638,12 +646,19 @@ export async function startApp(): Promise<void> {
     {
       showCamp: async () => {
         if (choices.camp.value === '3d') {
+          // Back from the warchest (the camp's own panel), or from a station.
+          camp3d?.closeWarchest();
           await showCampScreen();
           return;
         }
         (await phaserView()).showCamp();
       },
       showWarchest: async () => {
+        // The castle camp's warchest is the panel over it, out of the keep's chest.
+        if (choices.camp.value === '3d' && camp3d) {
+          camp3d.openWarchest();
+          return;
+        }
         (await phaserView()).showWarchest();
       },
       showPhaserStation: async (sceneKey, stationId) => {

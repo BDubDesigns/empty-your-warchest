@@ -11,6 +11,11 @@ export interface ButtonOptions {
   wide?: boolean;
   /** The screen's own classes, for placing it and as test hooks (never for its look). */
   className?: string;
+  /**
+   * The label is one glyph (− or +): drawn big for the button, as a font's − and + sit small in
+   * the line. Give it an `ariaLabel`.
+   */
+  glyph?: boolean;
   /** The accessible name, when the label is a glyph (↺) or changes. */
   ariaLabel?: string;
   /** On a tap (click, or Enter or Space with focus). */
@@ -21,10 +26,20 @@ export interface ButtonOptions {
 
 /** A kit button (button.css). Change its look with the options, never with the screen's CSS. */
 export function uiButton(label: string, options: ButtonOptions = {}): HTMLButtonElement {
-  const { variant = 'primary', size = 'md', wide, className, ariaLabel, onTap, onDown } = options;
+  const {
+    variant = 'primary',
+    size = 'md',
+    wide,
+    glyph,
+    className,
+    ariaLabel,
+    onTap,
+    onDown,
+  } = options;
   const classes = ['ui-btn', `ui-btn-${variant}`];
   if (size !== 'md') classes.push(`ui-btn-${size}`);
   if (wide) classes.push('ui-btn-wide');
+  if (glyph) classes.push('ui-btn-glyph');
   if (className) classes.push(className);
   const button = el('button', classes.join(' '), label);
   button.type = 'button';

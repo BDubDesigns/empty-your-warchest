@@ -78,6 +78,7 @@
   --pad-card-top: 24px;
   --pad-card-gap: 10px;
   --shadow-raised: 0 3px 0 #1a120a, 0 5px 10px rgb(0 0 0 / 0.35);
+  --shadow-raised-sm: 0 2px 0 #1a120a, 0 4px 8px rgb(0 0 0 / 0.35);
   --shadow-pressed: 0 1px 0 #1a120a, 0 2px 4px rgb(0 0 0 / 0.3);
   --shadow-panel: 0 4px 12px rgb(0 0 0 / 0.45);
   --shadow-glow: 0 0 12px rgb(240 205 92 / 0.55);

@@ -93,6 +93,8 @@ export const camp = {
         { node: 'Workbench_Vice', at: [0.4, 0, 2.9] },
         { node: 'Crate_Wooden', at: [-2.4, 0, 2.7], turn: 15, decor: true },
       ],
+      // The staves the workers split, by the bench.
+      heap: [2.3, 0, 2.7],
     },
     {
       // The cauldron (Alchemy): a plaster hut with a chimney, the pot out front.
@@ -127,6 +129,8 @@ export const camp = {
         { node: 'Barrel_Holder', at: [-2.5, 0, 1.2], turn: 90, decor: true },
         { node: 'Bag', at: [2.4, 0, 2.6], decor: true },
       ],
+      // The fletched arrows, on the table's free side (the barrel holder's on Low too).
+      heap: [-2, 0, 3],
     },
     {
       // The War tent (Command): a red canvas tent, the weapon stand and a banner by it.
@@ -155,6 +159,8 @@ export const camp = {
         { node: 'Bench', at: [0, 0, -1.6] },
         { node: 'Bench', at: [-2, 0, 0.6], turn: 70, decor: true },
       ],
+      // The hardened spears, by the brazier on the lane side.
+      heap: [1.9, 0, 1.5],
     },
   ],
   keep: { building: 'keep', at: [0, -10] },
@@ -223,6 +229,7 @@ export const camp = {
         { model: 'stump', height: 0.6 },
         { model: 'axe', at: [0.1, 0.6, 0], turn: 30, height: 0.9 },
       ],
+      heap: [1.8, 0, 0.9],
     },
     {
       id: 'hunting_stand',
@@ -239,6 +246,8 @@ export const camp = {
         { node: 'Roof_Wooden_2x1', at: [0, 4.3, 0], scale: 1.3 },
         { node: 'Roof_Wooden_2x1', at: [0, 4.3, 0], turn: 180, scale: 1.3 },
       ],
+      // The day's birds and feathers, under the stand away from the ladder.
+      heap: [-2.1, 0, 1.2],
     },
     {
       id: 'farm',
@@ -254,6 +263,8 @@ export const camp = {
         { node: 'Dummy', at: [3, 0, -1], turn: -20 },
         { node: 'Bucket_Wooden_1', at: [5.3, 0, 2.5], decor: true },
       ],
+      // The harvest, in front of the field's fence, clear of the path.
+      heap: [3.3, 0, 4.3],
     },
   ],
   camera: {
@@ -268,7 +279,49 @@ export const camp = {
     // In to a quarter of the distance: a building nearly fills a phone's width.
     zoom: { min: 0.25, ease: 12, wheel: 0.15, loosen: 1 },
   },
-  signs: { lift: 0.3, detail: 0.6 },
+  signs: { lift: 0.3 },
+  // Collecting a pile (C1c): guesses, to tune on the phone. A flight from the tree line to the keep
+  // (about 33 m) takes about 1.4 s; the farm's, 1.7 s.
+  collect: {
+    // On the Collect chip: a basket, gathering it up.
+    icon: '🧺',
+    roof: { open: 55, rise: 0.6, seconds: 0.3 },
+    from: 0.6,
+    flight: { seconds: 0.7, perMetre: 0.02, arc: 0.35, minArc: 3, spin: 1.5 },
+    allStagger: 0.25,
+    // By the keep's door, on the lane's right.
+    chest: {
+      base: 'Chest_Wood_Base',
+      lid: 'Chest_Wood_Lid',
+      at: [1.8, 0, 2.6],
+      scale: 1.3,
+      open: 70,
+      bump: 0.12,
+      bumpSeconds: 0.16,
+    },
+    heap: { per: 1, max: 10, row: 4, gap: 0.03 },
+    // By item look (length, height, width).
+    pieces: {
+      round: { size: [0.9, 0.28, 0.28], color: '#8b5a2b' },
+      split: { size: [1.1, 0.1, 0.15], color: '#d9b27c' },
+      pointed: { size: [1.5, 0.08, 0.08], color: '#a07548' },
+      bottle: { size: [0.22, 0.3, 0.22], color: '#6b4fb8' },
+      tuft: { size: [0.3, 0.2, 0.3], color: '#5f8f33' },
+      cap: { size: [0.26, 0.16, 0.26], color: '#c0392b' },
+      heap: { size: [0.3, 0.14, 0.3], color: '#8d8d8d' },
+      leaf: { size: [0.3, 0.06, 0.18], color: '#3b5ba5' },
+      seed: { size: [0.14, 0.09, 0.09], color: '#3a3a2a' },
+      pod: { size: [0.18, 0.11, 0.11], color: '#3c2f4a' },
+      spores: { size: [0.2, 0.2, 0.2], color: '#c9b8a0' },
+      feather: { size: [0.45, 0.04, 0.14], color: '#f2efe6' },
+      arrow: { size: [0.9, 0.06, 0.06], color: '#b8895a' },
+      shaft: { size: [0.9, 0.06, 0.06], color: '#d8b98a' },
+      duster: { size: [0.9, 0.14, 0.14], color: '#e8dfcf' },
+      petals: { size: [0.24, 0.05, 0.24], color: '#f2c21b' },
+    },
+    // Bigger than life, so a pour reads from the whole camp's view.
+    flyScale: 2.5,
+  },
   fire: {
     flames: 3,
     size: [1.3, 2.6],

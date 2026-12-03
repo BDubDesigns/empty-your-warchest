@@ -1,4 +1,4 @@
-/* The castle camp's own looks (the 3D camp preview). */
+/* The castle camp's own looks. */
 .camp3d-canvas {
   display: block;
   width: 100%;
@@ -22,21 +22,77 @@
   pointer-events: none;
 }
 
-/* The signs over the buildings (signs.ts): laid over the canvas, never taking a touch. */
-.camp3d-signs {
+/* The pile bubbles over the buildings (bubbles.ts): laid over the canvas; only the bubbles take
+ * touches. */
+.camp3d-bubbles {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  transition:
+    opacity var(--motion-base) ease-out,
+    visibility 0s;
 }
 
-.camp3d-sign {
+/* A pour under way: every bubble out of the way till it's in. */
+.camp3d-bubbles[data-pouring='true'] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--motion-base) ease-out,
+    visibility 0s var(--motion-base);
+}
+
+.camp3d-bubble {
   position: absolute;
   top: 0;
   left: 0;
   will-change: transform;
 }
 
-.camp3d-sign[hidden] {
+.camp3d-bubble[hidden] {
+  display: none;
+}
+
+/* The card for the building tapped (card.ts), over the bubbles and the stats line. */
+.camp3d-sheet {
+  z-index: 2;
+}
+
+/* The crew's − and + either side of its line, in the card's middle. */
+.camp3d-card-crew {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: center;
+}
+
+.camp3d-card-crew[hidden] {
+  display: none;
+}
+
+.camp3d-card-crew-label {
+  white-space: nowrap;
+}
+
+/* The warchest's button, top right (the kit's icon button), and Collect all under it while two
+ * or more piles wait: over the bubbles. */
+.camp3d-chest {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--hud-gap));
+  right: calc(var(--safe-right) + var(--hud-gap));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+/* The warchest panel over everything on the camp, the card too. */
+#screen-camp3d .warchest-overlay {
+  z-index: 3;
+}
+
+.camp3d-collect-all[hidden] {
   display: none;
 }

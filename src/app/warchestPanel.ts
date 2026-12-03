@@ -14,6 +14,19 @@ interface ShownRow {
   detail: HTMLElement;
   /** The count text it ends on; every number in it ticks up from 0. */
   value: string;
+  /** Its "Workers keep N" line, if the workers use the item. */
+  keep?: { label: HTMLElement; less: HTMLButtonElement };
+}
+
+/**
+ * The items the workers use, each with a least the workers leave in the warchest, which − / + on
+ * its row move by `step` (the camp's warchest; the stations' panels have none).
+ */
+export interface WarchestKeep {
+  items: readonly string[];
+  step: number;
+  minimum: (item: string) => number;
+  change: (item: string, change: number) => void;
 }
 
 /**
@@ -27,13 +40,18 @@ export class WarchestPanel {
   readonly #list: HTMLElement;
   readonly #burst: HTMLElement;
   readonly #highlight: string | undefined;
+  readonly #keep: WarchestKeep | undefined;
   #rows = new Map<string, ShownRow>();
   #openedAt = 0;
   #countUp = 0;
   #hideTimer: number | undefined;
 
-  constructor(parent: HTMLElement, options: { onClose: () => void; highlight?: string }) {
+  constructor(
+    parent: HTMLElement,
+    options: { onClose: () => void; highlight?: string; keep?: WarchestKeep },
+  ) {
     this.#highlight = options.highlight;
+    this.#keep = options.keep;
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => {
       const element = document.createElement(tag);
       element.className = className;
@@ -87,6 +105,7 @@ export class WarchestPanel {
     if (!this.isOpen) return;
     for (const row of rows) {
       const shown = this.#rows.get(row.item);
+      if (shown) this.#showKeep(row.item, shown);
       if (!shown || shown.value === row.detail) continue;
       shown.value = row.detail;
       shown.detail.textContent = row.detail;
@@ -129,8 +148,53 @@ export class WarchestPanel {
       detail.className = 'warchest-row-detail';
       element.append(name, detail);
       this.#list.append(element);
-      this.#rows.set(row.item, { element, detail, value: row.detail });
+      const shown: ShownRow = { element, detail, value: row.detail };
+      const keep = this.#keep;
+      if (keep?.items.includes(row.item)) {
+        // The workers' least of it, with − / + (a line under the row's name and count): small tags,
+        // their glyphs drawn big.
+        const line = document.createElement('div');
+        line.className = 'warchest-keep';
+        const label = document.createElement('span');
+        label.className = 'warchest-keep-label';
+        const less = uiButton('−', {
+          variant: 'secondary',
+          size: 'tag',
+          glyph: true,
+          className: 'warchest-keep-less',
+          ariaLabel: `Workers keep fewer ${row.name.toLowerCase()}s`,
+          onTap: () => {
+            keep.change(row.item, -keep.step);
+          },
+        });
+        const more = uiButton('+', {
+          variant: 'secondary',
+          size: 'tag',
+          glyph: true,
+          className: 'warchest-keep-more',
+          ariaLabel: `Workers keep more ${row.name.toLowerCase()}s`,
+          onTap: () => {
+            keep.change(row.item, keep.step);
+          },
+        });
+        line.append(label, less, more);
+        element.append(line);
+        element.classList.add('warchest-row-kept');
+        shown.keep = { label, less };
+        this.#showKeep(row.item, shown);
+      }
+      this.#rows.set(row.item, shown);
     });
+  }
+
+  /** A row's "Workers keep N" line, for the least now. */
+  #showKeep(item: string, row: ShownRow): void {
+    const keep = this.#keep;
+    if (!keep || !row.keep) return;
+    const least = keep.minimum(item);
+    const text = `Workers keep ${String(least)}`;
+    if (row.keep.label.textContent !== text) row.keep.label.textContent = text;
+    row.keep.less.disabled = least <= 0;
   }
 
   /** Ticks every count up from 0, each row starting a little after the one above. */

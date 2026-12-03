@@ -77,6 +77,11 @@ const buildingBase = {
   props: z.array(campPieceSchema).default([]),
   /** A fire burning here (the fire pit's), `at` (x, y, z) from the building's middle. */
   fire: z.object({ at: vec3 }).optional(),
+  /**
+   * Where its workers' pile shows as a heap (x, y, z from its middle), for a station that has
+   * workers; without one, by the front right of its tap box.
+   */
+  heap: vec3.optional(),
 };
 /**
  * A house's walls and roof. The roof's ridge runs along z (its gables, if it has them, face front
@@ -122,6 +127,8 @@ const outsideBase = {
   at: vec2,
   tap: vec3,
   props: z.array(campPieceSchema).default([]),
+  /** Where its workers' pile shows as a heap (x, y, z from `at`); without one, by its tap box. */
+  heap: vec3.optional(),
 };
 const campOutsideSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -255,10 +262,64 @@ export const campSchema = z.object({
     }),
   }),
   /**
-   * The sign over each station: `lift` m over its tap box's top. Zoomed in to `detail` or nearer,
-   * it says the station's level and what it makes too; further out, just its name.
+   * The sign over each station: `lift` m over its tap box's top. Shut, it says the station's name
+   * (and its Collect chip); open (one at a time), its level, what it makes and its workers too.
    */
-  signs: z.object({ lift: nonNegative, detail: z.number().gt(0).max(1) }),
+  signs: z.object({ lift: nonNegative }),
+  /**
+   * Collecting a station's pile (C1c). A house's `roof` lifts on a hinge along its back, tilting
+   * up `open` degrees and rising `rise` m, over `seconds` (and back down as the last piece lands).
+   * The goods fly from `from` m over the top of the building (or spot) into the warchest's chest
+   * at the keep's door: each piece takes `flight.seconds` plus `flight.perMetre` a metre it goes,
+   * arcing `flight.arc` of the way it goes up (at least `flight.minArc` m), turning
+   * `flight.spin` times on the way. How many pieces fly and how far apart, and the buzz as each
+   * lands, are the workers' `pour`. Collect all pours every pile at once, each building
+   * `allStagger` s after the one before.
+   */
+  collect: z.object({
+    /** On the Collect chip, before the pile's count. */
+    icon: z.string().min(1),
+    roof: z.object({ open: z.number().min(0).max(120), rise: nonNegative, seconds: positive }),
+    from: nonNegative,
+    flight: z.object({
+      seconds: positive,
+      perMetre: nonNegative,
+      arc: nonNegative,
+      minArc: nonNegative,
+      spin: nonNegative,
+    }),
+    allStagger: nonNegative,
+    /**
+     * The warchest's chest at the keep's door: a kit piece (its `base` and its `lid`) `at` (x, y, z)
+     * from the keep's middle, turned `turn` degrees, scaled `scale`. Its lid opens `lid` degrees
+     * while a pour lands, and each piece landing knocks it up `bump` m (in the chest's own size)
+     * for `bumpSeconds`.
+     */
+    chest: z.object({
+      base: name,
+      lid: name,
+      at: vec3,
+      turn: z.number().default(0),
+      scale: positive.default(1),
+      open: z.number().min(0).max(150),
+      bump: nonNegative,
+      bumpSeconds: positive,
+    }),
+    /**
+     * The heap by a building: one piece for every `per` items of its pile, at most `max`, laid as
+     * a little stack `row` pieces wide at the bottom, each row one fewer, `gap` m apart.
+     */
+    heap: z.object({ per: positive, max: positiveInt, row: positiveInt, gap: positive }),
+    /**
+     * How each item look shows as a piece (flying, and in a heap): a little six-sided rod `size`
+     * (length, height, width, m) in `color`. A flying piece is drawn `flyScale` times that.
+     */
+    pieces: z.record(
+      z.string(),
+      z.object({ size: z.tuple([positive, positive, positive]), color: hexColor }),
+    ),
+    flyScale: positive,
+  }),
   /**
    * The fire (where a building has one): `flames` crossed flame cards `size` (width, height, m),
    * coloured from `core` (the bottom) to `tip`, glowing (no light needed); each flickers, swaying

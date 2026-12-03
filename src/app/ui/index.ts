@@ -29,5 +29,7 @@ export {
   type CardOptions,
 } from './card';
 export { Flashes, type FlashTone, type FlashOptions } from './flash';
-export { uiSign, setSign, aimSign, type Sign, type SignText } from './sign';
+export { uiSign, setSign, aimSign, aimPost, type Sign, type SignText } from './sign';
+export { uiBubble, setBubble, type Bubble } from './bubble';
+export { uiSheet, setSheetOpen, type Sheet } from './sheet';
 export { HintFold, type HintFoldOptions, type HintKeep, type HintSource } from './hintFold';

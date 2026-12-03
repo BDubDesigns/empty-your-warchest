@@ -29,6 +29,18 @@ import {
 export interface CampScene {
   scene: THREE.Scene;
   layout: CampLayout;
+  /**
+   * The roofs that lift, by station: each its own mesh, on a hinge along its back (the group's
+   * origin, at the roof's back edge), so collecting its pile can lift it open.
+   */
+  roofs: Map<string, THREE.Object3D>;
+  /**
+   * The lid of the warchest's chest at the keep's door, on its hinge (rotate it about x to open
+   * it); the chest's base is merged with the camp.
+   */
+  chestLid: THREE.Object3D;
+  /** The last of the see-through ground layers' draw order: what lies on the ground draws after. */
+  groundOrder: number;
   /** Texture memory (MB) and the camp's own triangles and meshes, once its textures are in. */
   measure(): { textureMB: number; geometryMB: number; triangles: number; meshes: number };
   /** Moves what moves on its own (the fire) to `t` s. */
@@ -94,13 +106,15 @@ function edgeFade(): THREE.CanvasTexture {
 
 /**
  * Builds the camp for a graphics tier, by `plan` (which building is on which plot). `anisotropy`
- * sharpens the ground and the walls seen at a slant (at most what the GPU has).
+ * sharpens the ground and the walls seen at a slant (at most what the GPU has). The roofs of the
+ * stations in `lifting` can lift open (their piles are collected).
  */
 export async function buildCampScene(
   camp: Camp,
   plan: CampPlan,
   tier: GraphicsTier,
   anisotropy: number,
+  lifting: ReadonlySet<string> = new Set(),
 ): Promise<CampScene> {
   const look = camp.tiers[tier];
   const manager = new THREE.LoadingManager();
@@ -225,9 +239,9 @@ export async function buildCampScene(
   };
 
   const batch = new Batch();
-  const putParts = (parts: Part[], matrix: THREE.Matrix4) => {
+  const putParts = (parts: Part[], matrix: THREE.Matrix4, into = batch) => {
     for (const part of parts) {
-      batch.add(
+      into.add(
         part.material,
         part.geometry.clone().applyMatrix4(matrix.clone().multiply(part.matrix)),
       );
@@ -254,6 +268,12 @@ export async function buildCampScene(
   const timberBlock = (size: [number, number, number], at: [number, number, number], turn = 0) => {
     batch.add(timber.material, block(size, placed(at, turn), timber.skin));
   };
+
+  // A roof that lifts (`lifting`: the stations whose workers make piles) is its own batch, built
+  // round its hinge: the middle of its back edge, where its walls stop (so lifting it opens the
+  // front, like a lid). The rest stay merged: each lifting roof costs a draw call or two.
+  const roofs = new Map<string, THREE.Object3D>();
+  const roofBatches: { station: string; batch: Batch; hinge: THREE.Vector3 }[] = [];
 
   // The houses (and the gate's towers): the walls the layout lays, a post at each corner, a dark
   // inside behind the open windows, and the roof stretched over the walls, its pitch kept.
@@ -282,6 +302,14 @@ export async function buildCampScene(
       ),
     );
     const { roof } = laid;
+    let roofBatch = batch;
+    let hinge = new THREE.Matrix4();
+    if (laid.station && lifting.has(laid.station)) {
+      const at = new THREE.Vector3(mid[0], laid.height, laid.min[1] - roof.overhang);
+      roofBatch = new Batch();
+      roofBatches.push({ station: laid.station, batch: roofBatch, hinge: at });
+      hinge = new THREE.Matrix4().makeTranslation(-at.x, -at.y, -at.z);
+    }
     const parts = partsOf(roof.node);
     const bounds = boundsOfParts(parts, placed([0, 0, 0], roof.turn));
     const size = bounds.getSize(new THREE.Vector3());
@@ -291,10 +319,18 @@ export async function buildCampScene(
     const span = Math.min(scaleX, scaleZ);
     putParts(
       parts,
-      new THREE.Matrix4()
-        .makeTranslation(mid[0] - centre.x * scaleX, laid.height, mid[1] - centre.z * scaleZ)
+      hinge
+        .clone()
+        .multiply(
+          new THREE.Matrix4().makeTranslation(
+            mid[0] - centre.x * scaleX,
+            laid.height,
+            mid[1] - centre.z * scaleZ,
+          ),
+        )
         .multiply(new THREE.Matrix4().makeScale(scaleX, span, scaleZ))
         .multiply(placed([0, 0, 0], roof.turn)),
+      roofBatch,
     );
     if (!roof.gables) return;
     // Gables close the roof's ends, across the ridge.
@@ -307,7 +343,7 @@ export async function buildCampScene(
         ? [sign > 0 ? laid.max[0] : laid.min[0], laid.height, mid[1]]
         : [mid[0], laid.height, sign > 0 ? laid.max[1] : laid.min[1]];
       const turn = ridgeAlongX ? (sign * Math.PI) / 2 : sign > 0 ? 0 : Math.PI;
-      putParts(gableParts, placed(at, turn, gableScale));
+      putParts(gableParts, hinge.clone().multiply(placed(at, turn, gableScale)), roofBatch);
     }
   };
   for (const laid of layout.houses) house(laid);
@@ -445,8 +481,35 @@ export async function buildCampScene(
     }
   }
 
+  // The warchest's chest at the keep's door: its base merged with the rest (it never moves), and
+  // its lid its own, on a hinge along the lid's back bottom edge (the kit's lid sits in place over
+  // the base, in the same space).
+  const { chest: chestLook } = camp.collect;
+  const chestAt = placed(layout.keep.chest.at, layout.keep.chest.turn, chestLook.scale);
+  putParts(partsOf(chestLook.base), chestAt);
+
   const campGroup = batch.build();
   campGroup.name = 'camp';
+  for (const { station, batch: roofBatch, hinge } of roofBatches) {
+    const roof = roofBatch.build();
+    roof.name = `roof ${station}`;
+    roof.position.copy(hinge);
+    campGroup.add(roof);
+    roofs.set(station, roof);
+  }
+  const lidParts = partsOf(chestLook.lid);
+  const lidBounds = boundsOfParts(lidParts);
+  const lidHinge = new THREE.Vector3(0, lidBounds.min.y, lidBounds.min.z);
+  const lidBatch = new Batch();
+  putParts(lidParts, new THREE.Matrix4().makeTranslation(0, -lidHinge.y, -lidHinge.z), lidBatch);
+  const chestLid = lidBatch.build();
+  chestLid.name = 'chest lid';
+  // The lid's hinge, in the camp: the chest's place, then the hinge within it.
+  const hingeAt = new THREE.Group();
+  hingeAt.applyMatrix4(chestAt);
+  hingeAt.add(chestLid);
+  chestLid.position.copy(lidHinge);
+  campGroup.add(hingeAt);
 
   // The palisade's stakes: one stake, drawn at every place in one call.
   const { stake } = camp.palisade;
@@ -626,6 +689,9 @@ export async function buildCampScene(
   return {
     scene,
     layout,
+    roofs,
+    chestLid,
+    groundOrder: Math.max(...grounds.map((one) => one.renderOrder)),
     measure() {
       const textures = new Set<THREE.Texture>();
       const geometries = new Set<THREE.BufferGeometry>();

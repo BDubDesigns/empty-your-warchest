@@ -1,3 +1,4 @@
+import { stationName } from '../../../app/itemText';
 import * as THREE from 'three';
 import { gpuOf } from '../../../app/deviceHints';
 import { groundMesh } from '../../../app/ground';
@@ -1166,7 +1167,9 @@ export class Fletching3DView implements ScreenView {
       game.inventory.count(rules.stave),
       game.inventory.count(rules.feather),
     ).length;
-    if (left === 0) lines.push('Out of staves: split more logs at the Workbench');
+    if (left === 0) {
+      lines.push(`Out of staves: split more logs at the ${stationName(game.data, 'splitting')}`);
+    }
     ui.cardTitle.textContent = `×${String(result.arrows)} ${arrowName(result.made, result.arrows)}`;
     ui.cardText.textContent = lines.join('\n');
     ui.next.hidden = left === 0;
@@ -1188,7 +1191,8 @@ export class Fletching3DView implements ScreenView {
     ui.cardStars.replaceChildren();
     ui.cardTitle.textContent = 'No staves';
     ui.cardText.textContent =
-      'Arrows are made from staves (a stave is two arrows). Split some logs at the Workbench.';
+      'Arrows are made from staves (a stave is two arrows). Split some logs at the ' +
+      `${stationName(this.#deps.game.data, 'splitting')}.`;
     ui.next.hidden = true;
     ui.card.hidden = false;
     this.#cardShown = true;
