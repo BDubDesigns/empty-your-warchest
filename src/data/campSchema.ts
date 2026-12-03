@@ -120,15 +120,15 @@ const campBuildingSchema = z.discriminatedUnion('kind', [
 /**
  * A place outside the walls, along the path, where an outside station is: the `forest` (trees
  * scattered over `size` round it, clear of the path), a hunting `stand` (a platform on posts,
- * `height` up, `size` across, with a ladder), or the `fields` (`rows` furrows over `size`, fenced).
- * `at` is where it stands (its tap spot), `tap` its tap box (x, z, height).
+ * `height` up, `size` across, with a ladder), or the `fields` (one bed per farm plot the player
+ * has, fenced). `at` is where it stands (its tap spot; the fields' front middle), `tap` its tap
+ * box (x, z, height; the fields' is their fenced field, `tapHeight` high).
  */
 const outsideBase = {
   id,
   name,
   station: id,
   at: vec2,
-  tap: vec3,
   props: z.array(campPieceSchema).default([]),
   /** Where its workers' pile shows as a heap (x, y, z from `at`); without one, by its tap box. */
   heap: vec3.optional(),
@@ -137,20 +137,29 @@ const campOutsideSchema = z.discriminatedUnion('kind', [
   z.object({
     ...outsideBase,
     kind: z.literal('forest'),
+    tap: vec3,
     /** The woods: their middle and size (x, z), and the clearing kept round `at`. */
     woods: z.object({ at: vec2, size: size2, clear: positive }),
   }),
   z.object({
     ...outsideBase,
     kind: z.literal('stand'),
+    tap: vec3,
     height: positive,
     size: size2,
   }),
   z.object({
     ...outsideBase,
     kind: z.literal('fields'),
-    size: size2,
-    rows: positiveInt,
+    /**
+     * The field: `width` across, a bed `bed` m deep for each farm plot the player has (what you
+     * see is what counts: Brandon, Dec 2, a level 1 farm is small), growing back from `at`, its
+     * front. `beds` is the count to lay before the player's is known: the starting plots.
+     */
+    width: positive,
+    bed: positive,
+    beds: positiveInt,
+    tapHeight: positive,
     /** Fence pieces round the field (one every `fence.every` m), set back `fence.out` from it. */
     fence: z.object({ node: name, every: positive, out: nonNegative }),
   }),
@@ -363,7 +372,17 @@ export const campSchema = z.object({
     fog: z.tuple([positive, positive]),
     /** The grass round it all (m across), and the trees round the camp: between `near` and `far` from its middle. */
     ground: positive,
-    trees: z.object({ seed: z.number().int(), near: positive, far: positive, height: size2 }),
+    /**
+     * The trees: seeded, `near` to `far` m round the camp, `height` (min, max) tall, and kept
+     * `spotGap` m clear of every outside station (a canopy's reach).
+     */
+    trees: z.object({
+      seed: z.number().int(),
+      near: positive,
+      far: positive,
+      height: size2,
+      spotGap: nonNegative,
+    }),
     timber: z.object({ material: name, tile: positive, band: z.tuple([fraction, fraction]) }),
     /** The furrows' earth, and the green of what grows in them. */
     earth: hexColor,

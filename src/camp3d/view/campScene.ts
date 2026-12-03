@@ -11,6 +11,7 @@ import { buildFires } from './fire';
 import { Rng } from '../../core';
 import type { GraphicsTier } from '../../core/graphics';
 import {
+  fieldBox,
   insidePalisade,
   layoutCamp,
   type Camp,
@@ -107,7 +108,8 @@ function edgeFade(): THREE.CanvasTexture {
 /**
  * Builds the camp for a graphics tier, by `plan` (which building is on which plot). `anisotropy`
  * sharpens the ground and the walls seen at a slant (at most what the GPU has). The roofs of the
- * stations in `lifting` can lift open (their piles are collected).
+ * stations in `lifting` can lift open (their piles are collected). The farm's field has `beds` beds
+ * (the player's farm plots; the data's starting count without one).
  */
 export async function buildCampScene(
   camp: Camp,
@@ -115,6 +117,7 @@ export async function buildCampScene(
   tier: GraphicsTier,
   anisotropy: number,
   lifting: ReadonlySet<string> = new Set(),
+  beds?: number,
 ): Promise<CampScene> {
   const look = camp.tiers[tier];
   const manager = new THREE.LoadingManager();
@@ -133,7 +136,7 @@ export async function buildCampScene(
     ...modelKeys.map((key) => loadModel(camp.models[key] ?? '')),
   ]);
   const modelByKey = new Map(modelKeys.map((key, index) => [key, models[index]]));
-  const layout = layoutCamp(camp, plan);
+  const layout = layoutCamp(camp, plan, beds);
 
   // The kit's materials, matte (Lambert, colour map only), by name.
   const materials = new Map<string, THREE.Material>();
@@ -436,10 +439,14 @@ export async function buildCampScene(
       }
     }
     if (spot.kind === 'fields') {
-      const [sx, sz] = spot.size;
-      const row = sz / spot.rows;
-      for (let index = 0; index < spot.rows; index++) {
-        const rz = z - sz / 2 + row * (index + 0.5);
+      // A bed per farm plot the player has, back from the field's front.
+      const field = fieldBox(spot, layout.beds);
+      const sx = spot.width;
+      const sz = field.max[1] - field.min[1];
+      const row = spot.bed;
+      const fz = (field.min[1] + field.max[1]) / 2;
+      for (let index = 0; index < layout.beds; index++) {
+        const rz = field.min[1] + row * (index + 0.5);
         batch.add(own.earth, block([sx, 0.16, row * 0.55], placed([x, 0, rz], 0), { tile: 1 }));
         for (let px = -sx / 2 + 0.4; px < sx / 2 - 0.2; px += 0.6) {
           cropAt.push(placed([x + px, 0.22, rz], (index * 7 + px) % Math.PI, 1));
@@ -462,10 +469,10 @@ export async function buildCampScene(
           );
         }
       };
-      side([x - hx, z - hz], [x + hx, z - hz], 0, false);
-      side([x - hx, z + hz], [x + hx, z + hz], 0, true);
-      side([x - hx, z - hz], [x - hx, z + hz], Math.PI / 2, false);
-      side([x + hx, z - hz], [x + hx, z + hz], Math.PI / 2, false);
+      side([x - hx, fz - hz], [x + hx, fz - hz], 0, false);
+      side([x - hx, fz + hz], [x + hx, fz + hz], 0, true);
+      side([x - hx, fz - hz], [x - hx, fz + hz], Math.PI / 2, false);
+      side([x + hx, fz - hz], [x + hx, fz + hz], Math.PI / 2, false);
     }
   }
   // The empty plot: a short stake at each corner, staked out for the next station.
@@ -613,11 +620,18 @@ export async function buildCampScene(
         return segmentDistance(point, from, to) < path.width / 2 + margin;
       }),
     );
-  const nearSpot = (point: [number, number], margin: number) =>
-    camp.outside.some(
-      (spot) =>
-        Math.abs(point[0] - spot.at[0]) < spot.tap[0] / 2 + margin &&
-        Math.abs(point[1] - spot.at[1]) < spot.tap[1] / 2 + margin,
+  // Each outside station's tap box as laid (the farm's grows with its beds).
+  const outsideTaps = layout.taps.filter((tap) =>
+    camp.outside.some((spot) => spot.station === tap.station),
+  );
+  const nearSpot = (point: [number, number], margin: number, except?: string) =>
+    outsideTaps.some(
+      (tap) =>
+        tap.station !== except &&
+        point[0] > tap.min[0] - margin &&
+        point[0] < tap.max[0] + margin &&
+        point[1] > tap.min[1] - margin &&
+        point[1] < tap.max[1] + margin,
     );
   for (const spot of camp.outside) {
     if (spot.kind !== 'forest') continue;
@@ -630,7 +644,9 @@ export async function buildCampScene(
         woods.at[1] + treeRng.range(-woods.size[1] / 2, woods.size[1] / 2),
       ];
       if (Math.hypot(point[0] - spot.at[0], point[1] - spot.at[1]) < woods.clear) continue;
+      // Clear of the path, the camp and the other stations (a tree had stood in the farm's field).
       if (nearPath(point, 1.5) || insidePalisade(camp, point, -3)) continue;
+      if (nearSpot(point, look3d.trees.spotGap, spot.station)) continue;
       placements.push({
         x: point[0],
         z: point[1],
@@ -655,7 +671,12 @@ export async function buildCampScene(
     const inStrip =
       Math.abs(point[0] - (pan.min[0] + pan.max[0]) / 2) < (pan.max[0] - pan.min[0]) / 2 + 7 &&
       point[1] > pan.min[1] - 10;
-    if (inStrip || nearPath(point, 3) || nearSpot(point, 4) || insidePalisade(camp, point, -4)) {
+    if (
+      inStrip ||
+      nearPath(point, 3) ||
+      nearSpot(point, look3d.trees.spotGap) ||
+      insidePalisade(camp, point, -4)
+    ) {
       continue;
     }
     placements.push({

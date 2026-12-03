@@ -281,22 +281,26 @@ export const camp = {
       name: 'Farm',
       station: 'farm',
       kind: 'fields',
-      at: [-7, 40],
-      tap: [10, 8, 3],
-      size: [9, 6],
-      rows: 6,
+      // The field's front middle: it grows back from here, a bed for each farm plot you have (4 at
+      // the start, 6 and 8 with Farming levels), 1 m deep and 6 m across.
+      at: [-7, 43],
+      width: 6,
+      bed: 1,
+      beds: 4,
+      tapHeight: 3,
       fence: { node: 'Prop_WoodenFence_Single', every: 2.06, out: 0.6 },
       props: [
-        { node: 'Dummy', at: [3, 0, -1], turn: -20 },
+        // The scarecrow, in the field by its front.
+        { node: 'Dummy', at: [1.6, 0, -1.6], turn: -20 },
         // The harvest: a crate of carrots and a hoe at the field's front, by its heap, and a wagon
         // on its far side (the path runs past its near one).
-        { node: 'FarmCrate_Carrot', at: [1.6, 0, 4.4] },
-        { node: 'Hoe_Steel', at: [0.6, 0.22, 4.5], turn: 90 },
-        { node: 'Prop_Wagon', at: [-6.4, 0, 0.5], turn: 80, decor: true },
-        { node: 'Bucket_Wooden_1', at: [5.3, 0, 2.5], decor: true },
+        { node: 'FarmCrate_Carrot', at: [1.6, 0, 1.4] },
+        { node: 'Hoe_Steel', at: [0.6, 0.22, 1.5], turn: 90 },
+        { node: 'Prop_Wagon', at: [-5.4, 0, -2], turn: 80, decor: true },
+        { node: 'Bucket_Wooden_1', at: [4.2, 0, -0.5], decor: true },
       ],
       // The harvest, in front of the field's fence, clear of the path.
-      heap: [3.3, 0, 4.3],
+      heap: [3.3, 0, 1.3],
     },
   ],
   camera: {
@@ -373,7 +377,8 @@ export const camp = {
     shadowMap: { size: 2048, halfWidth: 40, bias: -0.0005 },
     fog: [110, 260],
     ground: 240,
-    trees: { seed: 7, near: 24, far: 70, height: [6, 10] },
+    // Kept 4 m from every outside station: about a canopy's reach (a tree stood in the farm).
+    trees: { seed: 7, near: 24, far: 70, height: [6, 10], spotGap: 4 },
     timber: { material: 'MI_WoodTrim', tile: 3, band: [0.02, 0.27] },
     earth: '#6b5136',
     crops: '#5f8f33',

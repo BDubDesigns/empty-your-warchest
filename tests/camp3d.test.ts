@@ -235,6 +235,26 @@ describe('the camp plan', () => {
     expect(layout.plots.find((one) => one.id === 'front_right')?.empty).toBe(false);
   });
 
+  it("draws the farm's field a bed per plot, growing back from its front (Brandon, Dec 2)", () => {
+    const farmTap = (beds?: number) => {
+      const tap = layoutCamp(camp, defaultCampPlan(camp), beds).taps.find(
+        (one) => one.station === 'farm',
+      );
+      if (!tap) throw new Error('No farm');
+      return tap;
+    };
+    const start = data.farming.plots[0]?.count;
+    expect(layoutCamp(camp).beds).toBe(start);
+    const small = farmTap();
+    const big = farmTap(8);
+    // The same front; twice the depth for twice the beds.
+    expect(big.max[1]).toBeCloseTo(small.max[1]);
+    expect(big.min[1]).toBeLessThan(small.min[1]);
+    const depth = (tap: { min: number[]; max: number[] }) => (tap.max[1] ?? 0) - (tap.min[1] ?? 0);
+    const fence = 2 * (camp.outside.find((spot) => spot.kind === 'fields')?.fence.out ?? 0);
+    expect(depth(big) - fence).toBeCloseTo(2 * (depth(small) - fence));
+  });
+
   it('leaves out a building not on the plan (not built yet): no tap, sign or fire', () => {
     const layout = layoutCamp(camp, { ...defaultCampPlan(camp), front_left: undefined });
     expect(layout.taps.map((tap) => tap.station)).not.toContain('fire_pit');
