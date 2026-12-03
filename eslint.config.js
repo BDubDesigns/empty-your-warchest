@@ -13,7 +13,7 @@ const renderingLibraries = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist', 'playwright-report', 'test-results', 'tools'] },
+  { ignores: ['dist', 'playwright-report', 'test-results', 'tools', '.claude', '**/*.tmp.mjs'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
