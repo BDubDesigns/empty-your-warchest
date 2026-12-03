@@ -496,6 +496,8 @@ export async function buildCampScene(
       const { fence } = spot;
       const hx = sx / 2 + fence.out;
       const hz = sz / 2 + fence.out;
+      // Worked bare inside the fence, so its workers stand in a dirt lane round the beds.
+      batch.add(own.earth, block([hx * 2, 0.03, hz * 2], placed([x, 0, fz], 0), { tile: 1 }));
       const side = (from: [number, number], to: [number, number], turn: number, gap: boolean) => {
         const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
         const count = Math.max(1, Math.round(length / fence.every));
@@ -675,6 +677,16 @@ export async function buildCampScene(
   for (const spot of camp.outside) {
     if (spot.kind !== 'forest') continue;
     const { woods } = spot;
+    // The trees its workers are felling first, where they stand, a middling height.
+    // (Turned by their place in the list, not from the seed, so the rest of the woods stay put.)
+    woods.fell.forEach(([x, z], index) => {
+      placements.push({
+        x: spot.at[0] + x,
+        z: spot.at[1] + z,
+        height: (low + high) / 2,
+        turn: index * 2.4,
+      });
+    });
     let tries = 0;
     let made = 0;
     while (made < look.trees.woods && tries++ < look.trees.woods * 40) {

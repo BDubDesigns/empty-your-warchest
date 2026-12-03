@@ -101,9 +101,9 @@ export const camp = {
       ],
       // The staves the workers split, by the stump.
       heap: [2.6, 0, 2.9],
-      // Chopping at the stump: before it, and beside it.
+      // Splitting on the stump, an overhead strike down into it: before it, and beside it.
       work: {
-        clip: 'chop',
+        clip: 'split',
         tools: ['axe'],
         spots: [
           [2.7, 2.3, 180],
@@ -277,20 +277,31 @@ export const camp = {
       name: 'Tree line',
       station: 'tree_line',
       kind: 'forest',
-      at: [-7, 25],
+      // At the woods' edge by the path, where you can see the woodcutters at work (Brandon, Dec 3:
+      // in among the trees the canopies hid them).
+      at: [-4.6, 25],
       tap: [6, 6, 5],
-      // Up the left of the path, from beside the gate to past the hunting stand.
-      woods: { at: [-11, 28], size: [12, 18], clear: 3.2 },
-      props: [{ stump: 0.3, height: 0.55 }],
-      heap: [1.8, 0, 0.9],
-      // Chopping round the stump.
+      // Up the left of the path, from beside the gate to past the hunting stand. A wide clearing:
+      // a canopy hides what stands 3 to 5 m in front of it (toward the camera), so none stands
+      // there. The two trees being felled stand at its back, side by side.
+      woods: {
+        at: [-11, 28],
+        size: [12, 18],
+        clear: 5,
+        fell: [
+          [-0.6, -1],
+          [-2.6, -0.6],
+        ],
+      },
+      props: [{ stump: 0.3, at: [0.9, 0, 0.6], height: 0.55 }],
+      heap: [0.4, 0, 1.9],
+      // Each at a tree being felled, on its near side, swinging into it.
       work: {
         clip: 'chop',
         tools: ['axe'],
         spots: [
-          [0.9, 0.6, -124],
-          [-0.8, 0.9, 138],
-          [0.2, -1.1, -10],
+          [-0.6, -0.2, 180],
+          [-2.6, 0.2, 180],
         ],
       },
     },
@@ -314,8 +325,16 @@ export const camp = {
       ],
       // The day's birds and feathers, under the stand away from the ladder.
       heap: [-2.1, 0, 1.2],
-      // A lookout up on the platform, his bow in hand, watching for the flock.
-      work: { clip: 'look_around', spots: [[0, 0, 20]], y: 3.1, tools: ['bow'] },
+      // Lookouts by the stand, bows in hand, watching for the flock (Brandon, Dec 3: up on the
+      // platform its walls hid him).
+      work: {
+        clip: 'look_around',
+        spots: [
+          [1.2, 2.5, 15],
+          [-1.3, 2.7, -20],
+        ],
+        tools: ['bow'],
+      },
     },
     {
       id: 'farm',
@@ -329,27 +348,27 @@ export const camp = {
       bed: 1,
       beds: 4,
       tapHeight: 3,
-      fence: { node: 'Prop_WoodenFence_Single', every: 2.06, out: 0.6 },
+      // A lane of bare earth inside the fence, where the workers stand (Brandon, Dec 3: they had
+      // stood on the crops).
+      fence: { node: 'Prop_WoodenFence_Single', every: 2.06, out: 1.4 },
       props: [
         // The scarecrow, in the field by its front.
         { node: 'Dummy', at: [1.6, 0, -1.6], turn: -20 },
         // The harvest: a crate of carrots and a hoe at the field's front, by its heap, and a wagon
         // on its far side (the path runs past its near one).
-        { node: 'FarmCrate_Carrot', at: [1.6, 0, 1.4] },
-        { node: 'Hoe_Steel', at: [0.6, 0.22, 1.5], turn: 90 },
-        { node: 'Prop_Wagon', at: [-5.4, 0, -2], turn: 80, decor: true },
-        { node: 'Bucket_Wooden_1', at: [4.2, 0, -0.5], decor: true },
+        { node: 'FarmCrate_Carrot', at: [1.6, 0, 2.2] },
+        { node: 'Hoe_Steel', at: [0.6, 0.22, 2.3], turn: 90 },
+        { node: 'Prop_Wagon', at: [-6.2, 0, -2], turn: 80, decor: true },
+        { node: 'Bucket_Wooden_1', at: [5, 0, -0.5], decor: true },
       ],
       // The harvest, in front of the field's fence, clear of the path.
-      heap: [3.3, 0, 1.3],
-      // In the beds, one to a bed from the front.
+      heap: [3.3, 0, 2.1],
+      // In the lane before the front bed, facing it.
       work: {
         clip: 'harvest',
         spots: [
-          [-1.5, -0.5, 0],
-          [1.1, -1.5, 0],
-          [-0.6, -2.5, 0],
-          [1.8, -3.5, 0],
+          [-1.4, 0.75, 180],
+          [1.3, 0.75, 180],
         ],
       },
     },
@@ -451,7 +470,7 @@ export const camp = {
       embers: true,
       pixelRatio: 2,
       antialias: true,
-      workers: { perStation: 3, idle: 4 },
+      workers: { perStation: 2, idle: 4 },
     },
     // No shadow map (the A15 lost half its 5% low fps to real shadows), smaller colour maps, fewer
     // trees and props.

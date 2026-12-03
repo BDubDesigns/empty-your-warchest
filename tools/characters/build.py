@@ -214,9 +214,12 @@ CLIPS = {
     'push': (UAL1, 'Push_Loop'),
     # The camp's workers at their stations' work, and those with none standing by.
     'chop': (UAL2, 'TreeChopping_Loop'),
+    # Splitting at the chopping block: an overhead strike down onto the stump (the pickaxe's).
+    'split': (UAL2, 'Mining_Loop'),
     'harvest': (UAL2, 'Farm_Harvest'),
     'kneel_work': (UAL1, 'Fixing_Kneeling'),
-    'bench_work': (UAL1, 'Counter_Idle_Loop'),
+    # The fletcher binding feathers at his table: hands busy wrapping in front of him.
+    'bench_work': (UAL2, 'Bandage_Loop'),
     'fold_arms': (UAL2, 'Idle_FoldArms_Loop'),
     'look_around': (UAL1, 'Idle_LookAround_Loop'),
 }

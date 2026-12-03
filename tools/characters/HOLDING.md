@@ -66,6 +66,9 @@ its +x to the hand's -x.
 - The archery bow (`public/models/quaternius/bow_wooden.glb`) has no string (that station draws its
   own); at the camp's distance nobody misses it. It is 1 m tip to tip, so it's held at scale 1.2.
 - Nothing in the packs holds a tool, so there's no reference pose: measure, then check by eye.
-- The libraries have clips for tools we haven't used yet: `Mining_Loop` (a pickaxe; the tools file
-  has one), `Farm_Watering`, `Idle_Torch_Loop`, `Idle_Lantern_Loop`, `Bow_Aim_*` and `Bow_Shoot`,
+- `Mining_Loop` (UAL2) is an overhead strike straight down: the camp's woodsplitters play it with
+  the axe at the stump (`split`), where `TreeChopping_Loop`'s side swing read as felling a tree.
+  `Bandage_Loop` keeps both hands busy in front of the chest: the fletcher binding feathers.
+- The libraries have clips for tools we haven't used yet: a pickaxe for `Mining_Loop` (the tools
+  file has one), `Farm_Watering`, `Idle_Torch_Loop`, `Idle_Lantern_Loop`, `Bow_Aim_*` and `Bow_Shoot`,
   `Sword_*`, `Idle_Shield_Loop`.

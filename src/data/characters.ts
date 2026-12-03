@@ -51,6 +51,7 @@ export const characters = {
     { id: 'die', label: 'Die', play: 'hold' },
     // The castle camp's workers at their stations (C1c-2b), and those with none standing by.
     { id: 'chop', label: 'Chop', play: 'loop' },
+    { id: 'split', label: 'Split', play: 'loop' },
     { id: 'harvest', label: 'Harvest', play: 'loop' },
     { id: 'kneel_work', label: 'Kneel and work', play: 'loop' },
     { id: 'bench_work', label: 'Work at a bench', play: 'loop' },

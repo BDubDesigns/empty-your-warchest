@@ -118,7 +118,7 @@ describe('the camp pour', () => {
 });
 
 describe('the camp card and bubbles for the workers', () => {
-  const state = { pile: [], crew: 1, freeWorkers: 0, plots: 4, ripeIn: undefined };
+  const state = { pile: [], crew: 1, freeWorkers: 0, canAdd: false, plots: 4, ripeIn: undefined };
 
   it('offer Collect as the icon and the count, said aloud in full', () => {
     const icon = data.camp.collect.icon;
@@ -135,8 +135,8 @@ describe('the camp card and bubbles for the workers', () => {
     expect(campWork(data, 'workbench', state).collect).toBeUndefined();
   });
 
-  it('show the crew and what they make, − only if one is on, + only if one is free', () => {
-    const crew = campWork(data, 'workbench', { ...state, freeWorkers: 2 }).crew;
+  it('show the crew and what they make, − only if one is on, + only if one can go', () => {
+    const crew = campWork(data, 'workbench', { ...state, freeWorkers: 2, canAdd: true }).crew;
     expect(crew?.label).toMatch(/^👷 1 · .*staves\/min$/);
     expect(crew).toMatchObject({ less: true, more: true });
     expect(campWork(data, 'workbench', { ...state, crew: 0 }).crew).toMatchObject({

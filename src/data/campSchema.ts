@@ -164,8 +164,11 @@ const campOutsideSchema = z.discriminatedUnion('kind', [
     ...outsideBase,
     kind: z.literal('forest'),
     tap: vec3,
-    /** The woods: their middle and size (x, z), and the clearing kept round `at`. */
-    woods: z.object({ at: vec2, size: size2, clear: positive }),
+    /**
+     * The woods: their middle and size (x, z), and the clearing kept round `at`. `fell` are the
+     * trees its workers are felling (x, z from `at`), always there, at the clearing's edge.
+     */
+    woods: z.object({ at: vec2, size: size2, clear: positive, fell: z.array(vec2).default([]) }),
   }),
   z.object({
     ...outsideBase,

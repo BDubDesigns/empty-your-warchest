@@ -266,7 +266,7 @@ describe('the characters', () => {
   it('reject tools that are not there, at a station or on a map without a size', () => {
     expect(() =>
       dataWith((raw) => {
-        const shed = raw.camp.buildings.find((building) => building.work?.clip === 'chop');
+        const shed = raw.camp.buildings.find((building) => building.work?.clip === 'split');
         if (shed?.work) shed.work.tools = ['chainsaw'];
       }),
     ).toThrow('Unknown tool "chainsaw"');

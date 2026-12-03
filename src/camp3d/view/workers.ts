@@ -4,9 +4,9 @@ import type { Game } from '../../core';
 import type { CampLayout } from '../../data';
 
 // The castle camp's workers (C1c-2b, Brandon, Dec 2): a figure for each worker at a station, at
-// its spots doing its work on a loop (chopping at a stump, an axe in hand; harvesting in the
-// beds), and the free
-// ones standing idle on the lane before the keep. What you see is what counts: the figures follow
+// its spots doing its work on a loop (splitting on the stump and felling at the woods' edge, an
+// axe in hand; harvesting from the lane by the beds), at most two to a station, and the free ones
+// standing idle on the lane before the keep. What you see is what counts: the figures follow
 // the crews (and the free workers) as they change, up to what the graphics tier draws (on Low, one
 // at a station shows it's worked, one idle that hands are free). Nobody carries goods to the keep:
 // a pile stays at its station until it's collected. Only looks: the work itself is the game's.
