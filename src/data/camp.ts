@@ -101,13 +101,14 @@ export const camp = {
       ],
       // The staves the workers split, by the stump.
       heap: [2.6, 0, 2.9],
-      // Splitting on the stump, an overhead strike down into it: before it, and beside it.
+      // Splitting on the stump, an overhead strike down into it: before it, and behind it (clear
+      // of the keep's barrels).
       work: {
         clip: 'split',
         tools: ['axe'],
         spots: [
           [2.7, 2.3, 180],
-          [3.7, 1.4, -90],
+          [2.7, 0.5, 0],
         ],
       },
     },
@@ -126,9 +127,15 @@ export const camp = {
         { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.4 },
         { node: 'Cauldron', at: [0, 0.35, 0.6], scale: 1.5 },
         { node: 'Table_Large', at: [0, 0, -1.6], scale: 0.7 },
-        { node: 'Shelf_Small_Bottles', at: [-0.4, 0.57, -1.6], decor: true },
+        // Potions in every colour (Brandon, Dec 3: the kit's shelf of bottles is all dark brown):
+        // a plain shelf with three on top, and four on the table.
+        { node: 'Shelf_Small', at: [-0.4, 0.57, -1.6], decor: true },
+        { node: 'Potion_2', at: [-0.8, 1.2, -1.45], scale: 2 },
+        { node: 'Potion_7', at: [-0.4, 1.2, -1.45], scale: 2 },
+        { node: 'Potion_6', at: [-0.05, 1.2, -1.45], scale: 2 },
         { node: 'Potion_1', at: [0.5, 0.57, -1.5], scale: 2 },
         { node: 'Potion_3', at: [0.75, 0.57, -1.7], scale: 2 },
+        { node: 'Potion_5', at: [0.35, 0.57, -1.8], scale: 2 },
         { node: 'Barrel', at: [1.9, 0, 0.4] },
         { node: 'Bucket_Metal', at: [-1.7, 0, 0.9], decor: true },
       ],
@@ -279,29 +286,30 @@ export const camp = {
       kind: 'forest',
       // At the woods' edge by the path, where you can see the woodcutters at work (Brandon, Dec 3:
       // in among the trees the canopies hid them).
-      at: [-4.6, 25],
+      at: [-4.6, 26],
       tap: [6, 6, 5],
-      // Up the left of the path, from beside the gate to past the hunting stand. A wide clearing:
-      // a canopy hides what stands 3 to 5 m in front of it (toward the camera), so none stands
-      // there. The two trees being felled stand at its back, side by side.
+      // Up the left of the path, from beside the gate to past the hunting stand.
       woods: {
         at: [-11, 28],
         size: [12, 18],
-        clear: 5,
+        clear: 3.2,
+        // The edge trees being felled, 8 m apart along the woods' edge by the path.
         fell: [
-          [-0.6, -1],
-          [-2.6, -0.6],
+          [-0.9, 3.5],
+          [-0.9, -4.7],
         ],
       },
       props: [{ stump: 0.3, at: [0.9, 0, 0.6], height: 0.55 }],
-      heap: [0.4, 0, 1.9],
-      // Each at a tree being felled, on its near side, swinging into it.
+      heap: [0.6, 0, -1],
+      // A woodcutter at each edge tree, outside the woods on its near side, swinging into it. No
+      // tree stands in front of them (the view keeps that ground clear): a canopy hides what's
+      // 1 to 7 m behind it from the camera.
       work: {
         clip: 'chop',
         tools: ['axe'],
         spots: [
-          [-0.6, -0.2, 180],
-          [-2.6, 0.2, 180],
+          [-0.5, 4.2, -150],
+          [-0.5, -4, -150],
         ],
       },
     },

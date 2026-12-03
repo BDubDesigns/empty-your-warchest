@@ -496,8 +496,6 @@ export async function buildCampScene(
       const { fence } = spot;
       const hx = sx / 2 + fence.out;
       const hz = sz / 2 + fence.out;
-      // Worked bare inside the fence, so its workers stand in a dirt lane round the beds.
-      batch.add(own.earth, block([hx * 2, 0.03, hz * 2], placed([x, 0, fz], 0), { tile: 1 }));
       const side = (from: [number, number], to: [number, number], turn: number, gap: boolean) => {
         const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
         const count = Math.max(1, Math.round(length / fence.every));
@@ -698,6 +696,15 @@ export async function buildCampScene(
       // Clear of the path, the camp and the other stations (a tree had stood in the farm's field).
       if (nearPath(point, 1.5) || insidePalisade(camp, point, -3)) continue;
       if (nearSpot(point, look3d.trees.spotGap, spot.station)) continue;
+      // None in front of a woodcutter (toward the camera, +z): its canopy would hide him.
+      const hides = layout.work.some(
+        (work) =>
+          work.station === spot.station &&
+          work.spots.some(
+            ([x, z]) => Math.abs(point[0] - x) < 3 && point[1] - z > 0.5 && point[1] - z < 7,
+          ),
+      );
+      if (hides) continue;
       placements.push({
         x: point[0],
         z: point[1],
@@ -918,6 +925,26 @@ function trodden(camp: Camp, layout: CampLayout): THREE.Mesh {
         [plot.max[0] + grow, plot.min[1] - grow],
         [plot.min[0] - grow, plot.max[1] + grow],
         [plot.max[0] + grow, plot.max[1] + grow],
+      ],
+      [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ],
+    );
+  }
+  // The farm's field trodden inside its fence, a worn lane round the beds where its workers stand
+  // (Brandon, Dec 3: a solid earth floor made it a brown patch with outlined rows).
+  for (const spot of camp.outside) {
+    if (spot.kind !== 'fields') continue;
+    const { min, max } = fieldBox(spot, layout.beds).fenced;
+    quad(
+      [
+        [min[0], min[1]],
+        [max[0], min[1]],
+        [min[0], max[1]],
+        [max[0], max[1]],
       ],
       [
         [0, 0],
