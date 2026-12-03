@@ -49,12 +49,25 @@ TIERS = ('high', 'low')
 INSET = 2 / 1024
 
 KNIGHT = os.path.join(OUTFIT_TEXTURES, 'Knight')
+PEASANT = os.path.join(OUTFIT_TEXTURES, 'Peasant')
 HEAD = os.path.join(BASE, 'Regular_Male_OnlyHead.gltf')
 
 
 def knight(sex, *names):
     """The knight's parts (Male_Knight_* or Female_Knight_*), by the rest of their names."""
     return [os.path.join(PARTS, f'{sex}_Knight_{name}.gltf') for name in names]
+
+
+def peasant(*names):
+    """The man's peasant parts (Male_Peasant_*), by the rest of their names."""
+    return [os.path.join(PARTS, f'Male_Peasant_{name}.gltf') for name in names]
+
+
+def peasant_map(colourway, region):
+    """The peasant's material in one of its colourways (1 to 3), in its quarter of the workers' map."""
+    suffix = '' if colourway == 1 else f'_{colourway}'
+    return {'map': 'workers', 'region': region,
+            'image': os.path.join(PEASANT, f'T_Peasant{suffix}_BaseColor.png')}
 
 
 def knight_map(map_name, colourway):
@@ -145,6 +158,41 @@ CHARACTERS = {
         'triangles': {'high': 8000, 'low': 5000},
     },
 }
+# The castle camp's workers (C1c-2b, Brandon, Dec 2): the man's peasant outfit, bare headed, in its
+# three colourways packed into one map (a quarter each: they're small on the camp's screen), with
+# their bare arms and heads on the heads' map. Three looks so a crew isn't one man three times.
+WORKER_TRIANGLES = {'high': 3000, 'low': 1500}
+WORKER_PARTS = peasant('Body', 'Arms', 'Legs', 'Feet')
+# The peasant's bare arms carry the skin map too, from the outfit kit's own copy of it (byte for
+# byte the base kit's): named as the head's, so the heads' map packs it once.
+SKIN = {**HEADS['MI_Regular_Male'], 'image': os.path.join(BASE, 'T_Regular_Male_Dark_BaseColor.png')}
+CHARACTERS.update({
+    # The brown outfit, brown buzzed hair and a beard.
+    'worker': {
+        'parts': WORKER_PARTS + [HEAD, os.path.join(HAIR, 'Hair_Buzzed.gltf'),
+                                 os.path.join(HAIR, 'Hair_Beard.gltf')],
+        'materials': {'MI_Peasant': peasant_map(1, (0, 0, 0.5, 0.5)), **HEADS,
+                      'MI_Regular_Male': SKIN, 'MI_Hair_1': BROWN_HAIR},
+        'weights': {'Regular_Male_OnlyHead': 1.2},
+        'triangles': WORKER_TRIANGLES,
+    },
+    # The second colourway, grey hair slicked back: an older hand.
+    'worker_2': {
+        'parts': WORKER_PARTS + [HEAD, os.path.join(HAIR, 'Hair_SlickBack.gltf')],
+        'materials': {'MI_Peasant': peasant_map(2, (0.5, 0, 1, 0.5)), **HEADS,
+                      'MI_Regular_Male': SKIN},
+        'weights': {'Regular_Male_OnlyHead': 1.2},
+        'triangles': WORKER_TRIANGLES,
+    },
+    # The third colourway, brown buzzed hair, clean shaven.
+    'worker_3': {
+        'parts': WORKER_PARTS + [HEAD, os.path.join(HAIR, 'Hair_Buzzed.gltf')],
+        'materials': {'MI_Peasant': peasant_map(3, (0, 0.5, 0.5, 1)), **HEADS,
+                      'MI_Regular_Male': SKIN, 'MI_Hair_1': BROWN_HAIR},
+        'weights': {'Regular_Male_OnlyHead': 1.2},
+        'triangles': WORKER_TRIANGLES,
+    },
+})
 # Parts left out of a character's body (what the siege's hit box is measured round): decoration.
 DECORATION = ('_Acc_', '_Head_Horns', 'Hair_')
 # The body is measured in the idle clip, at this many moments through it.
@@ -164,6 +212,13 @@ CLIPS = {
     'lean': (UAL2, 'Idle_Rail_Loop'),
     # Your men leaning into the siege's machine as they push it to a spot you've built.
     'push': (UAL1, 'Push_Loop'),
+    # The camp's workers at their stations' work, and those with none standing by.
+    'chop': (UAL2, 'TreeChopping_Loop'),
+    'harvest': (UAL2, 'Farm_Harvest'),
+    'kneel_work': (UAL1, 'Fixing_Kneeling'),
+    'bench_work': (UAL1, 'Counter_Idle_Loop'),
+    'fold_arms': (UAL2, 'Idle_FoldArms_Loop'),
+    'look_around': (UAL1, 'Idle_LookAround_Loop'),
 }
 # Keys within these of a straight blend between their neighbours go: 0.4 degrees, 2 mm.
 ANGLE_TOLERANCE = math.radians(0.4)

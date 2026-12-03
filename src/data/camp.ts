@@ -104,6 +104,14 @@ export const camp = {
       ],
       // The staves the workers split, by the stump.
       heap: [2.6, 0, 2.9],
+      // Chopping at the stump: before it, and beside it.
+      work: {
+        clip: 'chop',
+        spots: [
+          [2.7, 2.3, 180],
+          [3.7, 1.4, -90],
+        ],
+      },
     },
     {
       // The cauldron (Alchemy): no hut, the pot over a small fire in the open, as in the brewing
@@ -150,6 +158,14 @@ export const camp = {
       ],
       // The fletched arrows, past the door on the lane side.
       heap: [2.4, 0, 3.3],
+      // At the table, facing it.
+      work: {
+        clip: 'bench_work',
+        spots: [
+          [-1.8, 4, 180],
+          [-0.7, 4, 180],
+        ],
+      },
     },
     {
       // The War tent (Command): a red canvas tent, the weapon stand and a banner by it.
@@ -185,9 +201,27 @@ export const camp = {
       ],
       // The hardened spears, by the brazier on the lane side.
       heap: [1.9, 0, 1.5],
+      // Kneeling at the brazier, tending the spears in it.
+      work: {
+        clip: 'kneel_work',
+        spots: [
+          [0.9, 1.3, -138],
+          [-1, 1.2, 132],
+        ],
+      },
     },
   ],
   keep: { building: 'keep', at: [0, -10] },
+  // The workers with no station: on the lane before the keep, arms folded or looking about.
+  idle: {
+    spots: [
+      [1.4, -5.2, 200],
+      [-1.5, -4.8, 160],
+      [2.4, -3.4, -120],
+      [-2.3, -3, 110],
+    ],
+    clips: ['fold_arms', 'look_around'],
+  },
   // Three rows of two, the lane up the middle to the keep: the palisade's six (Castle Camp &
   // Raids: walls make room), the front right one empty for now.
   plots: [
@@ -254,6 +288,15 @@ export const camp = {
         { model: 'axe', at: [0.1, 0.6, 0], turn: 30, height: 0.9 },
       ],
       heap: [1.8, 0, 0.9],
+      // Chopping round the stump.
+      work: {
+        clip: 'chop',
+        spots: [
+          [0.9, 0.6, -124],
+          [-0.8, 0.9, 138],
+          [0.2, -1.1, -10],
+        ],
+      },
     },
     {
       id: 'hunting_stand',
@@ -275,6 +318,8 @@ export const camp = {
       ],
       // The day's birds and feathers, under the stand away from the ladder.
       heap: [-2.1, 0, 1.2],
+      // A lookout up on the platform, watching for the flock.
+      work: { clip: 'look_around', spots: [[0, 0, 20]], y: 3.1 },
     },
     {
       id: 'farm',
@@ -301,6 +346,16 @@ export const camp = {
       ],
       // The harvest, in front of the field's fence, clear of the path.
       heap: [3.3, 0, 1.3],
+      // In the beds, one to a bed from the front.
+      work: {
+        clip: 'harvest',
+        spots: [
+          [-1.5, -0.5, 0],
+          [1.1, -1.5, 0],
+          [-0.6, -2.5, 0],
+          [1.8, -3.5, 0],
+        ],
+      },
     },
   ],
   camera: {
@@ -400,6 +455,7 @@ export const camp = {
       embers: true,
       pixelRatio: 2,
       antialias: true,
+      workers: { perStation: 3, idle: 4 },
     },
     // No shadow map (the A15 lost half its 5% low fps to real shadows), smaller colour maps, fewer
     // trees and props.
@@ -419,6 +475,8 @@ export const camp = {
       embers: true,
       pixelRatio: 1.5,
       antialias: true,
+      // A skinned figure each: one at a station shows it's worked, one idle that hands are free.
+      workers: { perStation: 1, idle: 1 },
     },
   },
 } satisfies GameDataInput['camp'];

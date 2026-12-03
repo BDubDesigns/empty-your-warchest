@@ -88,10 +88,22 @@ describe('the characters', () => {
       'guard_woman',
       'guard_woman_plate',
       'captain',
+      'worker',
+      'worker_2',
+      'worker_3',
     ]);
     expect(characters.clips.map((clip) => clip.id)).toEqual(
       expect.arrayContaining(['idle', 'walk', 'run', 'die', 'hit', 'cower', 'alarm']),
     );
+  });
+
+  it("give the camp's workers their own looks, on the workers' and heads' maps", () => {
+    expect(characters.workers.length).toBeGreaterThanOrEqual(2);
+    for (const id of characters.workers) {
+      const look = characters.models.find((model) => model.id === id);
+      expect(look?.maps.sort()).toEqual(['heads', 'workers']);
+      expect(characters.guards).not.toContain(id);
+    }
   });
 
   it('give the guards 4 to 6 looks, sharing their colour maps, the gold the captain’s alone', () => {

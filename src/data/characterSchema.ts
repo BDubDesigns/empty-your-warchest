@@ -74,6 +74,8 @@ export const charactersSchema = z
     models: z.array(characterSchema).min(1),
     /** The guards' looks (models): the siege picks one for each guard from its round's seed. */
     guards: z.array(id).min(1),
+    /** The castle camp's workers' looks, worn in turn. */
+    workers: z.array(id).min(1),
     /**
      * Every character's body (m) in the idle clip, without what only decorates it: across, up (its
      * height) and deep. Each model is drawn to fit its box by this height; the box must hold it.
@@ -162,6 +164,9 @@ export const charactersSchema = z
       if (!modelIds.has(guard)) issue(['guards', index], `Unknown model "${guard}"`);
       if (guards.has(guard)) issue(['guards', index], `Duplicate look "${guard}"`);
       guards.add(guard);
+    });
+    data.workers.forEach((look, index) => {
+      if (!modelIds.has(look)) issue(['workers', index], `Unknown model "${look}"`);
     });
     const { crowd, orbit } = data.preview;
     crowd.clips.forEach((clip, index) => {

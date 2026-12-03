@@ -175,6 +175,11 @@ const COLORS = {
  */
 const ANISOTROPY = 4;
 
+/** The characters the siege shows: its guards' looks and its captain (not the camp's workers). */
+function siegeCharacters(characters: Characters, skins: Siege['skins']): string[] {
+  return [...characters.guards, skins.captain.character];
+}
+
 type SiegeGuardClips = Siege['skins']['guard']['clips'] | Siege['skins']['captain']['clips'];
 
 /** The models the siege's things wear (`skins` in the data), loaded. */
@@ -532,7 +537,12 @@ export class Siege3DView implements ScreenView {
         logger: deps.logger,
       }),
       loadSkins(deps.game.data.siege.skins),
-      loadCharacterKit(deps.game.data.characters, tier, ANISOTROPY),
+      loadCharacterKit(
+        deps.game.data.characters,
+        tier,
+        ANISOTROPY,
+        siegeCharacters(deps.game.data.characters, deps.game.data.siege.skins),
+      ),
     ]);
     return new Siege3DView(element, deps, physics, hud, skins, kit, renderer, tier);
   }
@@ -550,7 +560,9 @@ export class Siege3DView implements ScreenView {
     // Into the browser's cache: their own loaders fetch them again from there.
     const files = [
       ...(kit ? [kit] : []),
-      ...(characters && tier ? characterFiles(characters, tier) : []),
+      ...(characters && tier
+        ? characterFiles(characters, tier, skins && siegeCharacters(characters, skins))
+        : []),
     ];
     await Promise.all([
       loadPhysics(),
@@ -694,7 +706,12 @@ export class Siege3DView implements ScreenView {
         build,
         this.#kit.tier === tier
           ? this.#kit
-          : loadCharacterKit(this.#deps.game.data.characters, tier, ANISOTROPY),
+          : loadCharacterKit(
+              this.#deps.game.data.characters,
+              tier,
+              ANISOTROPY,
+              siegeCharacters(this.#deps.game.data.characters, this.#deps.game.data.siege.skins),
+            ),
       ]);
       if (kit !== this.#kit) {
         this.#kit.dispose();

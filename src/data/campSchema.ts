@@ -38,6 +38,19 @@ const campPieceSchema = z
     message: 'A piece is a kit node or a model, not both',
   });
 
+/**
+ * Where a station's workers stand and what they do (C1c-2b): the `clip` (a character clip) they
+ * play, and a spot (x, z from the station's middle, or the fields' front) and the way each faces
+ * (degrees, 0 toward +z) for the first worker, the second and so on. A crew bigger than its spots
+ * shows only as many.
+ */
+const campWorkSchema = z.object({
+  clip: id,
+  spots: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1),
+  /** How high they stand (m): the hunting stand's lookout is up on its platform. */
+  y: nonNegative.default(0),
+});
+
 /** A facade letter's pieces: a wall piece, and what goes in it (a window, a door), offset in it. */
 const facadePieceSchema = z.object({
   node: name,
@@ -85,6 +98,8 @@ const buildingBase = {
    * workers; without one, by the front right of its tap box.
    */
   heap: vec3.optional(),
+  /** Where its workers stand, for a station that has workers. */
+  work: campWorkSchema.optional(),
 };
 /**
  * A house's walls and roof. The roof's ridge runs along z (its gables, if it has them, face front
@@ -132,6 +147,8 @@ const outsideBase = {
   props: z.array(campPieceSchema).default([]),
   /** Where its workers' pile shows as a heap (x, y, z from `at`); without one, by its tap box. */
   heap: vec3.optional(),
+  /** Where its workers stand. */
+  work: campWorkSchema.optional(),
 };
 const campOutsideSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -181,6 +198,11 @@ const campTierSchema = z.object({
   /** The canvas's pixels per CSS pixel, at most. */
   pixelRatio: positive,
   antialias: z.boolean(),
+  /** The most workers drawn at each station, and standing idle (each a skinned figure). */
+  workers: z.object({
+    perStation: z.number().int().nonnegative(),
+    idle: z.number().int().nonnegative(),
+  }),
 });
 
 export const campSchema = z.object({
@@ -200,6 +222,14 @@ export const campSchema = z.object({
    * chest). It stands on no plot.
    */
   keep: z.object({ building: id, at: vec2 }),
+  /**
+   * The workers with no station: where they stand idle (x, z, facing in degrees, in the camp),
+   * each playing one of `clips` in turn.
+   */
+  idle: z.object({
+    spots: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1),
+    clips: z.array(id).min(1),
+  }),
   /**
    * The plots inside the walls, each `size` (x, z) round `at`. Each station building is on one; a
    * plot with no `building` is empty (drawn as a staked-out patch, room for the next station).

@@ -57,26 +57,42 @@ function lambert(
   return material;
 }
 
-/** The files `loadCharacterKit` fetches on `tier` (to warm the browser's cache ahead of it). */
-export function characterFiles(characters: Characters, tier: GraphicsTier): string[] {
+/** The models a screen asks for (by id), or every one. */
+function chosen(characters: Characters, only?: readonly string[]): Characters['models'] {
+  return only ? characters.models.filter((model) => only.includes(model.id)) : characters.models;
+}
+
+/**
+ * The files `loadCharacterKit` fetches on `tier` (to warm the browser's cache ahead of it), for
+ * `only` those models (by id) or every one.
+ */
+export function characterFiles(
+  characters: Characters,
+  tier: GraphicsTier,
+  only?: readonly string[],
+): string[] {
   const sizes = characters.tiers[tier].textureSizes;
-  const maps = new Set(characters.models.flatMap((model) => model.maps));
+  const models = chosen(characters, only);
+  const maps = new Set(models.flatMap((model) => model.maps));
   return [
     characters.clipFile,
-    ...characters.models.map((model) => model.files[tier]),
+    ...models.map((model) => model.files[tier]),
     ...[...maps].map((map) => `models/characters/tex-${String(sizes[map] ?? 1024)}/${map}.jpg`),
   ];
 }
 
 /**
  * Loads the characters for `tier`: each one's GLB (its colour maps from the size folder the tier
- * gives them) and the clips. Throws if a clip the data names isn't in the clips GLB.
+ * gives them) and the clips, for `only` those models (by id; the camp its workers, the siege its
+ * guards and captain) or every one. Throws if a clip the data names isn't in the clips GLB.
  */
 export async function loadCharacterKit(
   characters: Characters,
   tier: GraphicsTier,
   anisotropy: number,
+  only?: readonly string[],
 ): Promise<CharacterKit> {
+  const wanted = chosen(characters, only);
   const look = characters.tiers[tier];
   const manager = new THREE.LoadingManager();
   // The GLBs name their images tex/<map>.jpg: each from the folder of the size this tier gives it.
@@ -90,7 +106,7 @@ export async function loadCharacterKit(
   const loader = new GLTFLoader(manager);
   const [clipFile, ...files] = await Promise.all([
     loader.loadAsync(characters.clipFile),
-    ...characters.models.map((model) => loader.loadAsync(model.files[tier])),
+    ...wanted.map((model) => loader.loadAsync(model.files[tier])),
   ]);
   const clips = new Map(clipFile.animations.map((clip) => [clip.name, clip]));
   for (const clip of characters.clips) {
@@ -105,7 +121,7 @@ export async function loadCharacterKit(
   const shared = new Map<string, THREE.MeshLambertMaterial>();
   const geometries = new Set<THREE.BufferGeometry>();
   let bones = 0;
-  characters.models.forEach((model, index) => {
+  wanted.forEach((model, index) => {
     const scene = files[index]?.scene;
     if (!scene) throw new Error(`No scene in ${model.files[tier]}`);
     let count = 0;

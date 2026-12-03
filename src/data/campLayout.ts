@@ -88,6 +88,15 @@ export interface CampKeep {
   chest: { at: Vec3; turn: number };
 }
 
+/** Where a station's workers stand (x, z in the camp, facing in radians) and what they play. */
+export interface CampWork {
+  station: string;
+  clip: string;
+  spots: [number, number, number][];
+  /** How high they stand (m). */
+  y: number;
+}
+
 /** A fire burning in the camp (the fire pit's): where (x, y, z), how big, and whose station it is. */
 export interface CampFire {
   at: Vec3;
@@ -120,6 +129,9 @@ export interface CampLayout {
   taps: CampTap[];
   /** The farm's field's beds (one per farm plot). */
   beds: number;
+  /** Each station's workers' spots, and where the free ones stand idle. */
+  work: CampWork[];
+  idle: [number, number, number][];
   keep: CampKeep;
   fires: CampFire[];
 }
@@ -374,6 +386,21 @@ export function layoutCamp(
   const props: CampPlaced[] = [];
   const taps: CampTap[] = [];
   const fires: CampFire[] = [];
+  const work: CampWork[] = [];
+  /** A station's work spots, from `origin` (its middle; the fields' front) into the camp. */
+  const layWork = (
+    station: string,
+    spec: { clip: string; spots: [number, number, number][]; y: number } | undefined,
+    origin: Vec2,
+  ) => {
+    if (!spec) return;
+    work.push({
+      station,
+      clip: spec.clip,
+      y: spec.y,
+      spots: spec.spots.map(([x, z, turn]) => [origin[0] + x, origin[1] + z, turn * DEG]),
+    });
+  };
   let keep: CampKeep | undefined;
   for (const building of camp.buildings) {
     const at = spots.get(building.id);
@@ -413,6 +440,7 @@ export function layoutCamp(
         },
       };
     }
+    if (building.station) layWork(building.station, building.work, at);
     if (building.station) {
       // The props out front count too: a tap on the bench opens the shed. The sign is over the
       // building itself.
@@ -430,6 +458,7 @@ export function layoutCamp(
   }
   for (const spot of camp.outside) {
     for (const piece of spot.props) props.push(place(piece, spot.at));
+    layWork(spot.station, spot.work, spot.at);
     let min: Vec2;
     let max: Vec2;
     let height: number;
@@ -482,6 +511,8 @@ export function layoutCamp(
     })),
     taps,
     beds: beds ?? camp.outside.find((spot) => spot.kind === 'fields')?.beds ?? 0,
+    work,
+    idle: camp.idle.spots.map(([x, z, turn]) => [x, z, turn * DEG]),
     keep,
     fires,
   };
@@ -583,6 +614,30 @@ export function campProblems(data: GameData): CampProblem[] {
   if (stationIds.has(camp.keep.building)) {
     problem(['keep', 'building'], "The keep must not share a station's id");
   }
+  // Every station with workers has spots for them, and every clip they play is a character's.
+  const clipIds = new Set(data.characters.clips.map((clip) => clip.id));
+  const working = new Set(
+    data.workers.jobs.map((job) =>
+      'plots' in job ? job.plots : data.recipes.find((recipe) => recipe.id === job.recipe)?.station,
+    ),
+  );
+  const spots = [
+    ...camp.buildings.map((building, index) => ({ path: ['buildings', index], spot: building })),
+    ...camp.outside.map((spot, index) => ({ path: ['outside', index], spot })),
+  ];
+  for (const station of working) {
+    if (station && !spots.some(({ spot }) => spot.station === station && spot.work)) {
+      problem(['buildings'], `Station "${station}" has workers but nowhere for them to stand`);
+    }
+  }
+  for (const { path, spot } of spots) {
+    if (spot.work && !clipIds.has(spot.work.clip)) {
+      problem([...path, 'work', 'clip'], `Unknown clip "${spot.work.clip}"`);
+    }
+  }
+  camp.idle.clips.forEach((clip, index) => {
+    if (!clipIds.has(clip)) problem(['idle', 'clips', index], `Unknown clip "${clip}"`);
+  });
   // The farm's field starts with as many beds as the farm has plots at the start.
   const startPlots = data.farming.plots[0]?.count;
   camp.outside.forEach((spot, index) => {
