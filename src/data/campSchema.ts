@@ -426,7 +426,7 @@ export const campSchema = z.object({
       spotGap: nonNegative,
     }),
     timber: z.object({ material: name, tile: positive, band: z.tuple([fraction, fraction]) }),
-    /** The furrows' earth, and the green of what grows in them. */
+    /** The furrows' tint over the trodden dirt's texture, and the green of what grows in them. */
     earth: hexColor,
     crops: hexColor,
   }),

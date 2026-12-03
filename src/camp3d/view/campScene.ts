@@ -184,9 +184,16 @@ export async function buildCampScene(
   const { scene: look3d } = camp;
   const own = {
     dark: new THREE.MeshBasicMaterial({ name: 'dark', color: '#1b1510' }),
-    earth: new THREE.MeshLambertMaterial({ name: 'earth', color: look3d.earth }),
     crops: new THREE.MeshLambertMaterial({ name: 'crops', color: look3d.crops }),
   };
+  // The farm's beds: the trodden dirt's texture (shared with the grounds, so only this material is
+  // ours), tinted darker as tilled soil (Brandon, Dec 3: a flat brown looked wrong by the rest).
+  const soil = groundTextures('troddenDirt');
+  const earth = new THREE.MeshLambertMaterial({
+    name: 'earth',
+    color: look3d.earth,
+    map: soil.map,
+  });
   const tents = new Map<string, THREE.Material>();
   // The chopping stumps, in the woodcutting screen's bark (its texture is shared, so only this
   // material is ours) with an end grain of their own: made with the first stump.
@@ -486,7 +493,7 @@ export async function buildCampScene(
       const fz = (field.min[1] + field.max[1]) / 2;
       for (let index = 0; index < layout.beds; index++) {
         const rz = field.min[1] + row * (index + 0.5);
-        batch.add(own.earth, block([sx, 0.16, row * 0.55], placed([x, 0, rz], 0), { tile: 1 }));
+        batch.add(earth, block([sx, 0.16, row * 0.55], placed([x, 0, rz], 0), { tile: soil.tile }));
         for (let px = -sx / 2 + 0.4; px < sx / 2 - 0.2; px += 0.6) {
           cropAt.push(placed([x + px, 0.22, rz], (index * 7 + px) % Math.PI, 1));
         }
@@ -829,6 +836,7 @@ export async function buildCampScene(
       // stumps' bark.
       for (const used of modelMaterials.values()) used.dispose();
       stumpLook?.bark.dispose();
+      earth.dispose();
       // The grounds' textures are shared too: only their meshes, materials and own masks go.
       for (const mesh of grounds) {
         mesh.geometry.dispose();

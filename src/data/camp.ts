@@ -458,7 +458,7 @@ export const camp = {
     // Kept 4 m from every outside station: about a canopy's reach (a tree stood in the farm).
     trees: { seed: 7, near: 24, far: 70, height: [6, 10], spotGap: 4 },
     timber: { material: 'MI_WoodTrim', tile: 3, band: [0.02, 0.27] },
-    earth: '#6b5136',
+    earth: '#a08468',
     crops: '#5f8f33',
   },
   tiers: {
