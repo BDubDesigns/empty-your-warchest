@@ -9,7 +9,7 @@ vertex colours dropped (the ones that tint kept), window glass dropped, and ever
 at 1024, 512 and 256 px (tex-1024/, tex-512/, tex-256/) so each graphics tier picks its own sizes. The GLB points every image at
 tex/<name>; the view sends each to the folder its tier asks for.
 usage: python3 -I build.py <quaternius-source dir> <the game's public/models/camp dir>"""
-import os, re, subprocess, sys
+import os, re, struct, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench'))
 from gltflib import Builder, Source  # noqa: E402
@@ -37,7 +37,8 @@ PROP_PIECES = [
     'WeaponStand', 'Banner_1', 'Banner_Vertical_1', 'Table_Large', 'Dummy', 'Ladder', 'Bench',
     'Bucket_Wooden_1', 'Stool', 'Bag', 'Barrel_Holder',
     # The props pass (C1c-2b, Dec 2): what makes each station read as itself.
-    'Barrel_Dark', 'Torch_Metal', 'CampfireTripod', 'Shelf_Small_Bottles', 'Potion_1', 'Potion_3', 'Bucket_Metal',
+    'Barrel_Dark', 'Torch_Metal', 'CampfireTripod', 'Shelf_Small', 'Potion_1', 'Potion_2', 'Potion_3',
+    'Potion_5', 'Potion_6', 'Potion_7', 'Bucket_Metal',
     'Pouch_Large', 'Parchment', 'Scroll_1', 'Shield_Wooden', 'Cage_Small', 'Rope_1',
     'FarmCrate_Carrot', 'Hoe_Steel',
 ]
@@ -91,6 +92,22 @@ def colour_only(builder, src):
     builder.material = lambda s, index: material(index)
 
 
+def as_srgb(acc, data):
+    """A tint's red, green and blue as the pack's engines use them: its own shaders multiply the map
+    by the vertex colour read back as sRGB (Godot keeps vertex colours so), which three.js would
+    otherwise take as linear, far darker (the potions' bottles came out black). Alpha as it is."""
+    fmt, top = {5126: ('f', 1.0), 5123: ('H', 65535.0), 5121: ('B', 255.0)}[acc['componentType']]
+    n = {'VEC3': 3, 'VEC4': 4}[acc['type']]
+    values = list(struct.unpack(f'<{len(data) // struct.calcsize(fmt)}{fmt}', data))
+    for i, value in enumerate(values):
+        if i % n == 3:
+            continue
+        linear = value / top
+        srgb = linear * 12.92 if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+        values[i] = srgb * top if fmt == 'f' else round(min(max(srgb, 0), 1) * top)
+    return acc, bytearray(struct.pack(f'<{len(values)}{fmt}', *values))
+
+
 def no_glass(src, prim):
     """Drops window glass (the windows stay open and dark), and vertex colours that aren't tints."""
     material = src.json['materials'][prim['material']].get('name', '') if 'material' in prim else ''
@@ -98,6 +115,8 @@ def no_glass(src, prim):
         return None
     attrs = {k: src.accessor(v) for k, v in prim['attributes'].items()
              if not (k.startswith('COLOR_') and not TINTED(material))}
+    for key in [k for k in attrs if k.startswith('COLOR_')]:
+        attrs[key] = as_srgb(*attrs[key])
     return attrs, (src.accessor(prim['indices']) if 'indices' in prim else None)
 
 

@@ -117,9 +117,15 @@ export const camp = {
         { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.4 },
         { node: 'Cauldron', at: [0, 0.35, 0.6], scale: 1.5 },
         { node: 'Table_Large', at: [0, 0, -1.6], scale: 0.7 },
-        { node: 'Shelf_Small_Bottles', at: [-0.4, 0.57, -1.6], decor: true },
+        // Potions in every colour (Brandon, Dec 3: the kit's shelf of bottles is all dark brown):
+        // a plain shelf with three on top, and four on the table.
+        { node: 'Shelf_Small', at: [-0.4, 0.57, -1.6], decor: true },
+        { node: 'Potion_2', at: [-0.8, 1.2, -1.45], scale: 2 },
+        { node: 'Potion_7', at: [-0.4, 1.2, -1.45], scale: 2 },
+        { node: 'Potion_6', at: [-0.05, 1.2, -1.45], scale: 2 },
         { node: 'Potion_1', at: [0.5, 0.57, -1.5], scale: 2 },
         { node: 'Potion_3', at: [0.75, 0.57, -1.7], scale: 2 },
+        { node: 'Potion_5', at: [0.35, 0.57, -1.8], scale: 2 },
         { node: 'Barrel', at: [1.9, 0, 0.4] },
         { node: 'Bucket_Metal', at: [-1.7, 0, 0.9], decor: true },
       ],
