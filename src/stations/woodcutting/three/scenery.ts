@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { groundMesh } from '../../../app/ground';
 import { scatter, type Placement } from '../../../app/scatter';
-import { barkTextures, barkUvs, drawEndGrain } from '../../../app/woodGrain';
+import { BARK_TINT, barkTextures, barkUvs, drawEndGrain } from '../../../app/woodGrain';
 import { Rng } from '../../../core';
 import type { SceneryPlantKind, WoodcuttingScenery } from '../../../data';
 
@@ -37,8 +37,6 @@ interface ForestSpot extends Spot {
 const TAU = Math.PI * 2;
 /** Plants keep this far (clearing units) off the fence line, so they don't grow through it. */
 const FENCE_CLEAR = 4;
-/** Colour of the split logs' ends and the bark's tint on the woodpile and block. */
-const BARK_TINT = 0xd9c2a6;
 
 export class Scenery {
   readonly group = new THREE.Group();

@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundMesh, groundTextures, wornGround } from '../../app/ground';
 import { loadModel } from '../../app/models';
 import { scatter, type Placement } from '../../app/scatter';
+import { BARK_TINT, barkTextures, barkUvs, drawEndGrain } from '../../app/woodGrain';
 import { textureBytes } from '../../bench/logic/stats';
 import { Batch } from '../../castle/view/batch';
 import { block, drum, tidy, type Skin } from '../../castle/view/stonework';
@@ -151,6 +152,8 @@ export async function buildCampScene(
           name: source.name,
           color: source.color,
           map: source.map,
+          // The props kit's potions, carrots and banners take their colour from their vertices.
+          vertexColors: source.vertexColors,
           side: source.side,
           alphaTest: source.alphaTest,
         }),
@@ -185,6 +188,24 @@ export async function buildCampScene(
     crops: new THREE.MeshLambertMaterial({ name: 'crops', color: look3d.crops }),
   };
   const tents = new Map<string, THREE.Material>();
+  // The chopping stumps, in the woodcutting screen's bark (its texture is shared, so only this
+  // material is ours) with an end grain of their own: made with the first stump.
+  let stumpLook: { bark: THREE.Material; end: THREE.Material } | undefined;
+  const stumpMaterials = () => {
+    if (!stumpLook) {
+      const grain = new THREE.CanvasTexture(drawEndGrain(128, 16, 5));
+      grain.colorSpace = THREE.SRGBColorSpace;
+      stumpLook = {
+        bark: new THREE.MeshLambertMaterial({
+          name: 'stump bark',
+          color: BARK_TINT,
+          map: barkTextures().map,
+        }),
+        end: new THREE.MeshLambertMaterial({ name: 'stump end', map: grain }),
+      };
+    }
+    return stumpLook;
+  };
   const timber = {
     material: material(look3d.timber.material),
     skin: { tile: look3d.timber.tile, band: look3d.timber.band } satisfies Skin,
@@ -257,6 +278,24 @@ export async function buildCampScene(
     if (piece.decor && !look.decor) return;
     if (piece.node !== undefined) {
       put(piece.node, placed(piece.at, piece.turn, piece.scale));
+      return;
+    }
+    if (piece.stump !== undefined) {
+      // Bark round the side, flaring a little at its foot, and end grain on top.
+      const radius = piece.stump * piece.scale;
+      const height = (piece.height ?? radius * 2) * piece.scale;
+      const look = stumpMaterials();
+      const matrix = placed(piece.at, piece.turn);
+      const side = new THREE.CylinderGeometry(radius, radius * 1.08, height, 16, 1, true);
+      barkUvs(side, radius, height, 0, Math.PI * 2);
+      side.translate(0, height / 2, 0);
+      const top = new THREE.CircleGeometry(radius, 16)
+        .rotateX(-Math.PI / 2)
+        .translate(0, height, 0);
+      batch.add(look.bark, tidy(side).applyMatrix4(matrix));
+      batch.add(look.end, tidy(top).applyMatrix4(matrix));
+      side.dispose();
+      top.dispose();
       return;
     }
     if (piece.model === undefined) return;
@@ -704,6 +743,7 @@ export async function buildCampScene(
     ...materials.values(),
     ...Object.values(own),
     ...tents.values(),
+    ...(stumpLook ? [stumpLook.end] : []),
   ]);
   const MB = 1024 * 1024;
   const round = (bytes: number) => Math.round((bytes / MB) * 10) / 10;
@@ -766,8 +806,10 @@ export async function buildCampScene(
         for (const texture of texturesOf(used)) texture.dispose();
         used.dispose();
       }
-      // The models' textures are shared with the stations' screens: only our copies go.
+      // The models' textures are shared with the stations' screens: only our copies go. So is the
+      // stumps' bark.
       for (const used of modelMaterials.values()) used.dispose();
+      stumpLook?.bark.dispose();
       // The grounds' textures are shared too: only their meshes, materials and own masks go.
       for (const mesh of grounds) {
         mesh.geometry.dispose();

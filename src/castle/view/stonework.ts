@@ -13,7 +13,10 @@ export interface Skin {
   band?: readonly [number, number] | undefined;
 }
 
-/** Only position, normal and uv, indexed: what every merged piece has. */
+/**
+ * Only position, normal and uv, indexed: what every merged piece has. And colour, if it has some:
+ * the camp's tinted props (every piece in their materials has it, so they still merge).
+ */
 export function tidy(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
   const position = geometry.getAttribute('position');
@@ -25,6 +28,8 @@ export function tidy(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
     'uv',
     uv ? uv.clone() : new THREE.BufferAttribute(new Float32Array(position.count * 2), 2),
   );
+  const color = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+  if (color) out.setAttribute('color', color.clone());
   const index = geometry.getIndex();
   if (index) {
     out.setIndex(index.clone());

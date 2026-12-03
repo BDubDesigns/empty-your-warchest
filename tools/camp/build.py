@@ -4,9 +4,9 @@ MegaKit's workbench, cauldron, fire pit and the camp's other props. One GLB hold
 named node; the camp's layout (src/data/camp.ts) says where each goes, and the view merges them into
 one mesh per material (and draws the repeats, like the palisade's stakes, as instances). Built the
 way the siege castle's kit is (tools/castle/build.py), so the camp looks like the castles you attack:
-colour maps only (normal, roughness and ORM maps dropped), the kits' vertex colours and extra UV
-sets dropped, window glass dropped, and every colour map saved at 1024, 512 and 256 px (tex-1024/,
-tex-512/, tex-256/) so each graphics tier picks its own sizes. The GLB points every image at
+colour maps only (normal, roughness and ORM maps dropped), the kits' extra UV sets and their mask
+vertex colours dropped (the ones that tint kept), window glass dropped, and every colour map saved
+at 1024, 512 and 256 px (tex-1024/, tex-512/, tex-256/) so each graphics tier picks its own sizes. The GLB points every image at
 tex/<name>; the view sends each to the folder its tier asks for.
 usage: python3 -I build.py <quaternius-source dir> <the game's public/models/camp dir>"""
 import os, re, subprocess, sys
@@ -42,8 +42,12 @@ PROP_PIECES = [
     'FarmCrate_Carrot', 'Hoe_Steel',
 ]
 SIZES = (1024, 512, 256)
-# The kits' shader masks (vertex colours, extra UV sets): three.js would tint the models with them.
-DROP = lambda name: name.startswith('COLOR_') or re.match(r'TEXCOORD_[1-9]', name) is not None
+# The kits' extra UV sets (shader masks) go. So do their vertex colours, which are masks too
+# (three.js would tint the models with them), except on the materials they really colour: the
+# props kit's *_Vertex materials (potions, carrots, bottles) and its banners' cloth, whose maps are
+# grey and take their colour from the vertices (they came out grey without them).
+DROP = lambda name: re.match(r'TEXCOORD_[1-9]', name) is not None
+TINTED = lambda material: material.endswith('_Vertex') or material == 'MI_Banner'
 
 colour_maps = {}  # output name -> (source path, keeps its alpha)
 
@@ -88,10 +92,12 @@ def colour_only(builder, src):
 
 
 def no_glass(src, prim):
-    """Drops window glass: the windows stay open and dark."""
-    if 'material' in prim and src.json['materials'][prim['material']].get('name') == 'MI_WindowGlass':
+    """Drops window glass (the windows stay open and dark), and vertex colours that aren't tints."""
+    material = src.json['materials'][prim['material']].get('name', '') if 'material' in prim else ''
+    if material == 'MI_WindowGlass':
         return None
-    attrs = {k: src.accessor(v) for k, v in prim['attributes'].items()}
+    attrs = {k: src.accessor(v) for k, v in prim['attributes'].items()
+             if not (k.startswith('COLOR_') and not TINTED(material))}
     return attrs, (src.accessor(prim['indices']) if 'indices' in prim else None)
 
 

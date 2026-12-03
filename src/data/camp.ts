@@ -12,10 +12,8 @@ export const camp = {
   chest: { x: 0.73, y: 0.715 },
 
   kit: 'models/camp/kit.glb',
-  models: {
-    stump: 'models/kenney/stump_round.glb',
-    axe: 'models/kenney/tool-axe.glb',
-  },
+  // Model files the camp places (none now: the stumps are drawn, and the workers carry the axes).
+  models: {},
   // A plain wall module, a window and a door, for each wall family.
   wallKits: {
     plank: {
@@ -85,8 +83,8 @@ export const camp = {
       ],
     },
     {
-      // The Chopping block (Splitting): a plank woodshed, the chopping stump out front with its axe
-      // and the logs waiting to be split (Brandon, Dec 1: the shed matches splitting on a stump).
+      // The Chopping block (Splitting): a plank woodshed, the chopping stump out front and the logs
+      // waiting to be split (Brandon, Dec 1: the shed matches splitting on a stump).
       id: 'woodshed',
       name: 'Woodshed',
       station: 'workbench',
@@ -98,8 +96,7 @@ export const camp = {
       roof: { node: 'Roof_RoundTiles_4x4', overhang: 0.35 },
       // The stump on the lane side, where the hut in front doesn't hide it.
       props: [
-        { model: 'stump', at: [2.7, 0, 1.4], height: 0.7 },
-        { model: 'axe', at: [2.8, 0.7, 1.4], turn: 30, height: 0.9 },
+        { stump: 0.32, at: [2.7, 0, 1.4], height: 0.6 },
         { node: 'Crate_Wooden', at: [-2.6, 0, 2.5], turn: 15, decor: true },
       ],
       // The staves the workers split, by the stump.
@@ -249,10 +246,7 @@ export const camp = {
       tap: [6, 6, 5],
       // Up the left of the path, from beside the gate to past the hunting stand.
       woods: { at: [-11, 28], size: [12, 18], clear: 3.2 },
-      props: [
-        { model: 'stump', height: 0.6 },
-        { model: 'axe', at: [0.1, 0.6, 0], turn: 30, height: 0.9 },
-      ],
+      props: [{ stump: 0.3, height: 0.55 }],
       heap: [1.8, 0, 0.9],
     },
     {

@@ -200,6 +200,9 @@ export function drawSplitGrain(
  */
 export const STAVE_LENGTH = 1.05;
 
+/** Colour of the split logs' ends and the bark's tint on the woodpiles and chopping blocks. */
+export const BARK_TINT = 0xd9c2a6;
+
 /** World units one tile of the bark texture covers, round the log and up it. */
 export const BARK_TILE = 1.4;
 

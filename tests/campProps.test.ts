@@ -74,6 +74,10 @@ function footprint(piece: CampPlaced): { min: [number, number]; max: [number, nu
   } else if (piece.model !== undefined) {
     box = models[piece.model];
     if (box && piece.height !== undefined) scale *= piece.height / (box.max[1] - box.min[1]);
+  } else if (piece.stump !== undefined) {
+    // Its foot flares 8% wider than its top.
+    const r = piece.stump * 1.08;
+    box = { min: [-r, 0, -r], max: [r, piece.height ?? 0, r] };
   }
   if (!box) throw new Error(`No size for ${piece.node ?? piece.model ?? '?'}`);
   const cos = Math.cos(piece.turn);
