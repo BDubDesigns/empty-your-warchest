@@ -15,6 +15,8 @@ const DEG = Math.PI / 180;
 export interface CampPlaced {
   node?: string;
   model?: string;
+  /** A chopping stump's radius (m); its height is `height`. */
+  stump?: number;
   at: Vec3;
   turn: number;
   scale: number;
@@ -154,6 +156,7 @@ function place(piece: CampPiece, origin: Vec2, decorDefault = false): CampPlaced
   };
   if (piece.node !== undefined) placed.node = piece.node;
   if (piece.model !== undefined) placed.model = piece.model;
+  if (piece.stump !== undefined) placed.stump = piece.stump;
   if (piece.height !== undefined) placed.height = piece.height;
   return placed;
 }

@@ -19,23 +19,30 @@ const size2 = z.tuple([positive, positive]);
 export const campSpotSchema = z.object({ x: fraction, y: fraction });
 
 /**
- * A piece set down in the camp: a kit piece (`node`, a node of the camp's kit) or a model file
- * (`model`, a key of `models`), at `at` from what it belongs to (a building's plot, or an outside
+ * A piece set down in the camp: a kit piece (`node`, a node of the camp's kit), a model file
+ * (`model`, a key of `models`) or a chopping stump (`stump`: its radius, m, and `height`; drawn in
+ * the woodcutting screen's bark and end grain, as its chopping block is), at `at` from what it belongs to (a building's plot, or an outside
  * spot), turned `turn` degrees and scaled `scale`. `decor` pieces are left out on the Low tier.
  */
 const campPieceSchema = z
   .object({
     node: name.optional(),
     model: id.optional(),
+    stump: positive.optional(),
     at: vec3.default([0, 0, 0]),
     turn: z.number().default(0),
     scale: positive.default(1),
-    /** A model's height (m), when it's a model file (they come in their own sizes). */
+    /** A model's height (m), when it's a model file (they come in their own sizes), or a stump's. */
     height: positive.optional(),
     decor: z.boolean().default(false),
   })
-  .refine((piece) => (piece.node === undefined) !== (piece.model === undefined), {
-    message: 'A piece is a kit node or a model, not both',
+  .refine(
+    (piece) =>
+      [piece.node, piece.model, piece.stump].filter((kind) => kind !== undefined).length === 1,
+    { message: 'A piece is one of a kit node, a model or a stump' },
+  )
+  .refine((piece) => piece.stump === undefined || piece.height !== undefined, {
+    message: 'A stump needs its height',
   });
 
 /**
