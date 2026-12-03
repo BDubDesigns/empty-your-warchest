@@ -34,13 +34,22 @@
     visibility 0s;
 }
 
-/* A pour under way: every bubble out of the way till it's in. */
-.camp3d-bubbles[data-pouring='true'] {
+/* A pour under way, or a flight between the views: every bubble out of the way till it's done. */
+.camp3d-bubbles[data-pouring='true'],
+.camp3d-bubbles[data-flying='true'] {
   visibility: hidden;
   opacity: 0;
   transition:
     opacity var(--motion-base) ease-out,
     visibility 0s var(--motion-base);
+}
+
+/* Off taps at once, not once faded, and for the rest of a tap that skipped a flight: its click
+ * landed on the bubble that had come under the finger (the gate's, collecting every outside pile). */
+.camp3d-bubbles[data-pouring='true'] .camp3d-bubble,
+.camp3d-bubbles[data-flying='true'] .camp3d-bubble,
+.camp3d-bubbles[data-inert='true'] .camp3d-bubble {
+  pointer-events: none;
 }
 
 .camp3d-bubble {
@@ -94,5 +103,17 @@
 }
 
 .camp3d-collect-all[hidden] {
+  display: none;
+}
+
+/* Back inside the walls, top left, while the camera's past them (the kit's button). */
+.camp3d-home {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--safe-top) + var(--hud-gap));
+  left: calc(var(--safe-left) + var(--hud-gap));
+}
+
+.camp3d-home[hidden] {
   display: none;
 }

@@ -1,9 +1,9 @@
 import { aimPost, cssPx, setBubble, tokens, uiBubble, type Bubble } from '../../app/ui';
 import type { Game } from '../../core';
-import type { CampTap } from '../../data';
 import { collectLabel } from '../logic/card';
 import type { ScreenBox } from '../logic/pick';
 import { stackAlongEdges, type StackItem } from '../logic/signStack';
+import { mergePiles } from '../logic/views';
 
 // The castle camp's pile bubbles (C1c): over a building whose workers have made something, a small
 // round kit bubble (src/app/ui/bubble.ts), 🧺 and the pile's count, that collects it when tapped.
@@ -12,13 +12,22 @@ import { stackAlongEdges, type StackItem } from '../logic/signStack';
 // of its building is, its tail turned to point at the building, and stacked along an edge rather
 // than overlapping there. Only the bubbles take taps; the layer round them passes them to the
 // canvas. While a pour plays they all fade out, whichever was tapped, so the pour is all that moves;
-// the piles still waiting come back once it's in (Brandon, Dec 1).
+// the piles still waiting come back once it's in (Brandon, Dec 1). They fade out during a flight
+// between the views too. A bubble may stand for several stations: inside the walls, the gate's
+// stands for every outside station's pile (C1c-2, Brandon, Dec 2). Only the shown ones' are up.
 
 /** Where a point in the scene is on the screen (CSS px in the canvas), if it's in front. */
 export type Project = (at: readonly [number, number, number]) => [number, number] | undefined;
 
+/** What a bubble stands for: its key (a station's id, or the gate's), where it hangs, whose piles. */
+export interface BubbleSpot {
+  key: string;
+  sign: readonly [number, number, number];
+  stations: readonly string[];
+}
+
 interface StationBubble {
-  tap: CampTap;
+  spot: BubbleSpot;
   bubble: Bubble;
 }
 
@@ -28,12 +37,14 @@ export class CampBubbles {
   readonly #bubbles: StationBubble[];
   /** What's fixed on the screen over the bubbles, that they keep clear of. */
   readonly #avoid: readonly HTMLElement[];
+  /** The keys whose bubbles may show (the view's). */
+  #shown: ReadonlySet<string> = new Set();
 
   constructor(
     parent: HTMLElement,
     game: Game,
-    taps: readonly CampTap[],
-    actions: { collect: (station: string) => void; down: () => void },
+    spots: readonly BubbleSpot[],
+    actions: { collect: (key: string) => void; down: () => void },
     avoid: readonly HTMLElement[] = [],
   ) {
     this.#game = game;
@@ -41,32 +52,38 @@ export class CampBubbles {
     this.#layer = document.createElement('div');
     this.#layer.className = 'camp3d-bubbles';
     this.#layer.dataset.pouring = 'false';
-    this.#bubbles = taps.map((tap) => {
+    this.#layer.dataset.flying = 'false';
+    this.#bubbles = spots.map((spot) => {
       const bubble = uiBubble({
         className: 'camp3d-bubble',
         onDown: actions.down,
         onTap: () => {
-          actions.collect(tap.station);
+          actions.collect(spot.key);
         },
       });
-      bubble.root.dataset.station = tap.station;
+      bubble.root.dataset.station = spot.key;
       bubble.root.hidden = true;
       this.#layer.append(bubble.root);
-      return { tap, bubble };
+      return { spot, bubble };
     });
     parent.append(this.#layer);
   }
 
+  /** Which bubbles the view shows (by key); the rest stay down. Placed again on the next refresh. */
+  set shown(keys: ReadonlySet<string>) {
+    this.#shown = keys;
+  }
+
   /**
-   * Shows a bubble over each station with a pile (its count, what it says aloud), and none over
+   * Shows a bubble over each shown spot with a pile (its count, what it says aloud), and none over
    * the rest. Returns whether any changed (they must be placed again).
    */
   refresh(): boolean {
     const game = this.#game;
     let changed = false;
-    for (const { tap, bubble } of this.#bubbles) {
-      const pile = game.pile(tap.station);
-      const has = pile.some((stack) => stack.count > 0);
+    for (const { spot, bubble } of this.#bubbles) {
+      const pile = mergePiles(spot.stations.map((station) => game.pile(station)));
+      const has = this.#shown.has(spot.key) && pile.some((stack) => stack.count > 0);
       // For the tests: the pile's count, set with the bubble.
       bubble.root.dataset.pile = String(pile.reduce((sum, stack) => sum + stack.count, 0));
       if (bubble.root.dataset.shown !== String(has)) {
@@ -96,10 +113,10 @@ export class CampBubbles {
     const edge = cssPx(this.#layer, '--hud-gap', tokens.space.hud);
     const placed: { bubble: Bubble; at: [number, number]; box: ScreenBox; item: StackItem }[] = [];
     let gap: number = tokens.space[1];
-    for (const { tap, bubble } of this.#bubbles) {
+    for (const { spot, bubble } of this.#bubbles) {
       if (bubble.root.dataset.shown !== 'true') continue;
-      const at = project(tap.sign);
-      const box = boxes.find((one) => one.station === tap.station);
+      const at = project(spot.sign);
+      const box = boxes.find((one) => one.station === spot.key);
       const off =
         !at || !box || box.right < 0 || box.left > width || box.bottom < 0 || box.top > height;
       bubble.root.hidden = off;
@@ -159,6 +176,16 @@ export class CampBubbles {
   /** Fades every bubble out (and off taps) while a pour plays, and back once it's in. */
   set pouring(pouring: boolean) {
     this.#layer.dataset.pouring = String(pouring);
+  }
+
+  /** Takes every bubble off taps (still shown), for the rest of a tap that skipped a flight. */
+  set inert(inert: boolean) {
+    this.#layer.dataset.inert = String(inert);
+  }
+
+  /** Fades every bubble out while the camera flies between the views, and back once it's there. */
+  set flying(flying: boolean) {
+    this.#layer.dataset.flying = String(flying);
   }
 
   dispose(): void {

@@ -260,6 +260,14 @@ export const campSchema = z.object({
       wheel: z.number().gt(0).lt(1),
       loosen: z.number().min(0).max(1.5),
     }),
+    /**
+     * The view past the walls (C1c-2), where the outside stations are: a tap on the gate flies
+     * there, looking at `start` and panning within `pan`, as `start` and `pan` above are the view
+     * inside the walls. Back (or the gate again) flies home. A flight takes `seconds`; a tap skips
+     * it.
+     */
+    outside: z.object({ start: vec2, pan: z.object({ min: vec2, max: vec2 }) }),
+    fly: z.object({ seconds: positive }),
   }),
   /**
    * The sign over each station: `lift` m over its tap box's top. Shut, it says the station's name

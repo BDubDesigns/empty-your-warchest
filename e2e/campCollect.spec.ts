@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { skills } from '../src/data/skills';
-import { tapBoxOnScreen } from './campVisits';
+import { flyThroughGate, tapBoxOnScreen } from './campVisits';
 
 // The castle camp's workers (C1c): a bubble over each station with a pile pours it into the
 // warchest when tapped; Collect all (under the warchest's button) takes every pile at once; a
@@ -66,15 +66,17 @@ test("a pile's bubble pours it into the warchest, exactly", async ({ page }) => 
   const bubble = page.locator('.camp3d-bubble[data-station="workbench"]');
   await expect(bubble).toHaveAttribute('data-pile', String(total(pile)));
   await expect(bubble).toHaveAttribute('aria-label', /^Collect /);
-  const other = page.locator('.camp3d-bubble[data-station="tree_line"]');
+  // Inside the walls, the outside stations' piles wait in one bubble, on the gate.
+  const other = page.locator('.camp3d-bubble[data-station="gate"]');
   await expect(other).toBeVisible();
+  await expect(page.locator('.camp3d-bubble[data-station="tree_line"]')).toBeHidden();
   // While it pours, every bubble is out of the way; the piles still waiting come back once it's in.
   // The pour can be over before a check comes round (CI draws slowly), so the page notes, every
   // frame, whether the other bubble was hidden while the pour went on.
   await page.evaluate(() => {
     const camp = document.querySelector<HTMLElement>('#screen-camp3d');
     const layer = camp?.querySelector<HTMLElement>('.camp3d-bubbles');
-    const other = camp?.querySelector<HTMLElement>('.camp3d-bubble[data-station="tree_line"]');
+    const other = camp?.querySelector<HTMLElement>('.camp3d-bubble[data-station="gate"]');
     const seen = { pouring: false, hidden: false };
     (window as unknown as { seen: typeof seen }).seen = seen;
     const look = () => {
@@ -103,6 +105,66 @@ test("a pile's bubble pours it into the warchest, exactly", async ({ page }) => 
   await expect(bubble).toHaveAttribute('data-pile', '0');
   await expect(bubble).toBeHidden();
   expect(total(after.work.piles.tree_line)).toBe(total(before.work.piles.tree_line));
+  expect(errors).toEqual([]);
+});
+
+test('the gate flies out to the outside stations and home, and its bubble pours their piles in', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  await campWithPiles(page, errors);
+  const camp = page.locator('#screen-camp3d');
+  const outside = ['tree_line', 'hunting_stand', 'farm'];
+  const home = page.getByRole('button', { name: 'Back inside the walls' });
+  await expect(camp).toHaveAttribute('data-view', 'inside');
+  await expect(home).toBeHidden();
+
+  // Out: the outside stations' taps and bubbles, none of the inside ones', and Back inside.
+  await flyThroughGate(page, 'outside');
+  await expect(home).toBeVisible();
+  const taps = () =>
+    camp
+      .getAttribute('data-taps')
+      .then((json) =>
+        (JSON.parse(json ?? '[]') as { station: string }[]).map((box) => box.station),
+      );
+  expect(await taps()).toEqual(expect.arrayContaining(outside));
+  expect(await taps()).not.toContain('workbench');
+  await expect(page.locator('.camp3d-bubble[data-station="tree_line"]')).toBeVisible();
+  await expect(page.locator('.camp3d-bubble[data-station="workbench"]')).toBeHidden();
+  // The gate's bubble is the inside view's stand-in for these: out here they have their own.
+  await expect(page.locator('.camp3d-bubble[data-station="gate"]')).toBeHidden();
+
+  // Home by Back; a tap mid-flight lands it at once. On bare grass (the woods' corner, the
+  // tree line's own taps out of the inside view), as in software drawing the flight can land
+  // before the tap comes, which then mustn't hit a bubble or a building.
+  await home.tap();
+  await expect(camp).toHaveAttribute('data-view', 'flying');
+  const canvas = await camp.locator('canvas').boundingBox();
+  if (!canvas) throw new Error('No camp canvas');
+  await page.touchscreen.tap(canvas.x + 30, canvas.y + canvas.height * 0.85);
+  await expect(camp).toHaveAttribute('data-view', 'inside');
+  await expect(home).toBeHidden();
+  expect(await taps()).toContain('workbench');
+  expect(await taps()).not.toContain('tree_line');
+
+  // The gate's bubble takes every outside pile, and no inside one.
+  const before = await saved(page);
+  const waiting = outside.reduce((sum, station) => sum + total(before.work.piles[station]), 0);
+  expect(waiting).toBeGreaterThan(0);
+  const gate = page.locator('.camp3d-bubble[data-station="gate"]');
+  await expect(gate).toHaveAttribute('data-pile', String(waiting));
+  await gate.tap();
+  await expect
+    .poll(async () => {
+      const piles = (await saved(page)).work.piles;
+      return outside.map((station) => total(piles[station]));
+    })
+    .toEqual(outside.map(() => 0));
+  const after = await saved(page);
+  expect(total(after.work.piles.workbench)).toBe(total(before.work.piles.workbench));
+  expect(total(after.inventory)).toBe(total(before.inventory) + waiting);
   expect(errors).toEqual([]);
 });
 

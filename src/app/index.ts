@@ -210,6 +210,8 @@ export async function startApp(): Promise<void> {
   // round), and the phone's back, which at the camp asks about leaving the game.
   const phoneBack = new PhoneBack(window.history, (away) => {
     if (away) leaveGuard.phoneBack(backButton.action);
+    // Past the walls in the 3D camp, the way back is home through the gate, not out of the game.
+    else if (!leaveGuard.asking && camp3d?.goHome()) return;
     else leaveGuard.campBack();
   });
   let pausedScreen: ScreenId | undefined;

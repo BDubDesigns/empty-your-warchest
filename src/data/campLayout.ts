@@ -88,6 +88,9 @@ export interface CampKeep {
   chest: { at: Vec3; turn: number };
 }
 
+/** The gate's key among the camp's tap boxes and bubbles, beside the stations' ids and the keep's. */
+export const CAMP_GATE = 'gate';
+
 /** A fire burning in the camp (the fire pit's): where (x, y, z), and whose station it is. */
 export interface CampFire {
   at: Vec3;
@@ -112,8 +115,17 @@ export interface CampLayout {
   tents: LaidTent[];
   props: CampPlaced[];
   stakes: Stake[];
-  /** The gate: its towers, and its leaves' hinges (x, z) and which way each swings (-1 left). */
-  gate: { towers: LaidHouse[]; hinges: { at: Vec2; side: -1 | 1 }[]; z: number };
+  /**
+   * The gate: its towers, and its leaves' hinges (x, z) and which way each swings (-1 left). `tap`
+   * is its tap box (both towers and the way between), which flies the camera out past the walls,
+   * with the outside stations' bubble over it.
+   */
+  gate: {
+    towers: LaidHouse[];
+    hinges: { at: Vec2; side: -1 | 1 }[];
+    z: number;
+    tap: { min: Vec2; max: Vec2; height: number; sign: Vec3 };
+  };
   plots: { id: string; min: Vec2; max: Vec2; empty: boolean }[];
   taps: CampTap[];
   keep: CampKeep;
@@ -409,6 +421,15 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
   const { middle, halfSize, gate } = camp.palisade;
   const gateZ = middle[1] + halfSize[1];
   const towerX = gate.width / 2 + (gate.tower.modules[0] * camp.module) / 2;
+  const towerHalf: Vec2 = [
+    (gate.tower.modules[0] * camp.module) / 2,
+    (gate.tower.modules[1] * camp.module) / 2,
+  ];
+  const gateMin: Vec2 = [middle[0] - towerX - towerHalf[0], gateZ - towerHalf[1]];
+  const gateMax: Vec2 = [middle[0] + towerX + towerHalf[0], gateZ + towerHalf[1]];
+  // As tall as a house's box: its storeys, and some of its roof.
+  const gateHeight =
+    gate.tower.storeys * camp.storey + camp.module * Math.min(...gate.tower.modules) * 0.6;
   return {
     houses,
     tents,
@@ -424,6 +445,12 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
         { at: [middle[0] + gate.width / 2, gateZ], side: 1 },
       ],
       z: gateZ,
+      tap: {
+        min: gateMin,
+        max: gateMax,
+        height: gateHeight,
+        sign: signOver(camp, gateMin, gateMax, gateHeight),
+      },
     },
     plots: camp.plots.map((plot) => ({
       id: plot.id,
@@ -532,6 +559,10 @@ export function campProblems(data: GameData): CampProblem[] {
   // Its taps share the stations' (its box and sign go by its building's id).
   if (stationIds.has(camp.keep.building)) {
     problem(['keep', 'building'], "The keep must not share a station's id");
+  }
+  // The gate's tap box and bubble go by its own key among the stations'.
+  if (stationIds.has(CAMP_GATE) || camp.keep.building === CAMP_GATE) {
+    problem(['palisade', 'gate'], `No station or keep may be called "${CAMP_GATE}"`);
   }
   // Every item can fly into the chest and sit in a heap.
   for (const item of data.items) {
@@ -654,17 +685,25 @@ export function campProblems(data: GameData): CampProblem[] {
       problem(['paths', index, 'points', 0], 'A path starts at the gate');
     }
   });
-  const { pan, start } = camp.camera;
-  if (pan.min[0] > pan.max[0] || pan.min[1] > pan.max[1]) {
-    problem(['camera', 'pan'], 'min must not be more than max');
-  }
-  if (
-    start[0] < pan.min[0] ||
-    start[0] > pan.max[0] ||
-    start[1] < pan.min[1] ||
-    start[1] > pan.max[1]
-  ) {
-    problem(['camera', 'start'], 'Must be inside pan');
+  // Each view's start inside its own pan: inside the walls, and past them.
+  type Pair = readonly [number, number];
+  type View = { start: Pair; pan: { min: Pair; max: Pair } };
+  const views: [(string | number)[], View][] = [
+    [['camera'], camp.camera],
+    [['camera', 'outside'], camp.camera.outside],
+  ];
+  for (const [path, { pan, start }] of views) {
+    if (pan.min[0] > pan.max[0] || pan.min[1] > pan.max[1]) {
+      problem([...path, 'pan'], 'min must not be more than max');
+    }
+    if (
+      start[0] < pan.min[0] ||
+      start[0] > pan.max[0] ||
+      start[1] < pan.min[1] ||
+      start[1] > pan.max[1]
+    ) {
+      problem([...path, 'start'], 'Must be inside pan');
+    }
   }
   if (layout && layout.stakes.length === 0) problem(['palisade'], 'No stakes');
   return problems;

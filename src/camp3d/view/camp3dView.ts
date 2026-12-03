@@ -38,16 +38,20 @@ import { CampBubbles } from './bubbles';
 import { CampCard } from './card';
 import { CampSelection } from './selection';
 import { collectAllShown } from '../logic/card';
+import { flightAt, GATE, outsideStations, shownIn, viewRules, type CampView } from '../logic/views';
 import './camp3d.css';
 
-// The castle camp (C1, the default camp since Dec 2; Debug → Camp still has the old 2D): the diorama of your castle,
-// seen from above the gate. A one-finger drag pans it (the ground under the finger stays under it)
-// and a fling glides on; two fingers pinch to zoom (a mouse wheel too), round the point between
-// them, from the whole camp in to one building. The pan's clamp loosens as it zooms in, so the
-// camp is never lost. A tap on a building, or on its sign, opens its station. A line at the
-// bottom says what it costs to draw (the tier, frames a second, draw calls, triangles), and it's
-// logged: `camp3d.load` once built, `camp3d.frames` every few hundred frames and on leaving,
-// `camp3d.zoom` when a pinch or wheel settles.
+// The castle camp (C1, the default camp since Dec 2; Debug → Camp still has the old 2D): the
+// diorama of your castle, seen from above the gate. A one-finger drag pans it (the ground under the
+// finger stays under it) and a fling glides on; two fingers pinch to zoom (a mouse wheel too), round
+// the point between them, from the whole camp in to one building. The pan's clamp loosens as it
+// zooms in, so the camp is never lost. A tap on a building raises its card. The gate flies the
+// camera out past the walls to the outside stations (C1c-2), and Back inside (or the phone's back,
+// or the gate again) flies it home: each view has its own pan, a tap mid-flight skips it, and
+// leaving an outside station comes back to that view. A line at the bottom says what it costs to
+// draw (the tier, frames a second, draw calls, triangles), and it's logged: `camp3d.load` once
+// built, `camp3d.frames` every few hundred frames and on leaving, `camp3d.zoom` when a pinch or
+// wheel settles, `camp3d.fly` and `camp3d.flySkip` for the flights.
 
 export interface Camp3DDeps {
   game: Game;
@@ -81,6 +85,9 @@ const READOUT_MS = 500;
 const FLING_WINDOW = 0.1;
 /** Slower than this (m/s), a glide stops. */
 const GLIDE_STOP = 0.05;
+
+/** How long a flight-skipping tap keeps the bubbles off taps, if its click never comes (ms). */
+const SKIP_HOLD_MS = 600;
 
 /** A box nowhere near the screen (CSS px). */
 const OFF_SCREEN = { left: -1e6, top: -1e6, right: -1e6, bottom: -1e6 };
@@ -139,6 +146,13 @@ export class Camp3DView implements ScreenView {
       }
     | undefined;
   #glide: Vec2 = [0, 0];
+  /** Which view it's in (or flying to), and the flight under way, if any. */
+  #view: CampView = 'inside';
+  #flight:
+    | { from: { target: Vec2; zoom: number }; to: { target: Vec2; zoom: number }; t: number }
+    | undefined;
+  readonly #outside: ReadonlySet<string>;
+  readonly #homeButton: HTMLButtonElement;
   /** Where a tap (no pan, one finger) let go, until its click opens what's there. */
   #tapAt: [number, number] | undefined;
   /** The camera the bubbles and the element's tap boxes were last placed for. */
@@ -153,6 +167,7 @@ export class Camp3DView implements ScreenView {
     this.#deps = deps;
     const camp = deps.game.data.camp;
     this.#tier = deps.graphics.tier;
+    this.#outside = outsideStations(deps.game.data);
     const look = camp.tiers[this.#tier];
     this.#target = [...camp.camera.start];
     this.#renderer = new THREE.WebGLRenderer({ antialias: look.antialias });
@@ -193,7 +208,21 @@ export class Camp3DView implements ScreenView {
     const corner = document.createElement('div');
     corner.className = 'camp3d-chest';
     corner.append(this.#chestButton, this.#collectAllButton);
-    element.append(this.#renderer.domElement, this.#stats, corner);
+    // Past the walls: home through the gate, top left, where the stations' Back to camp is.
+    this.#homeButton = uiButton('Back inside', {
+      variant: 'secondary',
+      size: 'sm',
+      className: 'camp3d-home',
+      ariaLabel: 'Back inside the walls',
+      onDown: () => {
+        this.#sfx.unlock();
+      },
+      onTap: () => {
+        if (this.#running) this.#fly('inside', 'button');
+      },
+    });
+    this.#homeButton.hidden = true;
+    element.append(this.#renderer.domElement, this.#stats, corner, this.#homeButton);
     // The card for the building tapped, at the bottom.
     this.#card = new CampCard(element, deps.game, deps.farmNow, {
       collect: (station) => {
@@ -226,6 +255,7 @@ export class Camp3DView implements ScreenView {
     });
     this.#sfx.load(SOUNDS);
     element.dataset.state = 'loading';
+    element.dataset.view = this.#view;
     element.addEventListener('pointerdown', () => {
       this.#sfx.unlock();
     });
@@ -277,6 +307,7 @@ export class Camp3DView implements ScreenView {
     this.#gesture = undefined;
     this.#tapAt = undefined;
     this.#glide = [0, 0];
+    this.#landFlight();
     this.#zoomGoal = this.#zoom;
     this.#zoomAnchor = undefined;
     this.#collect?.settle();
@@ -344,6 +375,19 @@ export class Camp3DView implements ScreenView {
     return items;
   }
 
+  /** The gate's bubble: every outside station's pile, poured in over the gate one after another. */
+  #collectOutside(): void {
+    const { game, logger } = this.#deps;
+    const stagger = game.data.camp.collect.allStagger;
+    const stations: string[] = [];
+    for (const station of this.#outside) {
+      if (!game.pile(station).some((stack) => stack.count > 0)) continue;
+      this.#collectPile(station, stations.length * stagger, true);
+      stations.push(station);
+    }
+    logger.log('camp3d.collectGate', { stations });
+  }
+
   #collectAll(): void {
     const { game, logger } = this.#deps;
     const stagger = game.data.camp.collect.allStagger;
@@ -396,17 +440,27 @@ export class Camp3DView implements ScreenView {
     this.#bubbles = new CampBubbles(
       element,
       this.#deps.game,
-      built.layout.taps,
+      [
+        ...built.layout.taps.map((tap) => ({
+          key: tap.station,
+          sign: tap.sign,
+          stations: [tap.station],
+        })),
+        { key: GATE, sign: built.layout.gate.tap.sign, stations: [...this.#outside] },
+      ],
       {
-        collect: (station) => {
-          if (this.#running) this.#collectPile(station, 0, false);
+        collect: (key) => {
+          if (!this.#running) return;
+          if (key === GATE) this.#collectOutside();
+          else this.#collectPile(key, 0, false);
         },
         down: () => {
           this.#sfx.unlock();
         },
       },
-      [this.#chestButton, this.#collectAllButton],
+      [this.#chestButton, this.#collectAllButton, this.#homeButton],
     );
+    this.#bubbles.shown = this.#shownKeys();
     this.#selection?.dispose();
     this.#selection = new CampSelection(built.scene, built.layout, built.groundOrder);
     this.#select(undefined);
@@ -464,6 +518,7 @@ export class Camp3DView implements ScreenView {
       this.#readoutFrames.push(ms);
       // A calm frame (no pan or zoom) tells the graphics tier how this phone copes.
       const calm =
+        !this.#flight &&
         !this.#gesture?.panning &&
         !this.#gesture?.pinched &&
         this.#glide[0] === 0 &&
@@ -472,6 +527,7 @@ export class Camp3DView implements ScreenView {
       if (calm) this.#deps.graphics.sample(ms);
     }
     const step = Math.min(dt, 0.1);
+    this.#stepFlight(step);
     this.#stepZoom(step);
     this.#stepGlide(step);
     this.#place();
@@ -519,8 +575,97 @@ export class Camp3DView implements ScreenView {
     this.#frames = [];
   }
 
+  /** The camera's rules, with the pan of the view it's in (or flying to). */
   #rules() {
-    return this.#deps.game.data.camp.camera;
+    const { camera } = this.#deps.game.data.camp;
+    return { ...camera, pan: viewRules(this.#deps.game.data, this.#view).pan };
+  }
+
+  // The views
+
+  /**
+   * The keys of the bubbles the view shows: its stations', and inside, the gate's (outside, each
+   * outside station has its own).
+   */
+  #shownKeys(): ReadonlySet<string> {
+    const keys = new Set<string>(this.#view === 'inside' ? [GATE] : []);
+    for (const tap of this.#built?.layout.taps ?? []) {
+      if (shownIn(this.#view, tap.station, this.#outside)) keys.add(tap.station);
+    }
+    return keys;
+  }
+
+  /** Flies the camera to a view's start, zoomed all the way out. `by` says what asked (logged). */
+  #fly(view: CampView, by: 'gate' | 'button' | 'back'): void {
+    if (view === this.#view && !this.#flight) return;
+    this.#select(undefined);
+    this.#glide = [0, 0];
+    this.#zoomAnchor = undefined;
+    this.#view = view;
+    const to = { target: viewRules(this.#deps.game.data, view).start, zoom: 1 };
+    this.#flight = { from: { target: [...this.#target], zoom: this.#zoom }, to, t: 0 };
+    this.#zoomGoal = 1;
+    this.#element.dataset.view = 'flying';
+    this.#homeButton.hidden = view === 'inside';
+    if (this.#bubbles) {
+      this.#bubbles.flying = true;
+      this.#bubbles.shown = this.#shownKeys();
+    }
+    this.#refreshWork();
+    this.#deps.logger.log('camp3d.fly', { to: view, by });
+  }
+
+  /** The flight on by `dt` s; it lands at the end. */
+  #stepFlight(dt: number): void {
+    const flight = this.#flight;
+    if (!flight) return;
+    flight.t += dt / this.#deps.game.data.camp.camera.fly.seconds;
+    const at = flightAt(flight.from, flight.to, flight.t);
+    this.#target = at.target;
+    this.#zoom = at.zoom;
+    this.#zoomGoal = at.zoom;
+    if (flight.t >= 1) this.#landFlight();
+  }
+
+  /** Ends a flight where it was going (a tap skips it there). */
+  #landFlight(): void {
+    const flight = this.#flight;
+    if (!flight) return;
+    this.#flight = undefined;
+    this.#target = [...flight.to.target];
+    this.#zoom = flight.to.zoom;
+    this.#zoomGoal = flight.to.zoom;
+    this.#element.dataset.view = this.#view;
+    if (this.#bubbles) this.#bubbles.flying = false;
+    this.#placedKey = '';
+  }
+
+  /**
+   * Keeps the bubbles off taps till the tap that skipped a flight is over: its click comes after
+   * the flight has landed, and would land on a bubble now under the finger. Released as that click
+   * starts (the click's target is already picked by then), or after `SKIP_HOLD_MS` if none comes.
+   */
+  #holdBubbles(): void {
+    const bubbles = this.#bubbles;
+    if (!bubbles) return;
+    bubbles.inert = true;
+    const release = (): void => {
+      window.removeEventListener('click', release, true);
+      window.clearTimeout(timer);
+      bubbles.inert = false;
+    };
+    const timer = window.setTimeout(release, SKIP_HOLD_MS);
+    window.addEventListener('click', release, true);
+  }
+
+  /**
+   * The phone's back at the camp: past the walls, it flies home and says so (true); inside, it's
+   * the shell's to ask about leaving the game (false).
+   */
+  goHome(): boolean {
+    if (!this.#running || this.#view === 'inside') return false;
+    this.#fly('inside', 'back');
+    return true;
   }
 
   /** The camera, where it looks from for the target and the zoom. */
@@ -629,6 +774,13 @@ export class Camp3DView implements ScreenView {
   #listen(canvas: HTMLCanvasElement): void {
     canvas.addEventListener('pointerdown', (event) => {
       if (!this.#running || this.#touches.size >= 2) return;
+      // A touch mid-flight lands it at once, and is no tap or pan of its own.
+      if (this.#flight) {
+        this.#deps.logger.log('camp3d.flySkip', { t: Math.round(this.#flight.t * 100) / 100 });
+        this.#landFlight();
+        this.#holdBubbles();
+        return;
+      }
       if (!capturePointer(canvas, event.pointerId)) return;
       const at = this.#local(event);
       this.#touches.set(event.pointerId, at);
@@ -770,9 +922,16 @@ export class Camp3DView implements ScreenView {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     const point = new THREE.Vector3();
-    const { keep } = built.layout;
+    const { keep, gate } = built.layout;
     const keepTap = { station: this.#deps.game.data.camp.keep.building, ...keep };
-    return [...built.layout.taps, keepTap].map((tap) => {
+    const gateTap = { station: GATE, ...gate.tap };
+    // The view's stations, the gate, and the keep inside the walls.
+    const taps = [
+      ...built.layout.taps.filter((tap) => shownIn(this.#view, tap.station, this.#outside)),
+      gateTap,
+      ...(this.#view === 'inside' ? [keepTap] : []),
+    ];
+    return taps.map((tap) => {
       let left = Infinity;
       let top = Infinity;
       let right = -Infinity;
@@ -813,6 +972,11 @@ export class Camp3DView implements ScreenView {
     if (station === this.#deps.game.data.camp.keep.building) {
       this.#select(undefined);
       this.#deps.onWarchestTap();
+      return;
+    }
+    // The gate: out past the walls, or home again.
+    if (station === GATE) {
+      this.#fly(this.#view === 'inside' ? 'outside' : 'inside', 'gate');
       return;
     }
     this.#select(station);

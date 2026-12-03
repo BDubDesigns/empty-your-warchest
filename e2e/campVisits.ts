@@ -24,7 +24,24 @@ export interface TapBox {
   bottom: number;
 }
 
-/** The 3D camp's tap box for a station, panned onto the screen first if it's off it. */
+/** The stations past the walls: their tap boxes are in the view the gate flies out to (C1c-2). */
+const OUTSIDE = new Set(['tree_line', 'hunting_stand', 'farm']);
+
+/**
+ * Taps the 3D camp's gate and waits till the camera has flown to `view` (`outside`, past the
+ * walls, or `inside`). The flight's own pace: no tap to skip it.
+ */
+export async function flyThroughGate(page: Page, view: 'inside' | 'outside'): Promise<void> {
+  const camp = page.locator('#screen-camp3d');
+  const at = await tapBoxOnScreen(page, 'gate');
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(camp).toHaveAttribute('data-view', view, { timeout: 15_000 });
+}
+
+/**
+ * The 3D camp's tap box for a station (or the gate, `gate`), panned onto the screen first if it's
+ * off it. An outside station's is past the walls: the camera flies out through the gate first.
+ */
 export async function tapBoxOnScreen(
   page: Page,
   station: string,
@@ -32,6 +49,10 @@ export async function tapBoxOnScreen(
   const camp = page.locator('#screen-camp3d');
   const canvas = await camp.locator('canvas').boundingBox();
   if (!canvas) throw new Error('No camp canvas');
+  const view = await camp.getAttribute('data-view');
+  if (station !== 'gate' && view !== (OUTSIDE.has(station) ? 'outside' : 'inside')) {
+    await flyThroughGate(page, OUTSIDE.has(station) ? 'outside' : 'inside');
+  }
   for (let drag = 0; drag < 8; drag++) {
     const boxes = JSON.parse((await camp.getAttribute('data-taps')) ?? '[]') as TapBox[];
     const box = boxes.find((one) => one.station === station);

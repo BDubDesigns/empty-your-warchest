@@ -272,12 +272,17 @@ export const camp = {
     pitch: 55,
     fit: [28, 30],
     start: [0, 7],
-    pan: { min: [-8, -6], max: [8, 32] },
+    // Inside the walls: the outside stations are the gate's view now (C1c-2).
+    pan: { min: [-8, -6], max: [8, 9] },
     tapPx: 12,
     snapPx: 40,
     glide: 0.04,
     // In to a quarter of the distance: a building nearly fills a phone's width.
     zoom: { min: 0.25, ease: 12, wheel: 0.15, loosen: 1 },
+    // Past the walls (C1c-2): the tree line, the hunting stand and the farm. Guesses, by eye.
+    outside: { start: [0, 28], pan: { min: [-6, 24], max: [6, 38] } },
+    // Within the 1–2 s Brandon took (Nov 29), at the quick end: a tap skips it anyway.
+    fly: { seconds: 1.2 },
   },
   signs: { lift: 0.3 },
   // Collecting a pile (C1c): guesses, to tune on the phone. A flight from the tree line to the keep
