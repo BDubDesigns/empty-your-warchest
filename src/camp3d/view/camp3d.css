@@ -43,6 +43,12 @@
     visibility 0s var(--motion-base);
 }
 
+/* Off taps the moment a pour starts, not once faded: a tap on a bubble still fading out would
+ * collect its pile mid-pour. */
+.camp3d-bubbles[data-pouring='true'] .camp3d-bubble {
+  pointer-events: none;
+}
+
 .camp3d-bubble {
   position: absolute;
   top: 0;

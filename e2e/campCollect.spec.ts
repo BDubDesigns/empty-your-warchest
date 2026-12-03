@@ -75,12 +75,14 @@ test("a pile's bubble pours it into the warchest, exactly", async ({ page }) => 
     const camp = document.querySelector<HTMLElement>('#screen-camp3d');
     const layer = camp?.querySelector<HTMLElement>('.camp3d-bubbles');
     const other = camp?.querySelector<HTMLElement>('.camp3d-bubble[data-station="tree_line"]');
-    const seen = { pouring: false, hidden: false };
+    const seen = { pouring: false, hidden: false, tappable: false };
     (window as unknown as { seen: typeof seen }).seen = seen;
     const look = () => {
       if (layer?.dataset.pouring === 'true') {
         seen.pouring = true;
+        // Hidden once faded; off taps from the start.
         if (other && getComputedStyle(other).visibility === 'hidden') seen.hidden = true;
+        if (other && getComputedStyle(other).pointerEvents !== 'none') seen.tappable = true;
       }
       requestAnimationFrame(look);
     };
@@ -90,7 +92,7 @@ test("a pile's bubble pours it into the warchest, exactly", async ({ page }) => 
   const layer = page.locator('#screen-camp3d .camp3d-bubbles');
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { seen: unknown }).seen))
-    .toEqual({ pouring: true, hidden: true });
+    .toEqual({ pouring: true, hidden: true, tappable: false });
   await expect(layer).toHaveAttribute('data-pouring', 'false', { timeout: 15_000 });
   await expect(other).toBeVisible();
   await expect.poll(async () => (await saved(page)).work.piles.workbench).toEqual([]);
