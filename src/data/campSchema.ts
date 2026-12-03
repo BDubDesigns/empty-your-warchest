@@ -49,6 +49,8 @@ const campWorkSchema = z.object({
   spots: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1),
   /** How high they stand (m): the hunting stand's lookout is up on its platform. */
   y: nonNegative.default(0),
+  /** What each of them holds (the characters' tools, by id): an axe to chop with. */
+  tools: z.array(id).default([]),
 });
 
 /** A facade letter's pieces: a wall piece, and what goes in it (a window, a door), offset in it. */

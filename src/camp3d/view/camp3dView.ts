@@ -410,7 +410,15 @@ export class Camp3DView implements ScreenView {
         // The farm's field, a bed per plot the player has.
         this.#deps.game.plots,
       ),
-      kit ?? loadCharacterKit(data.characters, tier, anisotropy, data.characters.workers),
+      kit ??
+        loadCharacterKit(
+          data.characters,
+          tier,
+          anisotropy,
+          data.characters.workers,
+          // Every tool a station's workers hold.
+          [...camp.buildings, ...camp.outside].flatMap((spot) => spot.work?.tools ?? []),
+        ),
     ]);
     if (loaded !== this.#kit) {
       this.#workers?.dispose();

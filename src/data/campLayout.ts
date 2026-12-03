@@ -95,6 +95,8 @@ export interface CampWork {
   spots: [number, number, number][];
   /** How high they stand (m). */
   y: number;
+  /** What each of them holds (the characters' tools, by id). */
+  tools: string[];
 }
 
 /** A fire burning in the camp (the fire pit's): where (x, y, z), how big, and whose station it is. */
@@ -390,7 +392,8 @@ export function layoutCamp(
   /** A station's work spots, from `origin` (its middle; the fields' front) into the camp. */
   const layWork = (
     station: string,
-    spec: { clip: string; spots: [number, number, number][]; y: number } | undefined,
+    spec:
+      { clip: string; spots: [number, number, number][]; y: number; tools: string[] } | undefined,
     origin: Vec2,
   ) => {
     if (!spec) return;
@@ -398,6 +401,7 @@ export function layoutCamp(
       station,
       clip: spec.clip,
       y: spec.y,
+      tools: spec.tools,
       spots: spec.spots.map(([x, z, turn]) => [origin[0] + x, origin[1] + z, turn * DEG]),
     });
   };
@@ -630,10 +634,14 @@ export function campProblems(data: GameData): CampProblem[] {
       problem(['buildings'], `Station "${station}" has workers but nowhere for them to stand`);
     }
   }
+  const toolIds = new Set(data.characters.tools.map((tool) => tool.id));
   for (const { path, spot } of spots) {
     if (spot.work && !clipIds.has(spot.work.clip)) {
       problem([...path, 'work', 'clip'], `Unknown clip "${spot.work.clip}"`);
     }
+    spot.work?.tools.forEach((tool, index) => {
+      if (!toolIds.has(tool)) problem([...path, 'work', 'tools', index], `Unknown tool "${tool}"`);
+    });
   }
   camp.idle.clips.forEach((clip, index) => {
     if (!clipIds.has(clip)) problem(['idle', 'clips', index], `Unknown clip "${clip}"`);

@@ -4,7 +4,8 @@ import type { Game } from '../../core';
 import type { CampLayout } from '../../data';
 
 // The castle camp's workers (C1c-2b, Brandon, Dec 2): a figure for each worker at a station, at
-// its spots doing its work on a loop (chopping at a stump, harvesting in the beds), and the free
+// its spots doing its work on a loop (chopping at a stump, an axe in hand; harvesting in the
+// beds), and the free
 // ones standing idle on the lane before the keep. What you see is what counts: the figures follow
 // the crews (and the free workers) as they change, up to what the graphics tier draws (on Low, one
 // at a station shows it's worked, one idle that hands are free). Nobody carries goods to the keep:
@@ -44,7 +45,7 @@ export class CampWorkers {
       const count = Math.min(game.crew(work.station), work.spots.length, this.#caps.perStation);
       this.#show(work.station, count, index, (spot) => {
         const [x, z, turn] = work.spots[spot] ?? [0, 0, 0];
-        return { at: [x, work.y, z], turn, clip: work.clip };
+        return { at: [x, work.y, z], turn, clip: work.clip, tools: work.tools };
       });
     });
     const idle = this.#layout.idle;
@@ -52,7 +53,7 @@ export class CampWorkers {
     const count = Math.min(game.freeWorkers, idle.length, this.#caps.idle);
     this.#show(IDLE, count, this.#layout.work.length, (spot) => {
       const [x, z, turn] = idle[spot] ?? [0, 0, 0];
-      return { at: [x, 0, z], turn, clip: clips[spot % clips.length] ?? 'idle' };
+      return { at: [x, 0, z], turn, clip: clips[spot % clips.length] ?? 'idle', tools: [] };
     });
   }
 
@@ -64,7 +65,12 @@ export class CampWorkers {
     key: string,
     count: number,
     group: number,
-    spot: (index: number) => { at: [number, number, number]; turn: number; clip: string },
+    spot: (index: number) => {
+      at: [number, number, number];
+      turn: number;
+      clip: string;
+      tools: readonly string[];
+    },
   ): void {
     const figures = this.#shown.get(key) ?? [];
     while (figures.length > count) {
@@ -75,8 +81,8 @@ export class CampWorkers {
     while (figures.length < count) {
       const index = figures.length;
       const look = looks[(group + index) % looks.length] ?? looks[0] ?? 'worker';
-      const figure = this.#kit.place(look);
-      const { at, turn, clip } = spot(index);
+      const { at, turn, clip, tools } = spot(index);
+      const figure = this.#kit.place(look, tools);
       figure.root.position.set(...at);
       figure.root.rotation.y = turn;
       // Out of step with each other: a share of the clip in, by where it stands.

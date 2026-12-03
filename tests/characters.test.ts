@@ -248,8 +248,46 @@ describe('the characters', () => {
     }
   });
 
+  it('ships every tool: its node in its file, held by a bone every character has', () => {
+    const bones = jointNames(glbJson(characters.models[0]?.files.high ?? ''));
+    for (const tool of characters.tools) {
+      const gltf = glbJson(tool.file);
+      expect(
+        gltf.nodes.some((node) => node.name === tool.node),
+        tool.id,
+      ).toBe(true);
+      expect(bones).toContain(tool.bone);
+    }
+    // The tools' own file: each on the props map only, as its build makes them.
+    const tools = glbJson('models/characters/tools.glb');
+    expect(tools.images?.map((image) => image.uri)).toEqual(['tex/props.jpg']);
+  });
+
+  it('reject tools that are not there, at a station or on a map without a size', () => {
+    expect(() =>
+      dataWith((raw) => {
+        const shed = raw.camp.buildings.find((building) => building.work?.clip === 'chop');
+        if (shed?.work) shed.work.tools = ['chainsaw'];
+      }),
+    ).toThrow('Unknown tool "chainsaw"');
+    expect(() =>
+      dataWith((raw) => {
+        delete raw.characters.tiers.low.textureSizes.props;
+      }),
+    ).toThrow('No size for map "props"');
+    expect(() =>
+      dataWith((raw) => {
+        const [axe] = raw.characters.tools;
+        if (axe) raw.characters.tools.push({ ...axe });
+      }),
+    ).toThrow('Duplicate tool "axe"');
+  });
+
   it('saves every colour map at each size, and each tier stays within its texture memory', () => {
-    const maps = new Set(characters.models.flatMap((model) => model.maps));
+    const maps = new Set([
+      ...characters.models.flatMap((model) => model.maps),
+      ...characters.tools.flatMap((tool) => (tool.map ? [tool.map] : [])),
+    ]);
     for (const map of maps) {
       for (const size of characterTextureSizes) {
         expect(jpegSize(`models/characters/tex-${String(size)}/${map}.jpg`)).toEqual([size, size]);

@@ -107,6 +107,7 @@ export const camp = {
       // Chopping at the stump: before it, and beside it.
       work: {
         clip: 'chop',
+        tools: ['axe'],
         spots: [
           [2.7, 2.3, 180],
           [3.7, 1.4, -90],
@@ -291,6 +292,7 @@ export const camp = {
       // Chopping round the stump.
       work: {
         clip: 'chop',
+        tools: ['axe'],
         spots: [
           [0.9, 0.6, -124],
           [-0.8, 0.9, 138],
@@ -318,8 +320,8 @@ export const camp = {
       ],
       // The day's birds and feathers, under the stand away from the ladder.
       heap: [-2.1, 0, 1.2],
-      // A lookout up on the platform, watching for the flock.
-      work: { clip: 'look_around', spots: [[0, 0, 20]], y: 3.1 },
+      // A lookout up on the platform, his bow in hand, watching for the flock.
+      work: { clip: 'look_around', spots: [[0, 0, 20]], y: 3.1, tools: ['bow'] },
     },
     {
       id: 'farm',

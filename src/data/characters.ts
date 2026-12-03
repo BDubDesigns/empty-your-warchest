@@ -90,6 +90,37 @@ export const characters = {
     worker('worker_2', 'Worker (grey hair)'),
     worker('worker_3', 'Worker (clean shaven)'),
   ],
+  // What the camp's workers hold at their work (each station's work names its tools). Every
+  // tools.glb tool sits in a fist the same way: the grip in the hole of the curled fingers, the
+  // handle along the hand's z (the head over the index finger), the edge out along the fingers
+  // (the way a hammer grip points a blade). tools/characters/HOLDING.md says how it was measured.
+  tools: [
+    {
+      id: 'axe',
+      name: 'Axe',
+      file: 'models/characters/tools.glb',
+      node: 'axe',
+      map: 'props',
+      bone: 'hand_r',
+      at: [-0.03, 0.095, 0],
+      turn: [-90, 0, -180],
+    },
+    // The archery's bow (no string: that station draws its own), carried upright in the left
+    // hand at his side: the grip in the fist, the limbs along the hand's y (up past the wrist, down
+    // past the fingers), its tips curving out from the palm (away from his leg). Through the fist's
+    // hole (the hand's z), as the axe goes, it lay across the front of his legs: an arm hanging at
+    // rest holds that hole side to side. A real bow is longer than the archery's 1 m model.
+    {
+      id: 'bow',
+      name: 'Bow',
+      file: 'models/quaternius/bow_wooden.glb',
+      node: 'bow',
+      bone: 'hand_l',
+      at: [0.03, 0.095, 0],
+      turn: [-180, 0, -90],
+      scale: 1.2,
+    },
+  ],
   // The camp's workers wear these, in turn.
   workers: ['worker', 'worker_2', 'worker_3'],
   // The siege's guards wear these (each guard's look picked from the round's seed).
@@ -101,19 +132,34 @@ export const characters = {
   tiers: {
     // About 9 MB of colour maps for the siege: the two guard maps at 512 (guards are only seen
     // from about 9 m or further), the captain's at 1024 (the follow shot sees him close), and the
-    // heads'. The camp's workers' map (512) adds 1.3 MB; each screen loads only its own
-    // characters (the siege its guards and captain, the camp its workers), so never all at once.
+    // heads'. The camp's workers' map (512) adds 1.3 MB, and the tools' (512) 1.3 MB; each screen
+    // loads only its own characters (the siege its guards and captain, the camp its workers and
+    // their tools), so never all at once.
     high: {
-      textureSizes: { guard: 512, guard_dark: 512, captain: 1024, heads: 512, workers: 512 },
+      textureSizes: {
+        guard: 512,
+        guard_dark: 512,
+        captain: 1024,
+        heads: 512,
+        workers: 512,
+        props: 512,
+      },
       shadows: true,
-      maxTextureMB: 11,
+      maxTextureMB: 12.5,
     },
     // About 4.3 MB, and no shadow map (as the siege's and the castle's Low).
     low: {
-      textureSizes: { guard: 512, guard_dark: 512, captain: 512, heads: 256, workers: 256 },
+      textureSizes: {
+        guard: 512,
+        guard_dark: 512,
+        captain: 512,
+        heads: 256,
+        workers: 256,
+        props: 256,
+      },
       shadows: false,
-      // Plus the workers' map at 256 (0.33 MB), loaded only in the camp.
-      maxTextureMB: 4.7,
+      // Plus the workers' and the tools' maps at 256 (0.33 MB each), loaded only in the camp.
+      maxTextureMB: 5,
     },
   },
   // The kit's skeleton without its twelve leaf bones (finger and toe tips).

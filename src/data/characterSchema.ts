@@ -30,6 +30,31 @@ const clipSchema = z.object({
 });
 
 const tierFiles = z.object({ high: glb, low: glb });
+
+/**
+ * A tool a character holds (an axe, a bow): a node in a GLB (the tools' own, tools.glb, or one a
+ * station already ships, like the archery's bow), fixed to a bone of the hand that holds it, so it
+ * follows every clip. tools/characters/build_tools.py puts each of its tools in one frame: the grip
+ * at the origin, the handle along +y (head up), the working edge toward +z. `at` (m) and `turn`
+ * (degrees, about x, then y, then z) place that frame in the bone's: the hand bones' y runs along
+ * the fingers, z from the little finger to the index, and the fingers curl toward -x on the right
+ * hand (+x on the left), so a fist's hole runs along z, about 3 cm in from the bone toward the
+ * palm and 10 cm out along y. See tools/characters/HOLDING.md for how these were measured.
+ */
+const toolSchema = z.object({
+  id,
+  name,
+  file: z.string().regex(/^models\/[\w/-]+\.glb$/, 'A GLB under models/'),
+  /** Its node in the file. */
+  node: name,
+  /** Its colour map (tex-<size>/<map>.jpg beside the characters'), if it has one. */
+  map: id.optional(),
+  /** The bone it's fixed to (hand_r, hand_l). */
+  bone: name,
+  at: vec3,
+  turn: vec3,
+  scale: positive.default(1),
+});
 const tierTriangles = z.object({ high: positiveInt, low: positiveInt });
 
 const characterSchema = z.object({
@@ -72,6 +97,8 @@ export const charactersSchema = z
     /** Seconds a clip blends into the next. */
     fadeSeconds: positive,
     models: z.array(characterSchema).min(1),
+    /** The tools characters can hold (a station's work says which its workers do). */
+    tools: z.array(toolSchema),
     /** The guards' looks (models): the siege picks one for each guard from its round's seed. */
     guards: z.array(id).min(1),
     /** The castle camp's workers' looks, worn in turn. */
@@ -150,6 +177,12 @@ export const charactersSchema = z
         issue(['models', index, 'triangles', 'low'], 'Low must not have more triangles than High');
       }
     });
+    const toolIds = new Set<string>();
+    data.tools.forEach((tool, index) => {
+      if (toolIds.has(tool.id)) issue(['tools', index, 'id'], `Duplicate tool "${tool.id}"`);
+      toolIds.add(tool.id);
+      if (tool.map) maps.add(tool.map);
+    });
     for (const tier of ['high', 'low'] as const) {
       const sizes = data.tiers[tier].textureSizes;
       for (const map of maps) {
@@ -186,5 +219,6 @@ export const charactersSchema = z
 
 export type Characters = z.output<typeof charactersSchema>;
 export type CharacterModel = Characters['models'][number];
+export type CharacterTool = Characters['tools'][number];
 export type CharacterClip = Characters['clips'][number];
 export type CharacterClipPlay = (typeof characterClipPlays)[number];
