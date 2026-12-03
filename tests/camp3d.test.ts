@@ -104,7 +104,7 @@ describe('the castle camp', () => {
     ).toContain('Station "farm" is in the camp 0 times');
     expect(
       problemsWith((edit) => {
-        const shed = edit.buildings.find((building) => building.id === 'carpenters_shed');
+        const shed = edit.buildings.find((building) => building.id === 'woodshed');
         if (shed) shed.station = 'cauldron';
       }).join('\n'),
     ).toContain('Station "cauldron" is in the camp 2 times');
@@ -128,7 +128,7 @@ describe('the castle camp', () => {
         const plot = edit.plots[0];
         if (plot) plot.size = [3, 3];
       }).join('\n'),
-    ).toContain(`"carpenters_shed" doesn't fit the plot`);
+    ).toContain(`"woodshed" doesn't fit the plot`);
   });
 
   it('fails loudly on a facade of the wrong length or an unknown letter', () => {
@@ -227,8 +227,10 @@ describe('the camp plan', () => {
     if (!plot || !tap) throw new Error('No front right plot or fire pit');
     expect((tap.min[0] + tap.max[0]) / 2).toBeCloseTo(plot.at[0]);
     expect(tap.sign[0]).toBeCloseTo(plot.at[0]);
-    expect(layout.fires).toHaveLength(1);
-    expect(layout.fires[0]?.at[0]).toBeCloseTo(plot.at[0]);
+    // The fire pit's fire went with it (the cauldron's stays where it is).
+    const pit = layout.fires.filter((fire) => fire.station === 'fire_pit');
+    expect(pit).toHaveLength(1);
+    expect(pit[0]?.at[0]).toBeCloseTo(plot.at[0]);
     expect(layout.plots.find((one) => one.id === 'front_left')?.empty).toBe(true);
     expect(layout.plots.find((one) => one.id === 'front_right')?.empty).toBe(false);
   });
@@ -236,7 +238,7 @@ describe('the camp plan', () => {
   it('leaves out a building not on the plan (not built yet): no tap, sign or fire', () => {
     const layout = layoutCamp(camp, { ...defaultCampPlan(camp), front_left: undefined });
     expect(layout.taps.map((tap) => tap.station)).not.toContain('fire_pit');
-    expect(layout.fires).toEqual([]);
+    expect(layout.fires.filter((fire) => fire.station === 'fire_pit')).toEqual([]);
   });
 
   it("hangs each sign over its tap box's middle, lifted over its top", () => {

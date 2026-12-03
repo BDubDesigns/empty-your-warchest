@@ -30,12 +30,16 @@ VILLAGE_PIECES = [
     'Corner_Exterior_Wood', 'Corner_Exterior_Brick',
     'Roof_RoundTiles_4x4', 'Roof_RoundTiles_4x6', 'Roof_Front_Wood4', 'Roof_Front_Brick4',
     'Roof_Tower_RoundTiles', 'Roof_Wooden_2x1',
-    'Prop_Chimney', 'Prop_WoodenFence_Single', 'Prop_Crate', 'Floor_WoodDark',
+    'Prop_Chimney', 'Prop_WoodenFence_Single', 'Prop_Crate', 'Floor_WoodDark', 'Prop_Wagon',
 ]
 PROP_PIECES = [
     'Workbench', 'Workbench_Vice', 'Cauldron', 'FirePit', 'Barrel', 'Crate_Wooden', 'Chest_Wood',
     'WeaponStand', 'Banner_1', 'Banner_Vertical_1', 'Table_Large', 'Dummy', 'Ladder', 'Bench',
     'Bucket_Wooden_1', 'Stool', 'Bag', 'Barrel_Holder',
+    # The props pass (C1c-2b, Dec 2): what makes each station read as itself.
+    'Barrel_Dark', 'Torch_Metal', 'CampfireTripod', 'Shelf_Small_Bottles', 'Potion_1', 'Potion_3', 'Bucket_Metal',
+    'Pouch_Large', 'Parchment', 'Scroll_1', 'Shield_Wooden', 'Cage_Small', 'Rope_1',
+    'FarmCrate_Carrot', 'Hoe_Steel',
 ]
 SIZES = (1024, 512, 256)
 # The kits' shader masks (vertex colours, extra UV sets): three.js would tint the models with them.

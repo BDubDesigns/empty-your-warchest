@@ -75,8 +75,11 @@ const buildingBase = {
   name,
   station: id.optional(),
   props: z.array(campPieceSchema).default([]),
-  /** A fire burning here (the fire pit's), `at` (x, y, z) from the building's middle. */
-  fire: z.object({ at: vec3 }).optional(),
+  /**
+   * A fire burning here (the fire pit's, the cauldron's), `at` (x, y, z) from the building's
+   * middle, `scale` times the camp's fire (its flames, glow and embers).
+   */
+  fire: z.object({ at: vec3, scale: positive.default(1) }).optional(),
   /**
    * Where its workers' pile shows as a heap (x, y, z from its middle), for a station that has
    * workers; without one, by the front right of its tap box.

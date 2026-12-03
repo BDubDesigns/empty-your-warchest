@@ -88,9 +88,11 @@ export interface CampKeep {
   chest: { at: Vec3; turn: number };
 }
 
-/** A fire burning in the camp (the fire pit's): where (x, y, z), and whose station it is. */
+/** A fire burning in the camp (the fire pit's): where (x, y, z), how big, and whose station it is. */
 export interface CampFire {
   at: Vec3;
+  /** Times the camp's fire. */
+  scale: number;
   station: string | undefined;
 }
 
@@ -345,7 +347,11 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
     if (!at) continue;
     if (building.fire) {
       const [x, y, z] = building.fire.at;
-      fires.push({ at: [at[0] + x, y, at[1] + z], station: building.station });
+      fires.push({
+        at: [at[0] + x, y, at[1] + z],
+        scale: building.fire.scale,
+        station: building.station,
+      });
     }
     if (building.kind === 'house') {
       const laid = layHouse(camp, building.id, building, at);

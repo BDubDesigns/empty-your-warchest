@@ -139,7 +139,8 @@ export function buildFires(
       light.position.set(at.x, at.y + look.light.height, at.z);
       group.add(light);
     }
-    return { flames, glow, embers, light, phase: index * 0.37 };
+    if (embers) embers.scale.setScalar(fire.scale);
+    return { flames, glow, embers, light, phase: index * 0.37, scale: fire.scale };
   });
 
   return {
@@ -149,10 +150,15 @@ export function buildFires(
       for (const fire of lit) {
         const a = flicker(t, speed, fire.phase);
         const b = flicker(t, speed * 1.3, fire.phase + 0.5);
-        fire.flames.scale.set(1 + b * amount * 0.4, 1 + a * amount, 1 + b * amount * 0.4);
+        const k = fire.scale;
+        fire.flames.scale.set(
+          k * (1 + b * amount * 0.4),
+          k * (1 + a * amount),
+          k * (1 + b * amount * 0.4),
+        );
         fire.flames.rotation.y = b * amount;
         fire.flames.rotation.z = a * amount * 0.15;
-        fire.glow.scale.setScalar(1 + a * amount * 0.5);
+        fire.glow.scale.setScalar(k * (1 + a * amount * 0.5));
         if (fire.light) {
           fire.light.intensity = look.light.intensity * (1 + a * look.light.flicker);
         }
