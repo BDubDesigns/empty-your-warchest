@@ -103,6 +103,11 @@ const buildingBase = {
    */
   fire: z.object({ at: vec3, scale: positive.default(1) }).optional(),
   /**
+   * A brew in a pot here (the cauldron's): its surface `at` (x, y, z) from the building's middle,
+   * `radius` m across to the pot's inside wall; bubbles and steam from the camp's `brew`.
+   */
+  brew: z.object({ at: vec3, radius: positive }).optional(),
+  /**
    * Where its workers' pile shows as a heap (x, y, z from its middle), for a station that has
    * workers; without one, by the front right of its tap box.
    */
@@ -402,6 +407,36 @@ export const campSchema = z.object({
       distance: positive,
       flicker: fraction,
       height: positive,
+    }),
+  }),
+  /**
+   * A pot's brew (where a building has one): a surface `color`, glowing by `glow` (a share of its
+   * colour, so it reads in the shade), darker by `edge` at the wall. `bubbles` swell to `size` m
+   * across over `life` s in `color` and pop, kept inside `reach` of the radius. `steam` puffs
+   * rise `rise` m over `life` s, growing to `size` m across, `spread` m out, fading in and out to
+   * `opacity`; Low shows `low` of them.
+   */
+  brew: z.object({
+    color: hexColor,
+    glow: fraction,
+    edge: hexColor,
+    swirl: positive,
+    bubbles: z.object({
+      count: z.number().int().nonnegative(),
+      size: positive,
+      life: positive,
+      reach: fraction,
+      color: hexColor,
+    }),
+    steam: z.object({
+      count: z.number().int().nonnegative(),
+      low: z.number().int().nonnegative(),
+      size: positive,
+      rise: positive,
+      life: positive,
+      spread: positive,
+      color: hexColor,
+      opacity: fraction,
     }),
   }),
   scene: z.object({

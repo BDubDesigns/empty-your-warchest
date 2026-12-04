@@ -123,6 +123,10 @@ export const camp = {
       size: [4, 2, 3],
       // Low enough to burn under the pot, not up through it.
       fire: { at: [0, 0, 0.6], scale: 0.22 },
+      // A green brew filling the pot to just under its rim (Brandon, Dec 3: the empty pot read
+      // as a bucket of flames): the kit's cauldron is 0.81 m tall, 0.44 m inside near the top, at
+      // scale 1.5 and lifted 0.35 m.
+      brew: { at: [0, 1.5, 0.6], radius: 0.66 },
       props: [
         { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.4 },
         { node: 'Cauldron', at: [0, 0.35, 0.6], scale: 1.5 },
@@ -445,6 +449,24 @@ export const camp = {
     embers: { count: 24, rise: 3, life: 1.8, spread: 0.5, size: 0.07 },
     glow: { color: '#ff9a3c', size: 4, opacity: 0.45 },
     light: { color: '#ff9640', intensity: 8, distance: 9, flicker: 0.25, height: 1.2 },
+  },
+  brew: {
+    color: '#5c9a2c',
+    glow: 0.45,
+    edge: '#2c4a16',
+    // Turns of the surface's swirl a minute.
+    swirl: 3,
+    bubbles: { count: 7, size: 0.13, life: 1.3, reach: 0.75, color: '#9fd45a' },
+    steam: {
+      count: 6,
+      low: 3,
+      size: 0.9,
+      rise: 2.2,
+      life: 3.2,
+      spread: 0.35,
+      color: '#f4f6f0',
+      opacity: 0.6,
+    },
   },
   scene: {
     sky: '#a9c6dc',

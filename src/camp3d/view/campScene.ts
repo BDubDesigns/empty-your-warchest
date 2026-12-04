@@ -8,6 +8,7 @@ import { BARK_TINT, barkTextures, barkUvs, drawEndGrain } from '../../app/woodGr
 import { textureBytes } from '../../bench/logic/stats';
 import { Batch } from '../../castle/view/batch';
 import { block, drum, tidy, type Skin } from '../../castle/view/stonework';
+import { buildBrews } from './brew';
 import { buildFires } from './fire';
 import { Rng } from '../../core';
 import type { GraphicsTier } from '../../core/graphics';
@@ -764,6 +765,11 @@ export async function buildCampScene(
     after: Math.max(...grounds.map((one) => one.renderOrder)),
   });
   scene.add(fires.group);
+  const brews = buildBrews(camp, layout.brews, {
+    steam: tier === 'low' ? camp.brew.steam.low : camp.brew.steam.count,
+    after: Math.max(...grounds.map((one) => one.renderOrder)),
+  });
+  scene.add(brews.group);
 
   const ownedMaterials = new Set<THREE.Material>([
     ...materials.values(),
@@ -821,9 +827,11 @@ export async function buildCampScene(
     },
     animate(t) {
       fires.animate(t);
+      brews.animate(t);
     },
     dispose() {
       fires.dispose();
+      brews.dispose();
       campGroup.traverse((child) => {
         if (child instanceof THREE.Mesh) (child.geometry as THREE.BufferGeometry).dispose();
         if (child instanceof THREE.InstancedMesh) child.dispose();

@@ -101,6 +101,13 @@ export interface CampWork {
   tools: string[];
 }
 
+/** A brew in a pot in the camp (the cauldron's): its surface's middle (x, y, z) and radius. */
+export interface CampBrew {
+  at: Vec3;
+  radius: number;
+  station: string | undefined;
+}
+
 /** A fire burning in the camp (the fire pit's): where (x, y, z), how big, and whose station it is. */
 export interface CampFire {
   at: Vec3;
@@ -138,6 +145,7 @@ export interface CampLayout {
   idle: [number, number, number][];
   keep: CampKeep;
   fires: CampFire[];
+  brews: CampBrew[];
 }
 
 /** Turns (x, z) by `turn` radians about y, as three.js does (+z toward +x for a positive turn). */
@@ -391,6 +399,7 @@ export function layoutCamp(
   const props: CampPlaced[] = [];
   const taps: CampTap[] = [];
   const fires: CampFire[] = [];
+  const brews: CampBrew[] = [];
   const work: CampWork[] = [];
   /** A station's work spots, from `origin` (its middle; the fields' front) into the camp. */
   const layWork = (
@@ -418,6 +427,14 @@ export function layoutCamp(
       fires.push({
         at: [at[0] + x, y, at[1] + z],
         scale: building.fire.scale,
+        station: building.station,
+      });
+    }
+    if (building.brew) {
+      const [x, y, z] = building.brew.at;
+      brews.push({
+        at: [at[0] + x, y, at[1] + z],
+        radius: building.brew.radius,
         station: building.station,
       });
     }
@@ -522,6 +539,7 @@ export function layoutCamp(
     idle: camp.idle.spots.map(([x, z, turn]) => [x, z, turn * DEG]),
     keep,
     fires,
+    brews,
   };
 }
 
