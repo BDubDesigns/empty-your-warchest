@@ -53,10 +53,11 @@ jobs:
         env:
           # How many tests each shard runs, in file order (Playwright's own shard weights, read in
           # lib/cli/testActions.js). Equal counts put the slow 3D specs together; these sizes come
-          # from measured times (PR #76's run, Nov 29). Re-derive them from a run's per-test times when
-          # specs change a lot. If a Playwright upgrade drops PWTEST_SHARD_WEIGHTS, it fails before
-          # any test runs: fall back to explicit file lists per shard.
-          PWTEST_SHARD_WEIGHTS: 8:7:3:15:15:8:7:17
+          # from measured times (PR #86's run, Dec 4: at most 4.5 min of tests a shard, against 7
+          # with the Nov 29 sizes). Re-derive them from a run's per-test times when specs change a
+          # lot. If a Playwright upgrade drops PWTEST_SHARD_WEIGHTS, it fails before any test runs:
+          # fall back to explicit file lists per shard.
+          PWTEST_SHARD_WEIGHTS: 7:8:13:13:11:5:6:20
       - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
