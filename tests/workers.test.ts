@@ -56,6 +56,17 @@ describe('workers', () => {
     expect(game.crew('war_tent')).toBe(0);
   });
 
+  it('put no more on one station than it takes', () => {
+    const { game } = newGame();
+    const most = data.workers.perStation;
+    game.assignWorker('workbench', -1);
+    game.assignWorker('fire_pit', -1);
+    for (let index = 0; index < 5; index++) game.assignWorker('tree_line', 1);
+    expect(game.crew('tree_line')).toBe(most);
+    expect(game.canAddWorker('tree_line')).toBe(false);
+    expect(game.canAddWorker('workbench')).toBe(game.freeWorkers > 0);
+  });
+
   it('say what one makes a minute, and which items they use', () => {
     expect(workerRate(data, 'tree_line')).toEqual({ item: 'log', count: 1 });
     expect(workerRate(data, 'workbench')?.item).toBe('stave');

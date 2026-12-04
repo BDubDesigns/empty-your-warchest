@@ -101,6 +101,16 @@ export const camp = {
       ],
       // The staves the workers split, by the stump.
       heap: [2.6, 0, 2.9],
+      // Splitting on the stump, an overhead strike down into it: before it, and behind it (clear
+      // of the keep's barrels).
+      work: {
+        clip: 'split',
+        tools: ['axe'],
+        spots: [
+          [2.7, 2.3, 180],
+          [2.7, 0.5, 0],
+        ],
+      },
     },
     {
       // The cauldron (Alchemy): no hut, the pot over a small fire in the open, as in the brewing
@@ -112,10 +122,16 @@ export const camp = {
       kind: 'open',
       size: [4, 2, 3],
       // Low enough to burn under the pot, not up through it.
-      fire: { at: [0, 0, 0.6], scale: 0.22 },
+      fire: { at: [0, 0, 0.6], scale: 0.25 },
+      // A green brew filling the pot to just under its rim (Brandon, Dec 3: the empty pot read
+      // as a bucket of flames): the kit's cauldron is 0.81 m tall, 0.44 m inside near the top.
+      brew: { at: [0, 1.56, 0.6], radius: 0.58 },
       props: [
-        { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.4 },
-        { node: 'Cauldron', at: [0, 0.35, 0.6], scale: 1.5 },
+        // The pot hangs where the tripod's own kettle hung (cut away in the kit's build), its rim
+        // at the chain's end (0.95 m up the tripod), and the tripod big enough that its legs
+        // clear the pot (Brandon, Dec 3: they stood up through the brew).
+        { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.7, turn: 180 },
+        { node: 'Cauldron', at: [0, 0.52, 0.6], scale: 1.35 },
         { node: 'Table_Large', at: [0, 0, -1.6], scale: 0.7 },
         // Potions in every colour (Brandon, Dec 3: the kit's shelf of bottles is all dark brown):
         // a plain shelf with three on top, and four on the table.
@@ -127,7 +143,7 @@ export const camp = {
         { node: 'Potion_3', at: [0.75, 0.57, -1.7], scale: 2 },
         { node: 'Potion_5', at: [0.35, 0.57, -1.8], scale: 2 },
         { node: 'Barrel', at: [1.9, 0, 0.4] },
-        { node: 'Bucket_Metal', at: [-1.7, 0, 0.9], decor: true },
+        { node: 'Bucket_Metal', at: [-2.3, 0, 1.9], decor: true },
       ],
       // Its potions, by the barrel (no workers brew yet, but every station has a spot).
       heap: [1.8, 0, 2.5],
@@ -153,6 +169,14 @@ export const camp = {
       ],
       // The fletched arrows, past the door on the lane side.
       heap: [2.4, 0, 3.3],
+      // At the table, facing it.
+      work: {
+        clip: 'bench_work',
+        spots: [
+          [-1.8, 4, 180],
+          [-0.7, 4, 180],
+        ],
+      },
     },
     {
       // The War tent (Command): a red canvas tent, the weapon stand and a banner by it.
@@ -188,9 +212,27 @@ export const camp = {
       ],
       // The hardened spears, by the brazier on the lane side.
       heap: [1.9, 0, 1.5],
+      // Kneeling at the brazier, tending the spears in it.
+      work: {
+        clip: 'kneel_work',
+        spots: [
+          [0.9, 1.3, -138],
+          [-1, 1.2, 132],
+        ],
+      },
     },
   ],
   keep: { building: 'keep', at: [0, -10] },
+  // The workers with no station: on the lane before the keep, arms folded or looking about.
+  idle: {
+    spots: [
+      [1.4, -5.2, 200],
+      [-1.5, -4.8, 160],
+      [2.4, -3.4, -120],
+      [-2.3, -3, 110],
+    ],
+    clips: ['fold_arms', 'look_around'],
+  },
   // Three rows of two, the lane up the middle to the keep: the palisade's six (Castle Camp &
   // Raids: walls make room), the front right one empty for now.
   plots: [
@@ -248,12 +290,34 @@ export const camp = {
       name: 'Tree line',
       station: 'tree_line',
       kind: 'forest',
-      at: [-7, 25],
+      // At the woods' edge by the path, where you can see the woodcutters at work (Brandon, Dec 3:
+      // in among the trees the canopies hid them).
+      at: [-4.6, 26],
       tap: [6, 6, 5],
       // Up the left of the path, from beside the gate to past the hunting stand.
-      woods: { at: [-11, 28], size: [12, 18], clear: 3.2 },
-      props: [{ stump: 0.3, height: 0.55 }],
-      heap: [1.8, 0, 0.9],
+      woods: {
+        at: [-11, 28],
+        size: [12, 18],
+        clear: 3.2,
+        // The edge trees being felled, 8 m apart along the woods' edge by the path.
+        fell: [
+          [-0.9, 3.5],
+          [-0.9, -4.7],
+        ],
+      },
+      props: [{ stump: 0.3, at: [0.9, 0, 0.6], height: 0.55 }],
+      heap: [0.6, 0, -1],
+      // A woodcutter at each edge tree, outside the woods on its near side, swinging into it. No
+      // tree stands in front of them (the view keeps that ground clear): a canopy hides what's
+      // 1 to 7 m behind it from the camera.
+      work: {
+        clip: 'chop',
+        tools: ['axe'],
+        spots: [
+          [-0.5, 4.2, -150],
+          [-0.5, -4, -150],
+        ],
+      },
     },
     {
       id: 'hunting_stand',
@@ -275,6 +339,16 @@ export const camp = {
       ],
       // The day's birds and feathers, under the stand away from the ladder.
       heap: [-2.1, 0, 1.2],
+      // Lookouts by the stand, bows in hand, watching for the flock (Brandon, Dec 3: up on the
+      // platform its walls hid him).
+      work: {
+        clip: 'look_around',
+        spots: [
+          [1.2, 2.5, 15],
+          [-1.3, 2.7, -20],
+        ],
+        tools: ['bow'],
+      },
     },
     {
       id: 'farm',
@@ -288,19 +362,29 @@ export const camp = {
       bed: 1,
       beds: 4,
       tapHeight: 3,
-      fence: { node: 'Prop_WoodenFence_Single', every: 2.06, out: 0.6 },
+      // A lane of bare earth inside the fence, where the workers stand (Brandon, Dec 3: they had
+      // stood on the crops).
+      fence: { node: 'Prop_WoodenFence_Single', every: 2.06, out: 1.4 },
       props: [
         // The scarecrow, in the field by its front.
         { node: 'Dummy', at: [1.6, 0, -1.6], turn: -20 },
         // The harvest: a crate of carrots and a hoe at the field's front, by its heap, and a wagon
         // on its far side (the path runs past its near one).
-        { node: 'FarmCrate_Carrot', at: [1.6, 0, 1.4] },
-        { node: 'Hoe_Steel', at: [0.6, 0.22, 1.5], turn: 90 },
-        { node: 'Prop_Wagon', at: [-5.4, 0, -2], turn: 80, decor: true },
-        { node: 'Bucket_Wooden_1', at: [4.2, 0, -0.5], decor: true },
+        { node: 'FarmCrate_Carrot', at: [1.6, 0, 2.2] },
+        { node: 'Hoe_Steel', at: [0.6, 0.22, 2.3], turn: 90 },
+        { node: 'Prop_Wagon', at: [-6.2, 0, -2], turn: 80, decor: true },
+        { node: 'Bucket_Wooden_1', at: [5, 0, -0.5], decor: true },
       ],
       // The harvest, in front of the field's fence, clear of the path.
-      heap: [3.3, 0, 1.3],
+      heap: [3.3, 0, 2.1],
+      // In the lane before the front bed, facing it.
+      work: {
+        clip: 'harvest',
+        spots: [
+          [-1.4, 0.75, 180],
+          [1.3, 0.75, 180],
+        ],
+      },
     },
   ],
   camera: {
@@ -368,6 +452,24 @@ export const camp = {
     glow: { color: '#ff9a3c', size: 4, opacity: 0.45 },
     light: { color: '#ff9640', intensity: 8, distance: 9, flicker: 0.25, height: 1.2 },
   },
+  brew: {
+    color: '#5c9a2c',
+    glow: 0.45,
+    edge: '#2c4a16',
+    // Turns of the surface's swirl a minute.
+    swirl: 3,
+    bubbles: { count: 7, size: 0.13, life: 1.3, reach: 0.75, color: '#9fd45a' },
+    steam: {
+      count: 6,
+      low: 3,
+      size: 0.9,
+      rise: 2.2,
+      life: 3.2,
+      spread: 0.35,
+      color: '#f4f6f0',
+      opacity: 0.6,
+    },
+  },
   scene: {
     sky: '#a9c6dc',
     skyLight: '#eef4ff',
@@ -380,7 +482,7 @@ export const camp = {
     // Kept 4 m from every outside station: about a canopy's reach (a tree stood in the farm).
     trees: { seed: 7, near: 24, far: 70, height: [6, 10], spotGap: 4 },
     timber: { material: 'MI_WoodTrim', tile: 3, band: [0.02, 0.27] },
-    earth: '#6b5136',
+    earth: '#a08468',
     crops: '#5f8f33',
   },
   tiers: {
@@ -400,6 +502,7 @@ export const camp = {
       embers: true,
       pixelRatio: 2,
       antialias: true,
+      workers: { perStation: 2, idle: 4 },
     },
     // No shadow map (the A15 lost half its 5% low fps to real shadows), smaller colour maps, fewer
     // trees and props.
@@ -419,6 +522,8 @@ export const camp = {
       embers: true,
       pixelRatio: 1.5,
       antialias: true,
+      // A skinned figure each: one at a station shows it's worked, one idle that hands are free.
+      workers: { perStation: 1, idle: 1 },
     },
   },
 } satisfies GameDataInput['camp'];

@@ -32,7 +32,9 @@ import {
 import { summariseFrames } from '../logic/frames';
 import { pickStation, type ScreenBox } from '../logic/pick';
 import { campPlanFor } from '../logic/plan';
+import { loadCharacterKit, type CharacterKit } from '../../characters/view/characterKit';
 import { buildCampScene, type CampScene } from './campScene';
+import { CampWorkers } from './workers';
 import { CampCollect } from './collect';
 import { CampBubbles } from './bubbles';
 import { CampCard } from './card';
@@ -103,6 +105,9 @@ export class Camp3DView implements ScreenView {
   #selection: CampSelection | undefined;
   readonly #card: CampCard;
   #collect: CampCollect | undefined;
+  /** The workers' figures, and the characters they're made from (loaded once per tier). */
+  #workers: CampWorkers | undefined;
+  #kit: CharacterKit | undefined;
   readonly #sfx = new Sfx();
   readonly #panel: WarchestPanel;
   readonly #chestButton: HTMLButtonElement;
@@ -307,6 +312,9 @@ export class Camp3DView implements ScreenView {
       // The bubbles keep clear of it: placed again.
       this.#placedKey = '';
     }
+    this.#workers?.refresh();
+    // For the tests: how many worker figures are up.
+    this.#element.dataset.workers = JSON.stringify(this.#workers?.counts ?? {});
     this.#collect?.setHeaps(
       new Map(this.#built?.layout.taps.map((tap) => [tap.station, game.pile(tap.station)])),
     );
@@ -389,17 +397,45 @@ export class Camp3DView implements ScreenView {
     const lifting = new Set(
       data.stations.filter((one) => hasJob(data, one.id)).map((one) => one.id),
     );
-    const built = await buildCampScene(
-      camp,
-      campPlanFor(data),
-      tier,
-      Math.min(4, this.#renderer.capabilities.getMaxAnisotropy()),
-      lifting,
-      // The farm's field, a bed per plot the player has.
-      this.#deps.game.plots,
-    );
+    const anisotropy = Math.min(4, this.#renderer.capabilities.getMaxAnisotropy());
+    // The workers' characters with the scene, if the tier changed (or they've never loaded).
+    const kit = this.#kit?.tier === tier ? this.#kit : undefined;
+    const [built, loaded] = await Promise.all([
+      buildCampScene(
+        camp,
+        campPlanFor(data),
+        tier,
+        anisotropy,
+        lifting,
+        // The farm's field, a bed per plot the player has.
+        this.#deps.game.plots,
+      ),
+      kit ??
+        loadCharacterKit(
+          data.characters,
+          tier,
+          anisotropy,
+          data.characters.workers,
+          // Every tool a station's workers hold.
+          [...camp.buildings, ...camp.outside].flatMap((spot) => spot.work?.tools ?? []),
+        ),
+    ]);
+    if (loaded !== this.#kit) {
+      this.#workers?.dispose();
+      this.#workers = undefined;
+      this.#kit?.dispose();
+      this.#kit = loaded;
+    }
+    this.#workers?.dispose();
     this.#built?.dispose();
     this.#built = built;
+    this.#workers = new CampWorkers(
+      loaded,
+      this.#deps.game,
+      built.layout,
+      camp.tiers[tier].workers,
+    );
+    built.scene.add(this.#workers.group);
     this.#bubbles?.dispose();
     this.#bubbles = new CampBubbles(
       element,
@@ -449,6 +485,7 @@ export class Camp3DView implements ScreenView {
     this.#deps.logger.log('camp3d.load', {
       tier,
       ms,
+      workers: this.#workers.count,
       drawCalls: info.calls,
       triangles: info.triangles,
       textureMB: memory.textureMB,
@@ -485,6 +522,7 @@ export class Camp3DView implements ScreenView {
     this.#place();
     built.animate(time / 1000);
     this.#collect?.animate(time / 1000);
+    this.#workers?.animate(step);
     this.#selection?.animate(time / 1000);
     // The farm's countdown ticks on its card.
     if (time - this.#ripeAt > RIPE_TICK_MS) {

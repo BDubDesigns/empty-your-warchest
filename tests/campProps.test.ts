@@ -195,6 +195,31 @@ describe("the castle camp's props", () => {
     expect(buried).toEqual([]);
   });
 
+  it('leave room for every worker, at a station or idle (Brandon, Dec 3: one stood in a barrel)', () => {
+    const inside: string[] = [];
+    const stands = [
+      ...layout.work.flatMap((work) =>
+        work.spots.map(([x, z]) => ({ who: `${work.station}'s worker`, x, z })),
+      ),
+      ...layout.idle.map(([x, z]) => ({ who: 'an idle worker', x, z })),
+    ];
+    for (const { who, x, z } of stands) {
+      // A body's width round where he stands.
+      const body = {
+        min: [x - 0.25, z - 0.25] as [number, number],
+        max: [x + 0.25, z + 0.25] as [number, number],
+      };
+      const at = `${x.toFixed(1)}, ${z.toFixed(1)}`;
+      for (const prop of grounded) {
+        if (overlaps(prop.box, body)) inside.push(`${who} at ${at} is in ${prop.name}`);
+      }
+      for (const house of layout.houses) {
+        if (overlaps(house, body)) inside.push(`${who} at ${at} is in ${house.id}`);
+      }
+    }
+    expect(inside).toEqual([]);
+  });
+
   it('keep off the paths (the lane and the way out)', () => {
     const onPath: string[] = [];
     for (const path of camp.paths) {

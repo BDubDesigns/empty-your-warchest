@@ -4,3 +4,7 @@ playwright-report
 test-results
 *.log
 .DS_Store
+# Agents' local copies of the repo and scratch scripts: never committed, and lint and Prettier
+# (which reads this file) skip them, or they'd check every file twice and run out of memory.
+.claude/worktrees/
+*.tmp.mjs

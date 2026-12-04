@@ -6,6 +6,9 @@ export const workers = {
   skill: 'command',
   start: 3,
   everyLevels: 5,
+  // The most workers at one station (Brandon, Dec 3: 2 for now; when station tiers come, tier 1
+  // takes 1 and tier 2 takes 2, and a bigger tier 3 building has room for a third).
+  perStation: 2,
   // Time away that counts, at most (upgradeable later). Time spent playing always counts.
   awayCapMinutes: 30,
   // The "while you were away" card only shows after at least this long away.

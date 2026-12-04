@@ -248,7 +248,7 @@ export class CampScene extends Phaser.Scene {
         output.setText(workers > 0 ? made : 'No workers');
         output.setColor(workers > 0 ? theme.fg : theme.muted);
         less.plate.setAlpha(workers > 0 ? 1 : 0.4);
-        more.plate.setAlpha(game.freeWorkers > 0 ? 1 : 0.4);
+        more.plate.setAlpha(game.canAddWorker(spot.id) ? 1 : 0.4);
       },
     };
   }

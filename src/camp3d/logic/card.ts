@@ -45,6 +45,8 @@ export interface CampWorkState {
   pile: readonly Stack[];
   crew: number;
   freeWorkers: number;
+  /** Whether another worker can go there (one's free, and the station has room). */
+  canAdd: boolean;
   /** The farm's open plots, and minutes until its next crop is ripe (none planted, none). */
   plots: number;
   ripeIn: number | undefined;
@@ -90,7 +92,7 @@ export function campWork(
   work.crew = {
     label: `👷 ${String(state.crew)} · ${made}`,
     less: state.crew > 0,
-    more: state.freeWorkers > 0,
+    more: state.canAdd,
   };
   return work;
 }

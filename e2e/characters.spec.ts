@@ -36,7 +36,7 @@ test('the character preview opens from Debug, plays a clip, cycles looks, shows 
   await expect(preview).toHaveAttribute('data-clip', 'die');
 
   // Look shows each of the guards' looks in turn beside the captain, and round to the first.
-  const look = preview.getByRole('button', { name: /^Look / });
+  const look = preview.getByRole('button', { name: /^Look \d/ });
   await expect(preview).toHaveAttribute('data-look', characters.guards[0] ?? '');
   for (const [index, id] of [...characters.guards.slice(1), characters.guards[0]].entries()) {
     await look.tap();

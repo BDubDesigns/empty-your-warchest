@@ -45,6 +45,21 @@ const campPieceSchema = z
     message: 'A stump needs its height',
   });
 
+/**
+ * Where a station's workers stand and what they do (C1c-2b): the `clip` (a character clip) they
+ * play, and a spot (x, z from the station's middle, or the fields' front) and the way each faces
+ * (degrees, 0 toward +z) for the first worker, the second and so on. A crew bigger than its spots
+ * shows only as many.
+ */
+const campWorkSchema = z.object({
+  clip: id,
+  spots: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1),
+  /** How high they stand (m): the hunting stand's lookout is up on its platform. */
+  y: nonNegative.default(0),
+  /** What each of them holds (the characters' tools, by id): an axe to chop with. */
+  tools: z.array(id).default([]),
+});
+
 /** A facade letter's pieces: a wall piece, and what goes in it (a window, a door), offset in it. */
 const facadePieceSchema = z.object({
   node: name,
@@ -88,10 +103,17 @@ const buildingBase = {
    */
   fire: z.object({ at: vec3, scale: positive.default(1) }).optional(),
   /**
+   * A brew in a pot here (the cauldron's): its surface `at` (x, y, z) from the building's middle,
+   * `radius` m across to the pot's inside wall; bubbles and steam from the camp's `brew`.
+   */
+  brew: z.object({ at: vec3, radius: positive }).optional(),
+  /**
    * Where its workers' pile shows as a heap (x, y, z from its middle), for a station that has
    * workers; without one, by the front right of its tap box.
    */
   heap: vec3.optional(),
+  /** Where its workers stand, for a station that has workers. */
+  work: campWorkSchema.optional(),
 };
 /**
  * A house's walls and roof. The roof's ridge runs along z (its gables, if it has them, face front
@@ -139,14 +161,19 @@ const outsideBase = {
   props: z.array(campPieceSchema).default([]),
   /** Where its workers' pile shows as a heap (x, y, z from `at`); without one, by its tap box. */
   heap: vec3.optional(),
+  /** Where its workers stand. */
+  work: campWorkSchema.optional(),
 };
 const campOutsideSchema = z.discriminatedUnion('kind', [
   z.object({
     ...outsideBase,
     kind: z.literal('forest'),
     tap: vec3,
-    /** The woods: their middle and size (x, z), and the clearing kept round `at`. */
-    woods: z.object({ at: vec2, size: size2, clear: positive }),
+    /**
+     * The woods: their middle and size (x, z), and the clearing kept round `at`. `fell` are the
+     * trees its workers are felling (x, z from `at`), always there, at the clearing's edge.
+     */
+    woods: z.object({ at: vec2, size: size2, clear: positive, fell: z.array(vec2).default([]) }),
   }),
   z.object({
     ...outsideBase,
@@ -188,6 +215,11 @@ const campTierSchema = z.object({
   /** The canvas's pixels per CSS pixel, at most. */
   pixelRatio: positive,
   antialias: z.boolean(),
+  /** The most workers drawn at each station, and standing idle (each a skinned figure). */
+  workers: z.object({
+    perStation: z.number().int().nonnegative(),
+    idle: z.number().int().nonnegative(),
+  }),
 });
 
 export const campSchema = z.object({
@@ -207,6 +239,14 @@ export const campSchema = z.object({
    * chest). It stands on no plot.
    */
   keep: z.object({ building: id, at: vec2 }),
+  /**
+   * The workers with no station: where they stand idle (x, z, facing in degrees, in the camp),
+   * each playing one of `clips` in turn.
+   */
+  idle: z.object({
+    spots: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1),
+    clips: z.array(id).min(1),
+  }),
   /**
    * The plots inside the walls, each `size` (x, z) round `at`. Each station building is on one; a
    * plot with no `building` is empty (drawn as a staked-out patch, room for the next station).
@@ -369,6 +409,36 @@ export const campSchema = z.object({
       height: positive,
     }),
   }),
+  /**
+   * A pot's brew (where a building has one): a surface `color`, glowing by `glow` (a share of its
+   * colour, so it reads in the shade), darker by `edge` at the wall. `bubbles` swell to `size` m
+   * across over `life` s in `color` and pop, kept inside `reach` of the radius. `steam` puffs
+   * rise `rise` m over `life` s, growing to `size` m across, `spread` m out, fading in and out to
+   * `opacity`; Low shows `low` of them.
+   */
+  brew: z.object({
+    color: hexColor,
+    glow: fraction,
+    edge: hexColor,
+    swirl: positive,
+    bubbles: z.object({
+      count: z.number().int().nonnegative(),
+      size: positive,
+      life: positive,
+      reach: fraction,
+      color: hexColor,
+    }),
+    steam: z.object({
+      count: z.number().int().nonnegative(),
+      low: z.number().int().nonnegative(),
+      size: positive,
+      rise: positive,
+      life: positive,
+      spread: positive,
+      color: hexColor,
+      opacity: fraction,
+    }),
+  }),
   scene: z.object({
     sky: hexColor,
     skyLight: hexColor,
@@ -391,7 +461,7 @@ export const campSchema = z.object({
       spotGap: nonNegative,
     }),
     timber: z.object({ material: name, tile: positive, band: z.tuple([fraction, fraction]) }),
-    /** The furrows' earth, and the green of what grows in them. */
+    /** The furrows' tint over the trodden dirt's texture, and the green of what grows in them. */
     earth: hexColor,
     crops: hexColor,
   }),

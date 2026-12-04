@@ -143,11 +143,20 @@ test("a tapped building's card moves its workers on and off, and collects", asyn
   const crew = Number(await sheet.getAttribute('data-crew'));
   expect(crew).toBeGreaterThan(0);
 
+  // A figure for each worker (C1c-2b), up to the tier's (Low: one at a station): one off, and
+  // none works there; one on again, and one does.
+  const camp = page.locator('#screen-camp3d');
+  const figures = async () =>
+    (JSON.parse((await camp.getAttribute('data-workers')) ?? '{}') as Record<string, number>)
+      .workbench ?? 0;
+  expect(await figures()).toBe(Math.min(crew, 1));
   await sheet.getByRole('button', { name: 'One worker off' }).tap();
   await expect(sheet).toHaveAttribute('data-crew', String(crew - 1));
   await expect.poll(async () => (await saved(page)).work.crew.workbench).toBe(crew - 1);
+  await expect.poll(figures).toBe(Math.min(crew - 1, 1));
   await sheet.getByRole('button', { name: 'One worker on' }).tap();
   await expect(sheet).toHaveAttribute('data-crew', String(crew));
+  await expect.poll(figures).toBe(Math.min(crew, 1));
 
   // Its Collect takes the pile, as the bubble does.
   expect(total((await saved(page)).work.piles.workbench)).toBeGreaterThan(0);

@@ -9,7 +9,7 @@ vertex colours dropped (the ones that tint kept), window glass dropped, and ever
 at 1024, 512 and 256 px (tex-1024/, tex-512/, tex-256/) so each graphics tier picks its own sizes. The GLB points every image at
 tex/<name>; the view sends each to the folder its tier asks for.
 usage: python3 -I build.py <quaternius-source dir> <the game's public/models/camp dir>"""
-import os, re, struct, subprocess, sys
+import math, os, re, struct, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench'))
 from gltflib import Builder, Source  # noqa: E402
@@ -48,6 +48,10 @@ SIZES = (1024, 512, 256)
 # props kit's *_Vertex materials (potions, carrots, bottles) and its banners' cloth, whose maps are
 # grey and take their colour from the vertices (they came out grey without them).
 DROP = lambda name: re.match(r'TEXCOORD_[1-9]', name) is not None
+# Parts of a piece cut away: every triangle wholly inside a box round its upright (radius, from y, to
+# y, in the piece's own metres) on that material. The tripod's own small kettle, lid and bail: the
+# camp hangs the big cauldron there, and the kettle stood up through its brew.
+CUT = {'CampfireTripod': ('MI_Trim_Metal', 0.32, 0.4, 0.95)}
 TINTED = lambda material: material.endswith('_Vertex') or material == 'MI_Banner'
 
 colour_maps = {}  # output name -> (source path, keeps its alpha)
@@ -120,6 +124,26 @@ def no_glass(src, prim):
     return attrs, (src.accessor(prim['indices']) if 'indices' in prim else None)
 
 
+def cut(src, prim, made, box):
+    """`made` without the triangles wholly inside `box` (material, radius, from y, to y)."""
+    material = src.json['materials'][prim['material']].get('name', '') if 'material' in prim else ''
+    attrs, indices = made
+    if material != box[0] or indices is None:
+        return made
+    _, radius, low, high = box
+    acc, data = attrs['POSITION']
+    points = list(struct.iter_unpack('<3f', data))
+    inside = [math.hypot(x, z) < radius and low < y < high for x, y, z in points]
+    iacc, idata = indices
+    fmt = {5121: 'B', 5123: 'H', 5125: 'I'}[iacc['componentType']]
+    tris = list(struct.unpack(f'<{iacc["count"]}{fmt}', idata))
+    kept = [v for i in range(0, len(tris), 3) if not all(inside[t] for t in tris[i:i + 3])
+            for v in tris[i:i + 3]]
+    iacc = {k: v for k, v in iacc.items() if k not in ('min', 'max')}
+    iacc['count'] = len(kept)
+    return attrs, (iacc, bytearray(struct.pack(f'<{len(kept)}{fmt}', *kept)))
+
+
 def kit():
     # (A material lists its image in colour_maps before its texture is made, so this knows.)
     def uri(base):
@@ -130,7 +154,11 @@ def kit():
         for name in names:
             src = Source(os.path.join(folder, name + '.gltf'))
             colour_only(b, src)
-            b.import_scene(src, name, drop_attr=DROP, prim_filter=no_glass)
+            box = CUT.get(name)
+            def keep(src, prim, box=box):
+                made = no_glass(src, prim)
+                return cut(src, prim, made, box) if made and box else made
+            b.import_scene(src, name, drop_attr=DROP, prim_filter=keep)
     b.write(os.path.join(OUT, 'kit.glb'))
 
 

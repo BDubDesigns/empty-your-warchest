@@ -8,6 +8,7 @@ import { BARK_TINT, barkTextures, barkUvs, drawEndGrain } from '../../app/woodGr
 import { textureBytes } from '../../bench/logic/stats';
 import { Batch } from '../../castle/view/batch';
 import { block, drum, tidy, type Skin } from '../../castle/view/stonework';
+import { buildBrews } from './brew';
 import { buildFires } from './fire';
 import { Rng } from '../../core';
 import type { GraphicsTier } from '../../core/graphics';
@@ -184,9 +185,16 @@ export async function buildCampScene(
   const { scene: look3d } = camp;
   const own = {
     dark: new THREE.MeshBasicMaterial({ name: 'dark', color: '#1b1510' }),
-    earth: new THREE.MeshLambertMaterial({ name: 'earth', color: look3d.earth }),
     crops: new THREE.MeshLambertMaterial({ name: 'crops', color: look3d.crops }),
   };
+  // The farm's beds: the trodden dirt's texture (shared with the grounds, so only this material is
+  // ours), tinted darker as tilled soil (Brandon, Dec 3: a flat brown looked wrong by the rest).
+  const soil = groundTextures('troddenDirt');
+  const earth = new THREE.MeshLambertMaterial({
+    name: 'earth',
+    color: look3d.earth,
+    map: soil.map,
+  });
   const tents = new Map<string, THREE.Material>();
   // The chopping stumps, in the woodcutting screen's bark (its texture is shared, so only this
   // material is ours) with an end grain of their own: made with the first stump.
@@ -486,7 +494,7 @@ export async function buildCampScene(
       const fz = (field.min[1] + field.max[1]) / 2;
       for (let index = 0; index < layout.beds; index++) {
         const rz = field.min[1] + row * (index + 0.5);
-        batch.add(own.earth, block([sx, 0.16, row * 0.55], placed([x, 0, rz], 0), { tile: 1 }));
+        batch.add(earth, block([sx, 0.16, row * 0.55], placed([x, 0, rz], 0), { tile: soil.tile }));
         for (let px = -sx / 2 + 0.4; px < sx / 2 - 0.2; px += 0.6) {
           cropAt.push(placed([x + px, 0.22, rz], (index * 7 + px) % Math.PI, 1));
         }
@@ -675,6 +683,16 @@ export async function buildCampScene(
   for (const spot of camp.outside) {
     if (spot.kind !== 'forest') continue;
     const { woods } = spot;
+    // The trees its workers are felling first, where they stand, a middling height.
+    // (Turned by their place in the list, not from the seed, so the rest of the woods stay put.)
+    woods.fell.forEach(([x, z], index) => {
+      placements.push({
+        x: spot.at[0] + x,
+        z: spot.at[1] + z,
+        height: (low + high) / 2,
+        turn: index * 2.4,
+      });
+    });
     let tries = 0;
     let made = 0;
     while (made < look.trees.woods && tries++ < look.trees.woods * 40) {
@@ -686,6 +704,15 @@ export async function buildCampScene(
       // Clear of the path, the camp and the other stations (a tree had stood in the farm's field).
       if (nearPath(point, 1.5) || insidePalisade(camp, point, -3)) continue;
       if (nearSpot(point, look3d.trees.spotGap, spot.station)) continue;
+      // None in front of a woodcutter (toward the camera, +z): its canopy would hide him.
+      const hides = layout.work.some(
+        (work) =>
+          work.station === spot.station &&
+          work.spots.some(
+            ([x, z]) => Math.abs(point[0] - x) < 3 && point[1] - z > 0.5 && point[1] - z < 7,
+          ),
+      );
+      if (hides) continue;
       placements.push({
         x: point[0],
         z: point[1],
@@ -738,6 +765,11 @@ export async function buildCampScene(
     after: Math.max(...grounds.map((one) => one.renderOrder)),
   });
   scene.add(fires.group);
+  const brews = buildBrews(camp, layout.brews, {
+    steam: tier === 'low' ? camp.brew.steam.low : camp.brew.steam.count,
+    after: Math.max(...grounds.map((one) => one.renderOrder)),
+  });
+  scene.add(brews.group);
 
   const ownedMaterials = new Set<THREE.Material>([
     ...materials.values(),
@@ -795,9 +827,11 @@ export async function buildCampScene(
     },
     animate(t) {
       fires.animate(t);
+      brews.animate(t);
     },
     dispose() {
       fires.dispose();
+      brews.dispose();
       campGroup.traverse((child) => {
         if (child instanceof THREE.Mesh) (child.geometry as THREE.BufferGeometry).dispose();
         if (child instanceof THREE.InstancedMesh) child.dispose();
@@ -810,6 +844,7 @@ export async function buildCampScene(
       // stumps' bark.
       for (const used of modelMaterials.values()) used.dispose();
       stumpLook?.bark.dispose();
+      earth.dispose();
       // The grounds' textures are shared too: only their meshes, materials and own masks go.
       for (const mesh of grounds) {
         mesh.geometry.dispose();
@@ -906,6 +941,26 @@ function trodden(camp: Camp, layout: CampLayout): THREE.Mesh {
         [plot.max[0] + grow, plot.min[1] - grow],
         [plot.min[0] - grow, plot.max[1] + grow],
         [plot.max[0] + grow, plot.max[1] + grow],
+      ],
+      [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ],
+    );
+  }
+  // The farm's field trodden inside its fence, a worn lane round the beds where its workers stand
+  // (Brandon, Dec 3: a solid earth floor made it a brown patch with outlined rows).
+  for (const spot of camp.outside) {
+    if (spot.kind !== 'fields') continue;
+    const { min, max } = fieldBox(spot, layout.beds).fenced;
+    quad(
+      [
+        [min[0], min[1]],
+        [max[0], min[1]],
+        [min[0], max[1]],
+        [max[0], max[1]],
       ],
       [
         [0, 0],

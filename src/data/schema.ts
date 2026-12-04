@@ -2056,6 +2056,8 @@ const workersSchema = z.object({
   skill: id,
   start: z.number().int().nonnegative(),
   everyLevels: positiveInt,
+  /** The most workers at one station with a job (the farm's go one to a plot instead). */
+  perStation: positiveInt,
   awayCapMinutes: positive,
   cardMinutes: nonNegative,
   minimumStep: positiveInt,

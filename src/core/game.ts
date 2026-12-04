@@ -198,6 +198,11 @@ export class Game {
     return this.#work.crew[stationId] ?? 0;
   }
 
+  /** Whether another worker can go to `stationId`: one's free and the station has room. */
+  canAddWorker(stationId: string): boolean {
+    return this.freeWorkers > 0 && this.crew(stationId) < this.data.workers.perStation;
+  }
+
   /** Workers not at any station. */
   get freeWorkers(): number {
     const working = Object.values(this.#work.crew).reduce((sum, count) => sum + count, 0);
@@ -213,7 +218,9 @@ export class Game {
       (job) => !('plots' in job) && jobStation(this.data, job) === stationId,
     );
     const now = this.crew(stationId);
-    if (!hasJob || (change > 0 && this.freeWorkers === 0) || (change < 0 && now === 0)) return;
+    if (!hasJob || (change > 0 && !this.canAddWorker(stationId)) || (change < 0 && now === 0)) {
+      return;
+    }
     this.#work.crew = { ...this.#work.crew, [stationId]: now + change };
     this.#logger.log('workers.assign', { station: stationId, crew: now + change });
     this.#changed();
@@ -531,7 +538,8 @@ export class Game {
 
 /**
  * A saved crew fitted to the data: stations without a recipe job have no workers in the crew (the
- * farm's are on its plots), and if there are more workers out than you have (e.g. after a data
+ * farm's are on its plots), none has more than a station takes, and if there are more workers
+ * out than you have (e.g. after a data
  * change), the last jobs give theirs back first: the farm's plots, from the last one.
  */
 function fitCrew(
@@ -546,7 +554,7 @@ function fitCrew(
   for (const job of data.workers.jobs) {
     if ('plots' in job) continue;
     const station = jobStation(data, job);
-    const count = Math.min(work.crew[station] ?? 0, left);
+    const count = Math.min(work.crew[station] ?? 0, left, data.workers.perStation);
     crew[station] = count;
     left -= count;
   }

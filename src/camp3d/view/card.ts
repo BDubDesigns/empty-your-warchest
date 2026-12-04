@@ -103,6 +103,7 @@ export class CampCard {
       pile: game.pile(station),
       crew: game.crew(station),
       freeWorkers: game.freeWorkers,
+      canAdd: game.canAddWorker(station),
       plots: game.plots,
       ripeIn: nextRipe(data.farming, game.farm, game.plots, this.#farmNow()),
     });

@@ -7,8 +7,9 @@ import type { Characters } from '../../data';
 import { loadCharacterKit, type CharacterKit, type PlacedCharacter } from './characterKit';
 import './characters.css';
 
-// Debug → Character preview: one of the siege's guard looks and its captain side by side, to judge
-// their looks (Look shows the guards' next). Each clip has a button (both play it); High or Low
+// Debug → Character preview: one of the siege's guard looks, its captain and the camp's workers side
+// by side, to judge their looks (Look shows the guards' next). The workers hold the tools in turn
+// (an axe, a bow), to check how each sits in its hand through every clip. Each clip has a button (both play it); High or Low
 // draws them as that graphics tier would (it starts on this phone's). Crowd shows about as many
 // guards as the siege does, in all their looks, all animating, to see what that costs. Drag to orbit, pinch or scroll to zoom. What
 // it costs to draw (draw calls, triangles, texture memory, the frame time) shows at the top and is
@@ -215,6 +216,8 @@ class CharacterPreview {
         this.#deps.characters,
         tier,
         Math.min(4, this.#renderer.capabilities.getMaxAnisotropy()),
+        undefined,
+        this.#deps.characters.tools.map((tool) => tool.id),
       );
     } catch (error) {
       if (build !== this.#building) return;
@@ -246,8 +249,12 @@ class CharacterPreview {
     const { preview } = characters;
     if (this.#mode === 'pair') {
       const pair = this.#pair();
+      const { tools, workers } = characters;
       pair.forEach((model, index) => {
-        const placed = kit.place(model);
+        // The workers hold the tools in turn.
+        const worker = workers.indexOf(model);
+        const tool = worker < 0 ? undefined : tools[worker % tools.length];
+        const placed = kit.place(model, tool ? [tool.id] : []);
         placed.root.position.x = (index - (pair.length - 1) / 2) * preview.spacing;
         this.#placed.push(placed);
       });
