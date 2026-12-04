@@ -29,11 +29,37 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Which timings the e2e shards split by: the newest a main run recorded, looked up once so all
+  # eight machines read the same file (machines splitting by different times would run some tests
+  # twice and others never). None found: they split by count.
+  timings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    outputs:
+      artifact: ${{ steps.find.outputs.artifact }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=e2e-timings&per_page=30" \
+            --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main"
+              and .workflow_run.head_repository_id == ${{ github.repository_id }})][0].id // ""') || id=""
+          echo "artifact=$id" >> "$GITHUB_OUTPUT"
+          echo "Timings artifact: ${id:-none, the shards split by count}"
+
   # The browser tests render 3D in software, so they're the slow part: split across machines that
-  # run at the same time, one browser on each (playwright.config.ts).
+  # run at the same time, one browser on each (playwright.config.ts), balanced by each test's
+  # measured time (e2e/shards).
   e2e:
+    needs: timings
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -49,16 +75,30 @@ jobs:
       # CJK and X fonts (8-34 s) and a full Chrome the tests never launch.
       - run: sudo apt-get install -y --no-install-recommends libasound2t64
       - run: npx playwright install --only-shell chromium
+      - name: Download the timings
+        if: needs.timings.outputs.artifact != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/artifacts/${{ needs.timings.outputs.artifact }}/zip" > timings.zip \
+            && unzip -o timings.zip -d e2e-timings || echo "No timings: splitting by count"
       - run: npm run test:e2e -- --shard=${{ matrix.shard }}/8
         env:
-          # How many tests each shard runs, in file order (Playwright's own shard weights, read in
-          # lib/cli/testActions.js). Equal counts put the slow 3D specs together; these sizes come
-          # from measured times (two of PR #86's runs averaged, Dec 4: about 5.5 min of tests at
-          # most, against 7 with the Nov 29 sizes; one test's time varies 0.7-1.6x between runs, so
-          # one run's times over-fit). Re-derive them from runs' per-test times when specs change a
-          # lot. If a Playwright upgrade drops PWTEST_SHARD_WEIGHTS, it fails before any test runs:
-          # fall back to explicit file lists per shard.
+          # e2e/shards/reporter.ts splits by these times and records this machine's.
+          PW_TIMINGS: e2e-timings/e2e-timings.json
+          PW_TIMES_OUT: e2e-times/shard-${{ matrix.shard }}.json
+          # Only when there are no timings: how many tests each shard runs, in file order
+          # (Playwright's own shard weights, read in lib/cli/testActions.js), from two of PR #86's
+          # runs averaged (Dec 4). If a Playwright upgrade drops PWTEST_SHARD_WEIGHTS, it fails
+          # before any test runs: remove it.
           PWTEST_SHARD_WEIGHTS: 6:7:6:14:17:7:6:20
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-times-${{ matrix.shard }}
+          path: e2e-times
+          if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
@@ -67,3 +107,44 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  # Folds every shard's measured times into the timings, averaged with the earlier runs' (one run
+  # over-fits: a test's time varies 0.7-1.6x between runs). Only main's are read by later runs;
+  # a PR's are kept to show what its tests took.
+  record-timings:
+    needs: [timings, e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Download the timings
+        if: needs.timings.outputs.artifact != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/artifacts/${{ needs.timings.outputs.artifact }}/zip" > timings.zip \
+            && unzip -o timings.zip -d e2e-timings || echo "No timings: starting afresh"
+      - uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          pattern: e2e-times-*
+          path: e2e-times
+          merge-multiple: true
+      - run: |
+          shopt -s nullglob
+          times=(e2e-times/*.json)
+          if [ ${#times[@]} -eq 0 ]; then echo "No shard measured anything"; exit 0; fi
+          node e2e/shards/merge.ts e2e-timings.json e2e-timings/e2e-timings.json "${times[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-timings
+          path: e2e-timings.json
+          if-no-files-found: ignore
+          retention-days: 90
