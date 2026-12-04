@@ -16,6 +16,18 @@ export async function openStation(page: Page, station: string): Promise<void> {
 }
 
 /**
+ * Opens a screen that's quick to draw in CI's software 3D, for Debug to go over: the fletcher's
+ * bench (about 35 frames a second there; the 3D camp draws at about 4, the fire pit at 5),
+ * straight away, on the Low tier. A slow screen holds up every tap.
+ */
+export async function openQuiet(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.graphics', 'low');
+  });
+  await openStation(page, 'fletchers_bench');
+}
+
+/**
  * Back at the camp: the first time, from a station opened straight away, that builds the 3D camp,
  * which takes CI's software rendering a while.
  */

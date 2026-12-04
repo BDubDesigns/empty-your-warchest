@@ -8,8 +8,8 @@ import { goInFromCamp } from './campVisits';
  * This fills most of desktop Chrome's allowance with contexts of its own after the camp loads, so
  * the camp is the oldest, then goes in and out of stations from the 3D camp (the siege, the
  * heaviest, in every test) and checks the camp still draws and the game's live contexts don't
- * grow. Split into a few tests of a couple of stations each, so CI's shards share them: CI draws
- * 3D in software, where each visit through the 3D camp takes a while.
+ * grow. A test per station, so CI's shards share them: CI draws 3D in software, where each visit
+ * through the 3D camp takes a while.
  */
 
 /** Contexts this test holds open, leaving the game about a phone's allowance. */
@@ -64,18 +64,13 @@ async function campColours(page: Page): Promise<number> {
 
 const siege = stations.find((station) => station.mechanic === 'siege');
 const others = stations.filter((station) => station !== siege);
-/** The stations each test visits besides the siege: two at a time. */
-const groups = Array.from({ length: Math.ceil(others.length / 2) }, (_, index) =>
-  others.slice(index * 2, index * 2 + 2),
-);
-
-for (const group of groups) {
-  const names = group.map((station) => station.id).join(', ');
-  test(`going in and out of ${names} and the siege twice keeps the camp drawing`, async ({
+for (const other of others) {
+  test(`going in and out of ${other.id} twice and the siege keeps the camp drawing`, async ({
     page,
   }) => {
-    // Software 3D on CI, and six station visits through the 3D camp (the siege's castle the heaviest).
-    test.setTimeout(300_000);
+    // Software 3D on CI, and four station visits through the 3D camp (the siege's castle the
+    // heaviest).
+    test.setTimeout(240_000);
     if (!siege) throw new Error('No siege station in data');
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -106,7 +101,7 @@ for (const group of groups) {
     await expect(page.locator('#screen-camp3d')).toHaveAttribute('data-state', 'ready', {
       timeout: 60_000,
     });
-    await expect.poll(() => campColours(page)).toBeGreaterThan(20);
+    await expect.poll(() => campColours(page), { timeout: 30_000 }).toBeGreaterThan(20);
     const drawn = await campColours(page);
     // Fill up, so the camp's context is now the oldest the browser could take.
     await page.evaluate((count) => {
@@ -120,7 +115,7 @@ for (const group of groups) {
     expect(await liveContexts(page)).toBeLessThanOrEqual(AT_CAMP);
 
     const back = page.locator('#back-button');
-    const visits = [...group, siege, ...group, siege];
+    const visits = [other, siege, other];
     for (const station of visits) {
       await goInFromCamp(page, station.id);
       await viewIs(page, `station:${station.id}`);
@@ -139,7 +134,7 @@ for (const group of groups) {
       );
     }
     // The camp still draws, about as it did at the start.
-    await expect.poll(() => campColours(page)).toBeGreaterThan(drawn / 2);
+    await expect.poll(() => campColours(page), { timeout: 30_000 }).toBeGreaterThan(drawn / 2);
     await page.screenshot({ path: test.info().outputPath('camp-after-visits.png') });
     // And each screen still draws on its next visit, its context given back.
     await goInFromCamp(page, siege.id);

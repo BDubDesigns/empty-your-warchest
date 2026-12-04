@@ -1,18 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { openStation } from './openStation';
-
-/**
- * Opens a screen that's quick to draw in CI's software 3D, for Debug to go over: the fire pit,
- * straight away (no camp), on the Low tier. The 3D camp draws there at a couple of frames a second,
- * which holds up every tap.
- */
-async function openQuiet(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('warchest.graphics', 'low');
-  });
-  await openStation(page, 'fire_pit');
-}
+import { openQuiet } from './openStation';
 
 async function openDebug(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
@@ -285,8 +273,10 @@ test.describe('the Debug button gesture', () => {
 
     await tapCorner(page, 4);
     await expect(toggle(page)).toBeHidden();
-    // A tap elsewhere starts the count over, so the fifth doesn't count.
-    await page.touchscreen.tap(200, 300);
+    // A tap elsewhere (the other bottom corner, clear of the bench's card) starts the count over,
+    // so the fifth doesn't count.
+    const size = page.viewportSize();
+    await page.touchscreen.tap((size?.width ?? 0) - 20, (size?.height ?? 0) - 20);
     await tapCorner(page, 1);
     await expect(toggle(page)).toBeHidden();
 
