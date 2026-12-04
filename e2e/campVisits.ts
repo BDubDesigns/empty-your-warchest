@@ -67,10 +67,45 @@ export async function goInFromCamp(page: Page, station: string): Promise<void> {
   await sheet.getByRole('button', { name: 'Go in' }).tap();
 }
 
+/**
+ * Phones allow only a few live WebGL contexts (Android Chrome about 8; desktop Chrome 16). Past
+ * that the browser takes the oldest one away, which is the camp's, and the camp comes back white.
+ * The visits below hold this many contexts of their own, made after the camp's, so the camp's is
+ * the oldest the browser could take, leaving the game about a phone's allowance.
+ */
+const FILLER = 8;
+
+/** How many colours the camp is drawn in: a camp that's lost its context is one flat colour. */
+async function campColours(page: Page): Promise<number> {
+  const shot = (await page.locator('#screen-camp3d canvas').screenshot()).toString('base64');
+  return page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext('2d');
+    if (!context) return 0;
+    context.drawImage(image, 0, 0, 64, 64);
+    const { data } = context.getImageData(0, 0, 64, 64);
+    const colours = new Set<number>();
+    for (let index = 0; index < data.length; index += 4) {
+      colours.add(
+        ((data[index] ?? 0) >> 4) * 256 +
+          ((data[index + 1] ?? 0) >> 4) * 16 +
+          ((data[index + 2] ?? 0) >> 4),
+      );
+    }
+    return colours.size;
+  }, shot);
+}
+
 // #64's white screens: a station opened from the 3D camp, already built from an earlier visit,
 // shut again at once (or showed white), because the tap's click, which comes after its pointerup,
 // landed on the station (its card's Back to camp). Every station, twice in a row, from the 3D
 // camp: each stays open and its round starts, and no screen keeps its WebGL context once hidden.
+// The camp's context is the oldest there is (`FILLER`), and the camp still draws afterwards.
 // Each station's spec calls this, so the slow 3D tests sit apart in the list and CI's shards share
 // them (all eight in one test took 6.5 min on one shard; in one file, 13 min).
 export function testOpensFromCampTwice(mechanic: string): void {
@@ -87,7 +122,6 @@ export function testOpensFromCampTwice(mechanic: string): void {
       await page.addInitScript(
         ({ inventory, xp }) => {
           localStorage.setItem('warchest.graphics', 'low');
-          localStorage.setItem('warchest.camp', '3d');
           // The simpler trees and no scenery past the fence, as every woodcutting e2e pins them:
           // CI draws 3D in software, where the detailed trees took the tree line's visit to 90 s.
           localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
@@ -153,12 +187,28 @@ export function testOpensFromCampTwice(mechanic: string): void {
       await page.goto('/');
       const camp = page.locator('#screen-camp3d');
       await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+      await expect.poll(() => campColours(page), { timeout: 30_000 }).toBeGreaterThan(20);
+      const drawn = await campColours(page);
+      // Fill up, so the camp's context is now the oldest the browser could take. These canvases
+      // aren't on the page, so they're not counted as the game's.
+      await page.evaluate((count) => {
+        // Kept, so they aren't collected.
+        const kept: HTMLCanvasElement[] = [];
+        (window as unknown as { filler: HTMLCanvasElement[] }).filler = kept;
+        for (let index = 0; index < count; index++) {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          canvas.getContext('webgl2')?.clear(0);
+          kept.push(canvas);
+        }
+      }, FILLER);
       const body = page.locator('body');
       const back = page.locator('#back-button');
       const live: Record<string, number> = {};
       for (let visit = 1; visit <= 2; visit++) {
         await expect(body).toHaveAttribute('data-view', 'camp');
         await expect(camp).toBeVisible();
+        await expect(back).toBeHidden();
         await page.evaluate(() => {
           (window as unknown as { clicks: string[] }).clicks.length = 0;
         });
@@ -200,6 +250,8 @@ export function testOpensFromCampTwice(mechanic: string): void {
       // At the camp only the camp's context is live (no station left holding its own).
       for (const [visit, count] of Object.entries(live))
         expect(count, visit).toBeLessThanOrEqual(1);
+      // The camp still draws, about as it did at the start.
+      await expect.poll(() => campColours(page), { timeout: 30_000 }).toBeGreaterThan(drawn / 2);
 
       await page.getByRole('button', { name: 'Open debug menu' }).tap();
       const [file] = await Promise.all([
@@ -215,6 +267,11 @@ export function testOpensFromCampTwice(mechanic: string): void {
         events.filter((event) => event.type === start).length,
         `${station.id}'s rounds`,
       ).toBeGreaterThanOrEqual(2);
+      // Its screen loaded on the first visit, timed for tuning.
+      const loads = events.filter(
+        (event) => event.type === 'screen.load' && event.data?.station === station.id,
+      );
+      expect(loads.map((event) => Number(event.data?.ms) >= 0)).toEqual([true]);
       const exits = events.filter(
         (event) => event.type === 'station.exit' && event.data?.station === station.id,
       );

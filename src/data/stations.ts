@@ -1,15 +1,14 @@
 import type { GameDataInput } from './schema';
 
-// `camp` places the station in the camp: x and y as fractions of the portrait screen. Five rows
-// since the farm (the castle camp replaces this layout later). `icon` and `makes` are on the castle
-// camp's signs: what each station is for, without going in.
+// The stations, each run by a mini game module (`mechanic`, src/stations/registry.ts) and placed in
+// the castle camp by its building (src/data/camp.ts). `icon` and `makes` are on the camp's signs:
+// what each station is for, without going in.
 export const stations = [
   {
     id: 'tree_line',
     name: 'Tree line',
     skill: 'woodcutting',
     mechanic: 'woodcutting3d',
-    camp: { x: 0.27, y: 0.16 },
     icon: '🪓',
     makes: 'Logs',
   },
@@ -19,7 +18,6 @@ export const stations = [
     name: 'Chopping block',
     skill: 'splitting',
     mechanic: 'splitting',
-    camp: { x: 0.27, y: 0.345 },
     icon: '🪵',
     makes: 'Logs → staves',
   },
@@ -28,7 +26,6 @@ export const stations = [
     name: 'Fire pit',
     skill: 'firemaking',
     mechanic: 'firemaking',
-    camp: { x: 0.73, y: 0.345 },
     icon: '🔥',
     makes: 'Staves → spears',
   },
@@ -38,7 +35,6 @@ export const stations = [
     name: 'Cauldron',
     skill: 'alchemy',
     mechanic: 'brewing',
-    camp: { x: 0.73, y: 0.16 },
     icon: '⚗️',
     makes: 'Sense potions',
   },
@@ -49,7 +45,6 @@ export const stations = [
     name: 'Hunting stand',
     skill: 'archery',
     mechanic: 'archery',
-    camp: { x: 0.27, y: 0.53 },
     icon: '🎯',
     makes: 'Arrows → feathers, seeds',
   },
@@ -60,7 +55,6 @@ export const stations = [
     name: "Fletcher's bench",
     skill: 'fletching',
     mechanic: 'fletching',
-    camp: { x: 0.73, y: 0.53 },
     icon: '🪶',
     makes: 'Staves, feathers → arrows',
   },
@@ -69,7 +63,6 @@ export const stations = [
     name: 'War tent',
     skill: 'command',
     mechanic: 'siege',
-    camp: { x: 0.27, y: 0.715 },
     icon: '⚔️',
     makes: 'Spears → sieges',
   },
@@ -79,7 +72,6 @@ export const stations = [
     name: 'Farm',
     skill: 'farming',
     mechanic: 'farming',
-    camp: { x: 0.27, y: 0.9 },
     icon: '🌾',
     makes: 'Seeds → crops',
   },

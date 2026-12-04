@@ -12,9 +12,6 @@ const positive = z.number().positive();
 const positiveInt = z.number().int().positive();
 const nonNegative = z.number().nonnegative();
 
-/** A spot in the camp, as a fraction of the portrait screen (0,0 top-left; 1,1 bottom-right). */
-const campSpotSchema = z.object({ x: fraction, y: fraction });
-
 export const skillSchema = z.object({ id, name });
 
 /**
@@ -60,7 +57,6 @@ export const stationSchema = z.object({
   skill: id,
   /** Which mini game module runs this station. */
   mechanic: id,
-  camp: campSpotSchema,
   /** Its icon (an emoji), on its camp sign. */
   icon: z.string().min(1),
   /** What it makes, a few words for its camp sign (e.g. "Logs → staves"). */
@@ -2573,7 +2569,6 @@ export type CastleWaypoint = Castle['anchors']['guardPaths'][number]['points'][n
 export type CastleVantage = Castle['vantages'][number];
 export type CastlePiece = Castle['roof']['piece'];
 export type Camp = GameData['camp'];
-export type CampSpot = Camp['chest'];
 export type CampBuilding = Camp['buildings'][number];
 export type CampOutside = Camp['outside'][number];
 export type CampPiece = CampBuilding['props'][number];

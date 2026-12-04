@@ -14,7 +14,10 @@ test('the character preview opens from Debug, plays a clip, cycles looks, shows 
     localStorage.setItem('warchest.graphics', 'low');
   });
   await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  // At the camp, built (Low, the lighter build: CI draws 3D in software).
+  await expect(page.locator('#screen-camp3d')).toHaveAttribute('data-state', 'ready', {
+    timeout: 60_000,
+  });
 
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   await page.getByRole('button', { name: 'Character preview' }).tap();
@@ -58,6 +61,6 @@ test('the character preview opens from Debug, plays a clip, cycles looks, shows 
 
   await preview.getByRole('button', { name: 'Close' }).tap();
   await expect(preview).toBeHidden();
-  await expect(page.locator('#screen-phaser')).toBeVisible();
+  await expect(page.locator('#screen-camp3d')).toBeVisible();
   expect(errors).toEqual([]);
 });

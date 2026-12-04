@@ -6,7 +6,7 @@ Design and the build plan live in Notion. This repo follows the "Build Plan — 
 
 ## Stack
 
-TypeScript (strict) + Vite, Phaser for the 2D camp, three.js for the 3D stations and the siege, Rapier and cannon-es physics, zod-validated data, Vitest for unit tests, Playwright for phone-viewport tests.
+TypeScript (strict) + Vite, three.js for the castle camp, the stations and the siege, Rapier and cannon-es physics, zod-validated data, Vitest for unit tests, Playwright for phone-viewport tests.
 
 Commands, code layout and the engineering rules are in [AGENTS.md](AGENTS.md), so there's one copy to keep up to date.
 

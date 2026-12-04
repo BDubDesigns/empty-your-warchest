@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { theme } from '../src/app/theme';
 import {
   compact,
   compactProperties,
@@ -28,10 +27,8 @@ describe('UI kit tokens', () => {
     expect(names).toContain('--hud-gap');
   });
 
-  it('gives Phaser and three.js the same colours as the CSS', () => {
-    expect(theme.bg).toBe(tokens.color.bg);
-    expect(theme.fgHex).toBe(hex(tokens.color.fg));
-    expect(theme.accentHex).toBe(0xc8873a);
+  it('gives three.js the same colours as the CSS', () => {
+    expect(hex(tokens.color.accent)).toBe(0xc8873a);
     expect(() => hex('#abc')).toThrow();
   });
 

@@ -111,11 +111,6 @@ export interface ContextHolder {
   readonly info: { readonly memory: { geometries: number; textures: number } };
 }
 
-/** Notes a context made elsewhere (the camp's, by Phaser), so `liveContexts` counts it. */
-export function noteContext(gl: WebGLRenderingContext | WebGL2RenderingContext): void {
-  contexts.add(gl);
-}
-
 /** Whether each screen's canvas should have its context now: shown ('live') or hidden. */
 const wanted = new WeakMap<HTMLCanvasElement, 'live' | 'released'>();
 /** Canvases hidden while their context was still being given back to them. */

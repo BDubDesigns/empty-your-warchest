@@ -6,6 +6,7 @@ import { loadGameData } from '../src/data';
 import { XpCurve } from '../src/core/xp';
 import { generateClearing } from '../src/stations/woodcutting/logic/generate';
 import { hitsCabin, resolveFall } from '../src/stations/woodcutting/logic/chain';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow).
 test.use({ deviceScaleFactor: 1 });
@@ -100,16 +101,30 @@ async function openClearing(page: Page, seed: number) {
     },
     { xp, done: woodcutting.tutorials.map((tutorial) => tutorial.done) },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  // The clearing to play, from the debug menu.
+  await openStation(page, tile.id);
+  await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
+    timeout: 30_000,
+  });
+  // The clearing to play, from the debug menu: the round on show ends, and the next clearing is it.
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   await page.getByRole('spinbutton', { name: 'Clearing seed' }).fill(String(seed));
   await page.getByRole('button', { name: 'Play this seed next' }).tap();
   await page.getByRole('button', { name: 'Close' }).tap();
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * tile.camp.x, camp.y + camp.height * tile.camp.y);
+  await page.getByRole('button', { name: 'End round' }).tap();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
+  const summary = page.locator('.w3d-summary');
+  await summary.getByRole('button', { name: 'Next clearing' }).tap();
+  // The card goes as the next clearing starts (in the same moment).
+  await expect(summary).toBeHidden({ timeout: 20_000 });
+  // The trees' and cabin's spots on screen were the first round's: cleared, so the tests wait for
+  // this clearing's (published every 30 frames).
+  await page.evaluate(() => {
+    const screen = document.getElementById('screen-wood3d');
+    if (screen) {
+      delete screen.dataset.trees;
+      delete screen.dataset.cabin;
+    }
+  });
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 30_000,
   });
@@ -269,6 +284,6 @@ test('End round, confirmed, ends the round: its card offers the par run, not mor
   await expect(summary).toContainText('Round over');
   await expect(screen).not.toHaveAttribute('data-par-run', /.*/);
   await summary.getByRole('button', { name: 'Back to camp' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   expect(errors).toEqual([]);
 });

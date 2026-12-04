@@ -5,6 +5,7 @@ import { levelUps } from '../src/data/levelUps';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 import { tuning } from '../src/data/tuning';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -48,14 +49,7 @@ async function openBenchShortOf(page: Page, level: number, graphics = 'high') {
     },
     { xp, graphics },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(
-    camp.x + camp.width * bench.camp.x,
-    camp.y + camp.height * bench.camp.y,
-  );
+  await openStation(page, bench.id);
   await expect(page.locator('body')).toHaveAttribute('data-fletching', 'make', { timeout: 20_000 });
 }
 
@@ -92,7 +86,7 @@ test('a round that reaches a level with unlocks reveals them, once, after the ro
 
   // Once only: back to camp and in again shows no card.
   await page.locator('.fl-card').getByRole('button', { name: 'Back to camp' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const [file] = await Promise.all([
     page.waitForEvent('download'),

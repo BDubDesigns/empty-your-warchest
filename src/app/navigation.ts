@@ -2,13 +2,28 @@ import type { Clock, EventLogger } from '../core';
 import { byId, type GameData } from '../data';
 import { mechanicFor, type ScreenId } from '../stations';
 
+/**
+ * `?station=<id>` on the address: the e2e tests open a station straight away, without drawing the
+ * 3D camp first (CI draws 3D in software, at a couple of frames a second). Only in a browser driven
+ * by automation (`navigator.webdriver`), so a player's address never skips the camp. A station id
+ * that isn't in the data fails loudly.
+ */
+export function stationFromAddress(
+  search: string,
+  data: GameData,
+  automated: boolean,
+): string | undefined {
+  const id = new URLSearchParams(search).get('station');
+  if (!automated || id === null) return undefined;
+  return byId(data.stations, id).id;
+}
+
 export type View = { kind: 'camp' } | { kind: 'warchest' } | { kind: 'station'; stationId: string };
 
 /** What navigation asks the screens to do. */
 export interface NavigationTargets {
   showCamp(): Promise<void>;
   showWarchest(): Promise<void>;
-  showPhaserStation(sceneKey: string, stationId: string): Promise<void>;
   showScreenStation(screen: ScreenId, stationId: string): Promise<void>;
 }
 
@@ -43,8 +58,15 @@ export class Navigation {
     return this.#view;
   }
 
-  /** Shows the camp for the first time. */
-  async start(): Promise<void> {
+  /**
+   * Shows the camp for the first time, or a station straight away (the e2e tests' way in, see
+   * `stationFromAddress`): Back to camp then builds the camp.
+   */
+  async start(stationId?: string): Promise<void> {
+    if (stationId !== undefined) {
+      await this.openStation(stationId);
+      return;
+    }
     await this.#targets.showCamp();
     this.#enter({ kind: 'camp' });
   }
@@ -52,9 +74,7 @@ export class Navigation {
   async openStation(stationId: string): Promise<void> {
     if (this.#view.kind !== 'camp') return;
     const station = byId(this.#data.stations, stationId);
-    const { screen } = mechanicFor(station.mechanic);
-    if (screen.kind === 'phaser') await this.#targets.showPhaserStation(screen.scene, station.id);
-    else await this.#targets.showScreenStation(screen.screen, station.id);
+    await this.#targets.showScreenStation(mechanicFor(station.mechanic).screen, station.id);
     this.#enter({ kind: 'station', stationId: station.id });
   }
 
@@ -62,12 +82,6 @@ export class Navigation {
     if (this.#view.kind !== 'camp') return;
     await this.#targets.showWarchest();
     this.#enter({ kind: 'warchest' });
-  }
-
-  /** Shows the camp again where it's already the view (its look changed in Debug). */
-  async showCampAgain(): Promise<void> {
-    if (this.#view.kind !== 'camp') return;
-    await this.#targets.showCamp();
   }
 
   /** Back to the camp from a station or the warchest view. */

@@ -4,6 +4,7 @@ import { farming } from '../src/data/farming';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 import { testOpensFromCampTwice } from './campVisits';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -169,11 +170,7 @@ test('plants a plot through the whole round, skips another, and harvests both', 
       }),
     );
   }, xp);
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * farm.camp.x, camp.y + camp.height * farm.camp.y);
+  await openStation(page, farm.id);
   await expect(page.locator('body')).toHaveAttribute('data-view', `station:${farm.id}`);
   await expect(page.locator('body')).toHaveAttribute('data-farming', 'farm', { timeout: 20_000 });
   const screen = screenOf(page);
@@ -273,7 +270,7 @@ test('plants a plot through the whole round, skips another, and harvests both', 
   // The logs have every step of the round, the skip, growth's end and the harvests.
   await page.getByRole('button', { name: 'Back to camp' }).tap();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const [file] = await Promise.all([
     page.waitForEvent('download'),

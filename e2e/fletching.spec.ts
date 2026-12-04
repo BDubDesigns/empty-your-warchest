@@ -6,6 +6,7 @@ import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 import { tuning } from '../src/data/tuning';
 import { testOpensFromCampTwice } from './campVisits';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -35,19 +36,7 @@ async function openBench(page: Page, stock: Record<string, number>, level = 1) {
     },
     { stock, xp },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(
-    camp.x + camp.width * bench.camp.x,
-    camp.y + camp.height * bench.camp.y,
-  );
-  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
-  // can take well over the default 5 s while the loading card shows.
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${bench.id}`, {
-    timeout: 30_000,
-  });
+  await openStation(page, bench.id);
 }
 
 /** Drags the shaft down into the tar and holds it there until the tar's at `level`, then lifts. */
@@ -145,7 +134,7 @@ test('picks a batch, makes it with one set of beats each way, and pours it all i
 
   // The logs have each round's batch, streak and beats, and what it used.
   await page.locator('.fl-card').getByRole('button', { name: 'Back to camp' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const [file] = await Promise.all([
     page.waitForEvent('download'),

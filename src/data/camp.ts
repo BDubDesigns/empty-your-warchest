@@ -1,16 +1,12 @@
 import type { GameDataInput } from './schema';
 
-// The camp. `chest` is the Phaser camp's (beside the War tent). The rest is the castle camp (Castle
-// Camp & Raids, C1a): a palisade round six plots, five of them with today's inside stations as
-// buildings and one empty, the keep at the back, the gate in front, and the path out to the tree
-// line, the hunting stand and the farm. Metres; the gate faces +z, toward the camera. Built from the
-// same Quaternius kits as the siege's castle (tools/camp/build.py). Sizes and places are first
-// guesses, tuned by eye on a phone.
+// The castle camp (Castle Camp & Raids, C1a): a palisade round six plots, five of them with today's
+// inside stations as buildings and one empty, the keep at the back, the gate in front, and the path
+// out to the tree line, the hunting stand and the farm. Metres; the gate faces +z, toward the
+// camera. Built from the same Quaternius kits as the siege's castle (tools/camp/build.py). Sizes and
+// places are first guesses, tuned by eye on a phone.
 
 export const camp = {
-  // Beside the War tent (the Fletcher's bench took its place by the Hunting stand), over the farm.
-  chest: { x: 0.73, y: 0.715 },
-
   kit: 'models/camp/kit.glb',
   // Model files the camp places (none now: the stumps are drawn, and the workers carry the axes).
   models: {},

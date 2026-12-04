@@ -3,7 +3,7 @@ import { Rng, type EventLogger, type Game } from '../core';
 import type { GameData, ItemLook } from '../data';
 import type { Haptics } from './haptics';
 import { loadModel } from './models';
-import { warchestRows } from '../camp/warchestRows';
+import { warchestRows } from '../camp3d/logic/warchestRows';
 import { Sfx } from './sfx';
 import { PANEL_CLOSE_MS, WarchestPanel } from './warchestPanel';
 import { releaseContext, restoreContext } from './trouble';

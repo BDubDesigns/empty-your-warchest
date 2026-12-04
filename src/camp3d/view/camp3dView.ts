@@ -4,7 +4,7 @@ import type { Haptics } from '../../app/haptics';
 import type { LevelReveal } from '../../app/levelReveal';
 import { Sfx } from '../../app/sfx';
 import { uiButton } from '../../app/ui';
-import { warchestRows } from '../../camp/warchestRows';
+import { warchestRows } from '../logic/warchestRows';
 import { WarchestPanel } from '../../app/warchestPanel';
 import { capturePointer, releasePointer } from '../../app/pointer';
 import type { ScreenView } from '../../app/screen';
@@ -42,14 +42,14 @@ import { CampSelection } from './selection';
 import { collectAllShown } from '../logic/card';
 import './camp3d.css';
 
-// The castle camp (C1, the default camp since Dec 2; Debug → Camp still has the old 2D): the diorama of your castle,
-// seen from above the gate. A one-finger drag pans it (the ground under the finger stays under it)
-// and a fling glides on; two fingers pinch to zoom (a mouse wheel too), round the point between
-// them, from the whole camp in to one building. The pan's clamp loosens as it zooms in, so the
-// camp is never lost. A tap on a building, or on its sign, opens its station. A line at the
-// bottom says what it costs to draw (the tier, frames a second, draw calls, triangles), and it's
-// logged: `camp3d.load` once built, `camp3d.frames` every few hundred frames and on leaving,
-// `camp3d.zoom` when a pinch or wheel settles.
+// The castle camp (C1; the only camp since C1c-3): the diorama of your castle, seen from above the
+// gate. A one-finger drag pans it (the ground under the finger stays under it) and a fling glides
+// on; two fingers pinch to zoom (a mouse wheel too), round the point between them, from the whole
+// camp in to one building. The pan's clamp loosens as it zooms in, so the camp is never lost. A tap
+// on a building, or on its sign, opens its station. A line at the bottom says what it costs to draw
+// (the tier, frames a second, draw calls, triangles), and it's logged: `camp3d.load` once built,
+// `camp3d.frames` every few hundred frames and on leaving, `camp3d.zoom` when a pinch or wheel
+// settles.
 
 export interface Camp3DDeps {
   game: Game;

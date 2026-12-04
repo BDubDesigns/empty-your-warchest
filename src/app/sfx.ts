@@ -1,6 +1,6 @@
 /**
- * Plays short sound clips with Web Audio, for views outside Phaser. Clips load in the
- * background; the audio context starts on the first touch (browsers require one).
+ * Plays short sound clips with Web Audio, for every view. Clips load in the background; the audio
+ * context starts on the first touch (browsers require one).
  */
 export class Sfx {
   #context: AudioContext | undefined;

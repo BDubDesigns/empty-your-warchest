@@ -6,8 +6,14 @@ test('the stress test opens from Debug and runs the box scene at 1×', async ({ 
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.graphics', 'low');
+  });
   await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  // At the camp, built (Low, the lighter build: CI draws 3D in software).
+  await expect(page.locator('#screen-camp3d')).toHaveAttribute('data-state', 'ready', {
+    timeout: 60_000,
+  });
 
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   await page.getByRole('button', { name: 'Stress test', exact: true }).tap();
@@ -57,7 +63,7 @@ test('the stress test opens from Debug and runs the box scene at 1×', async ({ 
   // Closing it goes back to the camp, running again.
   await bench.getByRole('button', { name: 'Close' }).tap();
   await expect(bench).toBeHidden();
-  await expect(page.locator('#screen-phaser')).toBeVisible();
+  await expect(page.locator('#screen-camp3d')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -126,6 +132,6 @@ test('?bench=quick runs the quick run from load and sends the log after each run
 
   // Closed, the camp starts as it would have.
   await bench.getByRole('button', { name: 'Close' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'camp3d');
   expect(errors).toEqual([]);
 });

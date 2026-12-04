@@ -38,7 +38,6 @@ async function campWithPiles(page: Page, errors: string[]): Promise<void> {
   const xp = Object.fromEntries(skills.map((skill) => [skill.id, 0]));
   await page.addInitScript((xp) => {
     localStorage.setItem('warchest.graphics', 'low');
-    localStorage.setItem('warchest.camp', '3d');
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
     localStorage.setItem(

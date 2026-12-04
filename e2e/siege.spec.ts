@@ -6,6 +6,7 @@ import { siege } from '../src/data/siege';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 import { testOpensFromCampTwice } from './campVisits';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -56,16 +57,7 @@ async function openTent(
     },
     { count: spears, potions, xp, tuning, logs },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * tent.camp.x, camp.y + camp.height * tent.camp.y);
-  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
-  // can take well over the default 5 s while the loading card shows.
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${tent.id}`, {
-    timeout: 30_000,
-  });
+  await openStation(page, tent.id);
   await expect(page.locator('body')).toHaveAttribute('data-screen', 'siege3d', {
     timeout: 30_000,
   });
@@ -207,7 +199,7 @@ test('Siege: the castle from the hill, drag to look, Fire and follow, and Sense'
 
   // It's logged for playtest data.
   await card.getByRole('button', { name: 'Back to camp' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const download = page.getByRole('button', { name: 'Download logs' });
   const [file] = await Promise.all([page.waitForEvent('download'), download.tap()]);
@@ -384,7 +376,7 @@ test('Siege: with no spears in the warchest, it says so', async ({ page }) => {
   await expect(card).toBeVisible({ timeout: 90_000 });
   await expect(card).toContainText('No spears');
   await card.getByRole('button', { name: 'Back to camp' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
 });
 
 test('Siege: a spear alerts the guards, a runner rings the bell, and reinforcements end it', async ({

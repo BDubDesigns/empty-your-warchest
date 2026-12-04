@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-// The camp: the Phaser camp's chest spot (until the castle camp replaces it), and the castle camp, a
-// three.js diorama of your castle (Castle Camp & Raids, C1). Its own file, like the farm's, so the
-// shared schema stays small. Metres; the gate faces +z, toward the camera; y is up.
+// The castle camp: a three.js diorama of your castle (Castle Camp & Raids, C1). Its own file, like
+// the farm's, so the shared schema stays small. Metres; the gate faces +z, toward the camera; y is
+// up.
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/, 'Use a lower_snake_case id');
 const name = z.string().min(1);
@@ -14,9 +14,6 @@ const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a #rrggbb colour');
 const vec2 = z.tuple([z.number(), z.number()]);
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 const size2 = z.tuple([positive, positive]);
-
-/** A spot in the Phaser camp, as a fraction of the portrait screen (0,0 top-left; 1,1 bottom-right). */
-export const campSpotSchema = z.object({ x: fraction, y: fraction });
 
 /**
  * A piece set down in the camp: a kit piece (`node`, a node of the camp's kit), a model file
@@ -223,8 +220,6 @@ const campTierSchema = z.object({
 });
 
 export const campSchema = z.object({
-  /** Where the chest that opens the warchest view sits (the Phaser camp). */
-  chest: campSpotSchema,
   /** The castle camp's kit (tools/camp/build.py) and the model files its pieces may use. */
   kit: z.string().min(1),
   models: z.record(id, z.string().min(1)),

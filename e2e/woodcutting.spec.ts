@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { openQuiet } from './openStation';
 
 test('the live tuning panel changes feel values and logs it', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await openQuiet(page);
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const slider = page.getByLabel('Fall time (s)');
   await slider.fill('2');

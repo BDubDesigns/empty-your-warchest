@@ -5,6 +5,7 @@ import { stations } from '../src/data/stations';
 import { loadGameData } from '../src/data';
 import { bestAnswer, everyMix, hexToLab } from '../src/stations/brewing';
 import { testOpensFromCampTwice } from './campVisits';
+import { openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -39,19 +40,7 @@ async function openCauldron(page: Page) {
     },
     { xp },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(
-    camp.x + camp.width * cauldron.camp.x,
-    camp.y + camp.height * cauldron.camp.y,
-  );
-  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
-  // can take well over the default 5 s while the loading card shows.
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${cauldron.id}`, {
-    timeout: 30_000,
-  });
+  await openStation(page, cauldron.id);
   await expect(page.locator('body')).toHaveAttribute('data-brewing', 'brew', { timeout: 20_000 });
   // The hint and the ingredient shelf sit on the shared HUD panels, not bare on the scene.
   await expect(page.locator('.br-hint')).toHaveClass(/ui-hint/);

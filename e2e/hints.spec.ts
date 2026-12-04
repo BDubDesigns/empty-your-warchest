@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { hints } from '../src/data/hints';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
+import { openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -39,14 +40,7 @@ async function openFirePit(page: Page, rounds: number, setting?: string) {
     },
     { rounds, xp, setting },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * pit.camp.x, camp.y + camp.height * pit.camp.y);
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${pit.id}`, {
-    timeout: 30_000,
-  });
+  await openStation(page, pit.id);
   await expect(page.locator('body')).toHaveAttribute('data-firemaking', 'plan', {
     timeout: 20_000,
   });

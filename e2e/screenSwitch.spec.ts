@@ -8,7 +8,7 @@ import { goInFromCamp } from './campVisits';
  * back and it has drawn. This watches every change of which screen is on show and counts each
  * time the screen on top was one of those blank canvases: lost, or back and not drawn since. Into
  * a station and back twice (the second time the station's own context comes back too), from the
- * Phaser camp and from the 3D camp.
+ * 3D camp.
  */
 
 const station = stations.find((one) => one.id === 'fire_pit');
@@ -19,10 +19,9 @@ interface Blank {
   lost: boolean;
 }
 
-async function watchBlanks(page: Page, camp: '2d' | '3d'): Promise<void> {
-  await page.addInitScript((camp) => {
+async function watchBlanks(page: Page): Promise<void> {
+  await page.addInitScript(() => {
     localStorage.setItem('warchest.graphics', 'low');
-    localStorage.setItem('warchest.camp', camp);
     type Watched = HTMLCanvasElement & { glOf?: WebGLRenderingContext; drew?: boolean };
     const blanks: Blank[] = [];
     (window as unknown as { blanks: Blank[] }).blanks = blanks;
@@ -78,60 +77,35 @@ async function watchBlanks(page: Page, camp: '2d' | '3d'): Promise<void> {
         attributeFilter: ['hidden', 'data-waking'],
       });
     });
-  }, camp);
-}
-
-async function openStation(page: Page, camp: '2d' | '3d'): Promise<void> {
-  const body = page.locator('body');
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (camp === '3d') {
-      if (!station) throw new Error('No fire pit');
-      await goInFromCamp(page, station.id);
-    } else {
-      const canvas = await page.locator('#screen-phaser canvas').boundingBox();
-      if (!canvas || !station) throw new Error('Camp canvas has no size');
-      await page.touchscreen.tap(
-        canvas.x + canvas.width * station.camp.x,
-        canvas.y + canvas.height * station.camp.y,
-      );
-    }
-    // A worker's Collect button may take the first tap.
-    const opened = await expect(body)
-      .toHaveAttribute('data-view', `station:${station.id}`, { timeout: 15_000 })
-      .then(() => true)
-      .catch(() => false);
-    if (opened) return;
-  }
-  throw new Error('The fire pit did not open');
-}
-
-for (const camp of ['2d', '3d'] as const) {
-  test(`no blank screen going into a station and back (${camp} camp)`, async ({ page }) => {
-    test.setTimeout(240_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await watchBlanks(page, camp);
-    await page.goto('/');
-    const body = page.locator('body');
-    await expect(body).toHaveAttribute('data-view', 'camp', { timeout: 60_000 });
-    if (camp === '3d') {
-      await expect(page.locator('#screen-camp3d')).toHaveAttribute('data-state', 'ready', {
-        timeout: 60_000,
-      });
-    }
-    const back = page.locator('#back-button');
-    for (let visit = 1; visit <= 2; visit++) {
-      await openStation(page, camp);
-      await expect(back).toBeVisible();
-      // Long enough for the camp's context to have gone (and the station to have drawn).
-      await page.waitForTimeout(1500);
-      await back.tap();
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
-      await expect(body).toHaveAttribute('data-view', 'camp', { timeout: 30_000 });
-      await page.waitForTimeout(1500);
-    }
-    const blanks = await page.evaluate(() => (window as unknown as { blanks: Blank[] }).blanks);
-    expect(blanks).toEqual([]);
-    expect(errors).toEqual([]);
   });
 }
+
+test('no blank screen going into a station and back', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await watchBlanks(page);
+  await page.goto('/');
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-view', 'camp', { timeout: 60_000 });
+  await expect(page.locator('#screen-camp3d')).toHaveAttribute('data-state', 'ready', {
+    timeout: 60_000,
+  });
+  const back = page.locator('#back-button');
+  for (let visit = 1; visit <= 2; visit++) {
+    await goInFromCamp(page, station.id);
+    await expect(body).toHaveAttribute('data-view', `station:${station.id}`, {
+      timeout: 30_000,
+    });
+    await expect(back).toBeVisible();
+    // Long enough for the camp's context to have gone (and the station to have drawn).
+    await page.waitForTimeout(1500);
+    await back.tap();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
+    await expect(body).toHaveAttribute('data-view', 'camp', { timeout: 30_000 });
+    await page.waitForTimeout(1500);
+  }
+  const blanks = await page.evaluate(() => (window as unknown as { blanks: Blank[] }).blanks);
+  expect(blanks).toEqual([]);
+  expect(errors).toEqual([]);
+});

@@ -1,9 +1,6 @@
 import { GameDataError, type GameData } from '../data';
 
-/** Phaser scene key for stations whose mini game isn't built yet. */
-export const PLACEHOLDER_SCENE = 'station-placeholder';
-
-/** Full-screen views outside Phaser (three.js), by id. */
+/** The stations' full-screen (three.js) views, by id. */
 export type ScreenId =
   | 'runner'
   | 'woodcutting3d'
@@ -15,14 +12,9 @@ export type ScreenId =
   | 'farming3d'
   | 'siege3d';
 
-/** Where a station's mini game runs: a Phaser scene, or its own (three.js) screen. */
-export type StationScreen =
-  { kind: 'phaser'; scene: string } | { kind: 'screen'; screen: ScreenId };
-
 export interface MechanicModule {
-  screen: StationScreen;
-  /** Shown while the mini game is still a placeholder. */
-  placeholderNote?: string;
+  /** The screen the station's mini game runs on. */
+  screen: ScreenId;
 }
 
 /**
@@ -30,19 +22,17 @@ export interface MechanicModule {
  * A new mini game is new data plus one entry here.
  */
 export const mechanics: Readonly<Record<string, MechanicModule>> = {
-  woodcutting3d: { screen: { kind: 'screen', screen: 'woodcutting3d' } },
-  splitting: { screen: { kind: 'screen', screen: 'splitting3d' } },
-  firemaking: { screen: { kind: 'screen', screen: 'firemaking3d' } },
-  brewing: { screen: { kind: 'screen', screen: 'brewing3d' } },
-  archery: { screen: { kind: 'screen', screen: 'archery3d' } },
-  fletching: { screen: { kind: 'screen', screen: 'fletching3d' } },
-  farming: { screen: { kind: 'screen', screen: 'farming3d' } },
-  siege: { screen: { kind: 'screen', screen: 'siege3d' } },
+  woodcutting3d: { screen: 'woodcutting3d' },
+  splitting: { screen: 'splitting3d' },
+  firemaking: { screen: 'firemaking3d' },
+  brewing: { screen: 'brewing3d' },
+  archery: { screen: 'archery3d' },
+  fletching: { screen: 'fletching3d' },
+  farming: { screen: 'farming3d' },
+  siege: { screen: 'siege3d' },
   // The gate runner (M7a): the War tent's siege replaced it, but it stays playable from the debug
   // menu (Options → War tent opens).
-  runner: {
-    screen: { kind: 'screen', screen: 'runner' },
-  },
+  runner: { screen: 'runner' },
 };
 
 export function mechanicFor(mechanic: string): MechanicModule {

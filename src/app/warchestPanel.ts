@@ -1,4 +1,4 @@
-import type { WarchestRow } from '../camp/warchestRows';
+import type { WarchestRow } from '../camp3d/logic/warchestRows';
 import type { ScreenPoint } from './warchestHud';
 import { uiButton } from './ui';
 

@@ -89,11 +89,10 @@ async function openFarm(tier) {
     },
     { tier, farmingXp: xpForLevel(level), commandXp: xpForLevel(5) },
   );
-  await page.goto(url);
-  await page.locator('body[data-view=camp]').waitFor({ timeout: 60_000 });
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  // The farm's place in the camp (src/data/stations.ts, farm.camp).
-  await page.touchscreen.tap(camp.x + camp.width * 0.27, camp.y + camp.height * 0.9);
+  // Straight into the station (`?station=`, taken only under automation), past the camp.
+  const address = new URL(url);
+  address.searchParams.set('station', 'farm');
+  await page.goto(address.href);
   await page.locator('body[data-farming=farm]').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1500);
   return page;

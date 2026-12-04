@@ -25,32 +25,32 @@ async function bareGround(page: Page): Promise<{ x: number; y: number }> {
   throw new Error('No bare ground on the camp');
 }
 
-// Debug → Options → Camp: 3D swaps the old Phaser camp (pinned for the specs) back for the castle camp, which builds and
-// draws, pans under a drag, keeps the pick on reload, and goes back to 2D. Pinned to the Low tier,
-// the lighter build, since CI draws 3D in software.
-test('the 3D camp turns on from Debug, draws, pans and turns off again', async ({ page }) => {
+// The castle camp is the only camp: it builds and draws, even on a phone that kept the old 2D
+// camp's Debug pick, and pans under a drag. Pinned to the Low tier, the lighter build, since CI
+// draws 3D in software.
+test('the 3D camp builds, draws and pans, whatever camp was picked before', async ({ page }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
     localStorage.setItem('warchest.graphics', 'low');
+    // Debug → Options → Camp is gone; a phone that kept its old pick gets the castle camp.
+    localStorage.setItem('warchest.camp', '2d');
   });
   await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
-
-  const menu = page.getByRole('dialog', { name: 'Debug menu' });
-  await page.getByRole('button', { name: 'Open debug menu' }).tap();
-  await menu.getByRole('button', { name: '3D', exact: true }).tap();
-  await menu.getByRole('button', { name: 'Close' }).tap();
-
   const camp = page.locator('#screen-camp3d');
   await expect(page.locator('body')).toHaveAttribute('data-screen', 'camp3d');
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await expect(camp).toHaveAttribute('data-tier', 'low');
-  await expect(page.locator('#screen-phaser')).toBeHidden();
   // It drew the camp, and says what that cost.
   expect(Number(await camp.getAttribute('data-draw-calls'))).toBeGreaterThan(0);
   await expect(camp.getByRole('status')).toContainText('draws');
+  // No camp pick left in Debug → Options.
+  await page.getByRole('button', { name: 'Open debug menu' }).tap();
+  const menu = page.getByRole('dialog', { name: 'Debug menu' });
+  await expect(menu.getByRole('button', { name: '2D (old)' })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Close' }).tap();
 
   // A drag pans it without breaking anything.
   const box = await camp.locator('canvas').boundingBox();
@@ -59,17 +59,7 @@ test('the 3D camp turns on from Debug, draws, pans and turns off again', async (
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 4, { steps: 5 });
   await page.mouse.up();
-
-  // The pick is kept on the phone.
-  await page.reload();
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'camp3d');
-  await expect(camp).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
-
-  await page.getByRole('button', { name: 'Open debug menu' }).tap();
-  await menu.getByRole('button', { name: '2D (old)' }).tap();
-  await menu.getByRole('button', { name: 'Close' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
-  await expect(page.locator('#screen-phaser')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
   expect(errors).toEqual([]);
 });
 
@@ -84,7 +74,6 @@ test('the 3D camp pinches and wheels to zoom, and a tapped building raises its c
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
     localStorage.setItem('warchest.graphics', 'low');
-    localStorage.setItem('warchest.camp', '3d');
   });
   await page.goto('/');
   const camp = page.locator('#screen-camp3d');
