@@ -41,18 +41,11 @@ jobs:
       artifact: ${{ steps.find.outputs.artifact }}
     steps:
       - id: find
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=e2e-timings&per_page=30" \
-            --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main"
-              and .workflow_run.head_repository_id == ${{ github.repository_id }})][0].id // ""') || id=""
-          echo "artifact=$id" >> "$GITHUB_OUTPUT"
-          echo "Timings artifact: ${id:-none, the shards split by count}"
+        uses: BDubDesigns/qc-kit/actions/find-timings@v0.1.0
 
   # The browser tests render 3D in software, so they're the slow part: split across machines that
   # run at the same time, one browser on each (playwright.config.ts), balanced by each test's
-  # measured time (e2e/shards).
+  # measured time (qc-kit's e2e-shards).
   e2e:
     needs: timings
     runs-on: ubuntu-latest
@@ -75,16 +68,12 @@ jobs:
       # CJK and X fonts (8-34 s) and a full Chrome the tests never launch.
       - run: sudo apt-get install -y --no-install-recommends libasound2t64
       - run: npx playwright install --only-shell chromium
-      - name: Download the timings
-        if: needs.timings.outputs.artifact != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${{ github.repository }}/actions/artifacts/${{ needs.timings.outputs.artifact }}/zip" > timings.zip \
-            && unzip -o timings.zip -d e2e-timings || echo "No timings: splitting by count"
+      - uses: BDubDesigns/qc-kit/actions/download-timings@v0.1.0
+        with:
+          artifact: ${{ needs.timings.outputs.artifact }}
       - run: npm run test:e2e -- --shard=${{ matrix.shard }}/8
         env:
-          # e2e/shards/reporter.ts splits by these times and records this machine's.
+          # qc-kit's reporter splits by these times and records this machine's.
           PW_TIMINGS: e2e-timings/e2e-timings.json
           PW_TIMES_OUT: e2e-times/shard-${{ matrix.shard }}.json
           # Only when there are no timings: how many tests each shard runs, in file order
@@ -124,13 +113,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - name: Download the timings
-        if: needs.timings.outputs.artifact != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/${{ github.repository }}/actions/artifacts/${{ needs.timings.outputs.artifact }}/zip" > timings.zip \
-            && unzip -o timings.zip -d e2e-timings || echo "No timings: starting afresh"
+          cache: npm
+      - run: npm ci
+      - uses: BDubDesigns/qc-kit/actions/download-timings@v0.1.0
+        with:
+          artifact: ${{ needs.timings.outputs.artifact }}
       - uses: actions/download-artifact@v7
         continue-on-error: true
         with:
@@ -141,7 +128,7 @@ jobs:
           shopt -s nullglob
           times=(e2e-times/*.json)
           if [ ${#times[@]} -eq 0 ]; then echo "No shard measured anything"; exit 0; fi
-          node e2e/shards/merge.ts e2e-timings.json e2e-timings/e2e-timings.json "${times[@]}"
+          npx qc-merge-timings e2e-timings.json e2e-timings/e2e-timings.json "${times[@]}"
       - uses: actions/upload-artifact@v7
         with:
           name: e2e-timings
