@@ -1,15 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { stations } from '../src/data/stations';
+import { openStation } from './openStation';
 
 // The War tent opens the siege now; Debug → Options → War tent opens puts the runner back.
 const tent = stations.find((station) => station.mechanic === 'siege');
-
-async function tapCampSpot(page: Page, spot: { x: number; y: number }): Promise<void> {
-  const box = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!box) throw new Error('Camp canvas has no size');
-  await page.touchscreen.tap(box.x + box.width * spot.x, box.y + box.height * spot.y);
-}
 
 const phase = (page: Page) => page.evaluate(() => document.body.dataset.runner);
 
@@ -31,8 +26,7 @@ test('Attack Run: steer through gates, clash, break the wall, see results, run a
       JSON.stringify({ runSpeed: 25, spears: 100, tradeSeconds: 0.05 }),
     );
   });
-  await page.goto('/');
-  await tapCampSpot(page, tent.camp);
+  await openStation(page, tent.id);
   await expect(page.locator('body')).toHaveAttribute('data-screen', 'three');
   await expect(page.locator('.runner-hint')).toBeVisible();
   await expect.poll(() => phase(page)).toBe('ready');
@@ -111,8 +105,7 @@ test('Attack Run: with an empty warchest, it says your recruits will fight unarm
   await page.addInitScript(() => {
     localStorage.setItem('warchest.warTent', 'runner');
   });
-  await page.goto('/');
-  await tapCampSpot(page, tent.camp);
+  await openStation(page, tent.id);
   await expect(page.locator('.runner-hint')).toContainText('No spears in the warchest');
   await expect(page.locator('.runner-label')).toHaveText('1 (0 armed)');
 });

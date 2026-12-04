@@ -1,37 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { campSpots, warchestRows } from '../src/camp';
+import { warchestRows } from '../src/camp3d/logic/warchestRows';
 import { Inventory } from '../src/core';
-import { GameDataError } from '../src/data';
+import { GameDataError, layoutCamp } from '../src/data';
 import { checkMechanics } from '../src/stations';
 import { data, dataWith } from './helpers';
 
-describe('camp layout', () => {
-  it('shows every station from data, plus the chest', () => {
-    const spots = campSpots(data);
-    expect(spots.filter((spot) => spot.kind === 'station').map((spot) => spot.id)).toEqual([
-      'tree_line',
-      'workbench',
-      'fire_pit',
-      'cauldron',
-      'hunting_stand',
-      'fletchers_bench',
-      'war_tent',
-      'farm',
-    ]);
-    expect(spots).toContainEqual({ kind: 'chest', ...data.camp.chest });
-    expect(spots).toContainEqual(
-      expect.objectContaining({ id: 'tree_line', skillName: 'Woodcutting', x: 0.27, y: 0.16 }),
-    );
-  });
-
-  it('adds a station to the camp when it is added to the data', () => {
+describe('camp stations', () => {
+  it('adds a station to the camp when it is added to the data, with its building', () => {
     const withSawmill = dataWith((raw) => {
       raw.stations.push({
         id: 'sawmill',
         name: 'Sawmill',
         skill: 'woodcutting',
         mechanic: 'woodcutting3d',
-        camp: { x: 0.2, y: 0.7 },
         icon: '🪚',
         makes: 'Logs → planks',
       });
@@ -47,9 +28,7 @@ describe('camp layout', () => {
       if (plot) plot.building = 'sawmill';
     });
     checkMechanics(withSawmill);
-    expect(campSpots(withSawmill)).toContainEqual(
-      expect.objectContaining({ kind: 'station', id: 'sawmill', name: 'Sawmill', x: 0.2, y: 0.7 }),
-    );
+    expect(layoutCamp(withSawmill.camp).taps.map((tap) => tap.station)).toContain('sawmill');
   });
 
   it('fails loudly when a station uses a mechanic with no module', () => {
@@ -62,14 +41,6 @@ describe('camp layout', () => {
     expect(() => {
       checkMechanics(broken);
     }).toThrow('tree_line → "fishing"');
-  });
-
-  it('fails loudly when a camp spot is off screen', () => {
-    expect(() =>
-      dataWith((raw) => {
-        if (raw.stations[0]) raw.stations[0].camp.x = 1.4;
-      }),
-    ).toThrow('stations[0].camp.x');
   });
 });
 

@@ -1,5 +1,5 @@
-import type { Inventory } from '../core';
-import type { GameData } from '../data';
+import type { Inventory } from '../../core';
+import type { GameData } from '../../data';
 
 export interface WarchestRow {
   item: string;

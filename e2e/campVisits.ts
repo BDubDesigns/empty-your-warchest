@@ -87,7 +87,6 @@ export function testOpensFromCampTwice(mechanic: string): void {
       await page.addInitScript(
         ({ inventory, xp }) => {
           localStorage.setItem('warchest.graphics', 'low');
-          localStorage.setItem('warchest.camp', '3d');
           // The simpler trees and no scenery past the fence, as every woodcutting e2e pins them:
           // CI draws 3D in software, where the detailed trees took the tree line's visit to 90 s.
           localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
@@ -159,6 +158,7 @@ export function testOpensFromCampTwice(mechanic: string): void {
       for (let visit = 1; visit <= 2; visit++) {
         await expect(body).toHaveAttribute('data-view', 'camp');
         await expect(camp).toBeVisible();
+        await expect(back).toBeHidden();
         await page.evaluate(() => {
           (window as unknown as { clicks: string[] }).clicks.length = 0;
         });
@@ -215,6 +215,11 @@ export function testOpensFromCampTwice(mechanic: string): void {
         events.filter((event) => event.type === start).length,
         `${station.id}'s rounds`,
       ).toBeGreaterThanOrEqual(2);
+      // Its screen loaded on the first visit, timed for tuning.
+      const loads = events.filter(
+        (event) => event.type === 'screen.load' && event.data?.station === station.id,
+      );
+      expect(loads.map((event) => Number(event.data?.ms) >= 0)).toEqual([true]);
       const exits = events.filter(
         (event) => event.type === 'station.exit' && event.data?.station === station.id,
       );

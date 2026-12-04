@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
 import { testOpensFromCampTwice } from './campVisits';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -31,19 +32,7 @@ async function openStand(page: Page, arrows: Record<string, number>) {
     },
     { arrows, xp },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(
-    camp.x + camp.width * stand.camp.x,
-    camp.y + camp.height * stand.camp.y,
-  );
-  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
-  // can take well over the default 5 s while the loading card shows.
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${stand.id}`, {
-    timeout: 30_000,
-  });
+  await openStation(page, stand.id);
 }
 
 /** Drags back from the middle of the lower screen, `pull` pixels down and `side` across. */
@@ -98,7 +87,7 @@ test('draws the bow and shoots an arrow, logged with its draw and aim', async ({
     .getAttribute('aria-label');
   await page.getByRole('button', { name: 'Back to camp' }).tap();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   const [file] = await Promise.all([
     page.waitForEvent('download'),

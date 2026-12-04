@@ -15,13 +15,9 @@ const want = (part) => !parts || parts.split(',').includes(part);
 if (!url || !out) throw new Error('usage: node tools/siege/shots.mjs <url> <out dir>');
 await mkdir(out, { recursive: true });
 
-// The War tent's spot in the camp, every skill (all at 0, so the save fits the data), and how far
-// the view turns for a pixel dragged.
+// Every skill (all at 0, so the save fits the data), and how far the view turns for a pixel
+// dragged.
 const read = (path) => readFile(new URL(`../../src/data/${path}`, import.meta.url), 'utf8');
-const tent = /id: 'war_tent'[\s\S]*?camp: \{ x: ([\d.]+), y: ([\d.]+) \}/.exec(
-  await read('stations.ts'),
-);
-if (!tent) throw new Error('No war tent in src/data/stations.ts');
 const skills = [...(await read('skills.ts')).matchAll(/id: '([a-z_]+)'/g)].map((match) => match[1]);
 const aimPerPx = Number(/aimPerPx: ([\d.]+)/.exec(await read('siege.ts'))?.[1] ?? 1);
 
@@ -63,13 +59,10 @@ async function openTent(tier, boxes = false, tuning = {}) {
     },
     { tier, skills, boxes, tuning },
   );
-  await page.goto(url);
-  await page.locator('body[data-view=camp]').waitFor({ timeout: 60_000 });
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  await page.touchscreen.tap(
-    camp.x + camp.width * Number(tent[1]),
-    camp.y + camp.height * Number(tent[2]),
-  );
+  // Straight into the station (`?station=`, taken only under automation), past the camp.
+  const address = new URL(url);
+  address.searchParams.set('station', 'war_tent');
+  await page.goto(address.href);
   await page.locator('body[data-siege=aim]').waitFor({ timeout: 120_000 });
   await page.locator('#screen-siege3d[data-draw-calls]').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1500);

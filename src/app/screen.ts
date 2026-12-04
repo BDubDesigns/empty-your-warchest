@@ -33,7 +33,7 @@ export interface Screen {
   pause?(paused: boolean): void;
 }
 
-/** The running part of a screen: a Phaser game or a three.js renderer. */
+/** The running part of a screen: its three.js view. */
 export interface ScreenView {
   start(): void;
   stop(): void;

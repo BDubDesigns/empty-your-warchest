@@ -5,6 +5,7 @@ import { stations } from '../src/data/stations';
 import { tuning } from '../src/data/tuning';
 import { XpCurve } from '../src/core/xp';
 import { testOpensFromCampTwice } from './campVisits';
+import { openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -38,16 +39,7 @@ async function openFirePit(page: Page, staves: number, logs: number, firemakingX
     },
     { staves, logs, xp },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * pit.camp.x, camp.y + camp.height * pit.camp.y);
-  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
-  // can take well over the default 5 s while the loading card shows.
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${pit.id}`, {
-    timeout: 30_000,
-  });
+  await openStation(page, pit.id);
 }
 
 test('hardens a rack of staves into spears that land in the chest', async ({ page }) => {

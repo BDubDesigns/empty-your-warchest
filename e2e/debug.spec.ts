@@ -1,5 +1,18 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { openStation } from './openStation';
+
+/**
+ * Opens a screen that's quick to draw in CI's software 3D, for Debug to go over: the fire pit,
+ * straight away (no camp), on the Low tier. The 3D camp draws there at a couple of frames a second,
+ * which holds up every tap.
+ */
+async function openQuiet(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem('warchest.graphics', 'low');
+  });
+  await openStation(page, 'fire_pit');
+}
 
 async function openDebug(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
@@ -11,8 +24,7 @@ test('debug menu adds items, sets levels, keeps them after reload, exports logs 
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await openQuiet(page);
 
   await openDebug(page);
   await page.getByLabel('Item').selectOption('spear');
@@ -60,8 +72,7 @@ test('debug menu adds items, sets levels, keeps them after reload, exports logs 
 });
 
 test('exported logs include debug actions taken since the menu was opened', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await openQuiet(page);
   await openDebug(page);
   await expect(page.getByRole('button', { name: 'Download logs' })).toBeEnabled();
 
@@ -97,8 +108,7 @@ test('Send logs posts the log export and shows its code', async ({ page }) => {
     posted.push({ method: request.method(), body: request.postDataJSON() });
     await route.fulfill({ json: { code: 'K7QX', key: '20261127-134805-bench-K7QX' } });
   });
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await openQuiet(page);
   await openDebug(page);
   const send = page.getByRole('button', { name: 'Send logs' });
   await expect(send).toBeEnabled();
@@ -124,8 +134,7 @@ test('Send logs posts the log export and shows its code', async ({ page }) => {
 // Real touches, through Chrome's own input: a swipe that starts on a slider scrolls the menu, a
 // tap leaves it alone, and only a sideways drag moves it.
 test('a slider ignores scrolls and taps and moves on a sideways drag', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await openQuiet(page);
   await openDebug(page);
   const panel = page.getByRole('dialog', { name: 'Debug menu' });
   const slider = page.getByLabel('Fall time (s)');
@@ -174,8 +183,7 @@ test('a slider ignores scrolls and taps and moves on a sideways drag', async ({ 
 test('Debug → UI kit shows every component and closes', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await openQuiet(page);
   await openDebug(page);
   await page.getByRole('button', { name: 'UI kit', exact: true }).tap();
   const kit = page.getByRole('dialog', { name: 'UI kit' });
@@ -216,8 +224,7 @@ test('the UI goes compact on a small phone, Debug → UI kit forces either, and 
   const gap = () =>
     page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--hud-gap'));
   await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+  await openQuiet(page);
   expect(await gap()).toBe('8px');
   await openDebug(page);
   await page.getByRole('button', { name: 'UI kit', exact: true }).tap();
@@ -256,10 +263,10 @@ test('the UI goes compact on a small phone, Debug → UI kit forces either, and 
 });
 
 test.describe('the Debug button gesture', () => {
-  // The config's phone starts with the button shown (and the old 2D camp); these start as a new
-  // phone does. The ?debug one lands in the 3D camp, the default; the taps run over the 2D camp,
-  // as CI draws the 3D camp in software at a couple of frames a second, too slow for five taps
-  // inside the gesture's window (2.5 s). A phone draws it at 60.
+  // The config's phone starts with the button shown; these start as a new phone does. The ?debug
+  // one lands in the camp; the taps run over a station opened straight away (`openQuiet`), as CI
+  // draws the 3D camp in software at a couple of frames a second, too slow for five taps inside
+  // the gesture's window (2.5 s). A phone draws it at 60.
   test.use({ storageState: { cookies: [], origins: [] } });
 
   const toggle = (page: Page) => page.getByRole('button', { name: 'Open debug menu' });
@@ -272,11 +279,7 @@ test.describe('the Debug button gesture', () => {
   test('five taps in the bottom-left corner show it, five more hide it, and it stays across a reload', async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('warchest.camp', '2d');
-    });
-    await page.goto('/');
-    await expect(page.locator('body')).toHaveAttribute('data-screen', 'phaser');
+    await openQuiet(page);
     await expect(toggle(page)).toBeHidden();
     await expect(page.locator('body')).toHaveAttribute('data-debug-button', 'hidden');
 

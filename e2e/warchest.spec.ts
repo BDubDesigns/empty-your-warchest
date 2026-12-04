@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { items } from '../src/data/items';
 import { stations } from '../src/data/stations';
+import { openStation } from './openStation';
 
 const tile = stations.find((station) => station.id === 'tree_line');
 
@@ -14,11 +15,7 @@ test('tapping the HUD chest opens the warchest panel, and it closes again', asyn
     localStorage.setItem('warchest.woodcutting.treeStyle', 'kenney');
     localStorage.setItem('warchest.woodcutting.scenery', 'off');
   });
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * tile.camp.x, camp.y + camp.height * tile.camp.y);
+  await openStation(page, tile.id);
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 20_000,
   });

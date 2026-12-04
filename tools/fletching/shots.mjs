@@ -67,11 +67,10 @@ async function openBench(tier) {
     },
     { tier, fletchingXp: xpForLevel(level) },
   );
-  await page.goto(url);
-  await page.locator('body[data-view=camp]').waitFor({ timeout: 60_000 });
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  // The bench's place in the camp (src/data/stations.ts, fletchers_bench.camp).
-  await page.touchscreen.tap(camp.x + camp.width * 0.73, camp.y + camp.height * 0.53);
+  // Straight into the station (`?station=`, taken only under automation), past the camp.
+  const address = new URL(url);
+  address.searchParams.set('station', 'fletchers_bench');
+  await page.goto(address.href);
   await page.locator('body[data-fletching=make]').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(1500);
   return page;

@@ -72,7 +72,7 @@ rules the code follows. Design, decisions, history and progress live in **Notion
   new data plus one mechanic module (`src/stations/registry.ts`); shared pieces (sounds, the
   warchest, live tuning, logging) are written once and reused by every mini game.
 - **Rules apart from rendering.** `src/core`, `src/data`, `src/runner/sim` and
-  `src/stations/*/logic` never import Phaser or three.js (ESLint enforces it). Views feed input to
+  `src/stations/*/logic` never import three.js (ESLint enforces it). Views feed input to
   the rules and draw their state, so visuals can change without touching gameplay.
 - **What you see is what counts.** Visuals are sized and timed from the rules' numbers (e.g. tree
   models are scaled to the data's reach and canopy), never the other way round.
@@ -109,6 +109,8 @@ test must pass both ways, so write them for both:
   sent in the same instant read as a wild swipe on a GPU-drawn page, and Chrome then swallows the
   next tap's click.
 - Pin the graphics tier (`warchest.graphics`) when a test depends on it: Auto picks High on a GPU.
+- Open a station straight away (`e2e/openStation.ts`, `?station=<id>`, taken only under automation)
+  unless the test is about the camp: the 3D camp draws at a couple of frames a second in software.
 - A test hook (`data-*`) changes the frame its state does, never only when some text redraws.
 
 Run every tool from the repo root; never point Vitest or anything else at `/` (scanning the whole
@@ -138,12 +140,12 @@ Flakes often hide real bugs a slow phone hits too, such as frame hitches or an u
 
 ```
 src/
-  app/        app shell: switches Phaser and three.js screens, sound, theme
+  app/        app shell: switches the three.js screens, sound, the warchest HUD
   app/ui/     the UI kit: tokens, Button, Chip, Tray, station HUD zones, Debug → UI kit
   data/       single source of truth (schema.ts + validate.ts + one file per area)
   core/       game state, inventory, recipes, XP, save, event logger, live tuning, seeded RNG,
               graphics tier, log upload
-  camp/       Phaser camp hub and warchest screen (stations built from data)
+  camp3d/     the castle camp (three.js): logic/ and view/, its warchest panel
   stations/   one folder per mini game: logic/ (rules, unit tested) and its view
   runner/     sim/ (pure, deterministic) and view/ (three.js)
   debug/      debug menu (items, levels, log export and Send logs, live tuning)

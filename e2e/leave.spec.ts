@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { skills } from '../src/data/skills';
 import { stations } from '../src/data/stations';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -38,19 +39,7 @@ async function open(
     },
     { inventory, xp, tuning },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(
-    camp.x + camp.width * station.camp.x,
-    camp.y + camp.height * station.camp.y,
-  );
-  // A station's first visit builds its screen (code, models, shaders), which software 3D in CI
-  // can take well over the default 5 s while the loading card shows.
-  await expect(page.locator('body')).toHaveAttribute('data-view', `station:${station.id}`, {
-    timeout: 30_000,
-  });
+  await openStation(page, station.id);
 }
 
 /** Draws back and shoots at the hunting stand. */
@@ -148,7 +137,7 @@ test('brewing: an empty pot still asks, with the plain line', async ({ page }) =
   await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
   await back(page).tap();
   await card(page).getByRole('button', { name: 'Leave' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await expect(card(page)).toBeHidden();
 });
 
@@ -166,7 +155,7 @@ test('brewing: Keep playing keeps the pot, Leave goes', async ({ page }) => {
   await expect(screen).toHaveAttribute('data-fill', '1');
   await back(page).tap();
   await card(page).getByRole('button', { name: 'Leave' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
 });
 
 test("the phone's back acts like Back to camp", async ({ page }) => {
@@ -187,15 +176,15 @@ test("the phone's back acts like Back to camp", async ({ page }) => {
   // Back, then Leave: at the camp, with no history entry of ours left over.
   await page.goBack();
   await card(page).getByRole('button', { name: 'Leave' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  await expect(page.locator('#screen-phaser canvas')).toBeVisible();
+  await expectAtCamp(page);
+  await expect(page.locator('#screen-camp3d canvas')).toBeVisible();
   // At the camp, back asks about leaving the game: Stay stays.
   const gameCard = page.getByRole('alertdialog', { name: 'Leave the game?' });
   await page.goBack();
   await expect(gameCard).toBeVisible();
   await gameCard.getByRole('button', { name: 'Stay' }).tap();
   await expect(gameCard).toBeHidden();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   // Back again, then back with the card up counts as Stay.
   await page.goBack();
   await expect(gameCard).toBeVisible();
@@ -215,8 +204,8 @@ test("the phone's back with nothing to lose still asks", async ({ page }) => {
   await expect(card(page)).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-view', /^station:/);
   await card(page).getByRole('button', { name: 'Leave' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  await expect(page.locator('#screen-phaser canvas')).toBeVisible();
+  await expectAtCamp(page);
+  await expect(page.locator('#screen-camp3d canvas')).toBeVisible();
 });
 
 test("woodcutting: the phone's back and End round both ask; the summary's buttons don't", async ({
@@ -252,7 +241,7 @@ test("woodcutting: the phone's back and End round both ask; the summary's button
   await expect(summary).toBeVisible();
   // The summary's own button is already a deliberate choice: no second question.
   await summary.getByRole('button', { name: 'Back to camp' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await expect(card(page)).toBeHidden();
 });
 

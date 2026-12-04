@@ -2,7 +2,7 @@
  * The UI kit's design tokens: every colour, gap, corner, type size, shadow and timing the DOM UI
  * uses, in one place. CSS reads them as custom properties from tokens.css, which is generated from
  * this file (tests/uiTokens.test.ts fails if the two differ; `UPDATE_TOKENS=1 npx vitest run
- * tests/uiTokens.test.ts` rewrites it). Phaser and three.js read them through src/app/theme.ts.
+ * tests/uiTokens.test.ts` rewrites it). three.js reads them straight from here (`hex` for its colours).
  *
  * The look is wood and parchment, from the scroll banner: dark stained wood with gold trim, ink
  * brown on parchment, cream on wood, and raised brass for the main action.
@@ -34,9 +34,8 @@ export const tokens = {
     /** Gold: trim, glyphs, the selected ring. */
     gold: '#f0cd5c',
     goldDeep: '#c9a24a',
-    /** Amber: the shell's accent (Phaser's buttons, highlights). */
+    /** Amber: the shell's accent (highlights, focus rings). */
     accent: '#c8873a',
-    accentPressed: '#9e6a2c',
     /** Brass: the main button's face, light to dark, and the lip under it. */
     brassLight: '#f6c77a',
     brass: '#d79a48',
@@ -216,7 +215,7 @@ export function ms(time: string): number {
   return Number(match[1]);
 }
 
-/** `#rrggbb` as a number, for Phaser and three.js. */
+/** `#rrggbb` as a number, for three.js and canvas colours. */
 export function hex(color: string): number {
   if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error(`Not a #rrggbb colour: ${color}`);
   return Number.parseInt(color.slice(1), 16);

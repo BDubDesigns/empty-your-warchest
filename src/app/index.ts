@@ -3,23 +3,19 @@ import { byId as entryById } from '../data';
 import { mountDebugMenu } from '../debug';
 import { BackButton } from './backButton';
 import { bootGame } from './boot';
-import { gpuOf } from './deviceHints';
 import { LeaveCard } from './leaveCard';
 import { LeaveGuard } from './leaveGuard';
 import { LevelReveal } from './levelReveal';
 import { LoadingCard, noticeIfSlow } from './loadingCard';
-import { Navigation, type View } from './navigation';
+import { Navigation, stationFromAddress, type View } from './navigation';
 import { PhoneBack } from './phoneBack';
-import type { PhaserView } from './phaserView';
 import type { Camp3DView } from '../camp3d/view/camp3dView';
 import { Preloader, whenIdle } from './preloader';
 import { lazyScreen, type LazyScreen } from './screen';
 import { ScreenSwitcher } from './screenSwitcher';
-import { noteContext } from './trouble';
 import { mechanicFor, type ScreenId as StationScreenId } from '../stations/registry';
 
 type ScreenId =
-  | 'phaser'
   | 'camp3d'
   | 'three'
   | 'wood3d'
@@ -115,7 +111,6 @@ export async function startApp(): Promise<void> {
         booted.feel.runner,
       ],
       choices: [
-        booted.choices.camp,
         booted.graphics,
         booted.choices.treeStyle,
         booted.choices.scenery,
@@ -181,7 +176,6 @@ export async function startApp(): Promise<void> {
     if (document.visibilityState === 'visible' && atCamp()) bankWork();
   });
 
-  const phaserElement = byId('screen-phaser');
   const camp3dElement = byId('screen-camp3d');
   const threeElement = byId('screen-three');
   const wood3dElement = byId('screen-wood3d');
@@ -192,7 +186,6 @@ export async function startApp(): Promise<void> {
   const fletching3dElement = byId('screen-fletching3d');
   const farming3dElement = byId('screen-farming3d');
   const siege3dElement = byId('screen-siege3d');
-  let phaser: PhaserView | undefined;
   let camp3d: Camp3DView | undefined;
   const run = (action: () => Promise<void>) => () => {
     action().catch((error: unknown) => {
@@ -253,27 +246,7 @@ export async function startApp(): Promise<void> {
     phoneBack.popped(navigation.view.kind !== 'camp');
   });
   const screens: Record<ScreenId, LazyScreen> = {
-    phaser: lazyScreen(phaserElement, async () => {
-      const { PhaserView } = await import('./phaserView');
-      phaser = await PhaserView.create(phaserElement, {
-        game,
-        haptics,
-        farmNow: () => work.farmAt(clock.now()),
-        onStationTap: (stationId) => {
-          run(() => navigation.openStation(stationId))();
-        },
-        onChestTap: run(() => navigation.openWarchest()),
-        onWarchestClose: run(() => navigation.back()),
-      });
-      const gl = phaser.glContext();
-      if (gl) {
-        noteContext(gl);
-        // The first WebGL context: the GPU's name, for the graphics tier.
-        graphics.noteGpu(gpuOf(gl).gpu);
-      }
-      return phaser;
-    }),
-    // The castle camp (Debug → Options → Camp: 3D, a preview until it replaces the Phaser camp).
+    // The castle camp. Its warchest is a panel over it.
     camp3d: lazyScreen(
       camp3dElement,
       async () => {
@@ -501,12 +474,7 @@ export async function startApp(): Promise<void> {
   // station opens it without a pause. Paused while in a station; it carries on back at the camp.
   const { screens: screenTuning } = game.data.tuning;
   const stationScreens = [
-    ...new Set(
-      game.data.stations.flatMap((station) => {
-        const { screen } = mechanicFor(station.mechanic);
-        return screen.kind === 'screen' ? [SCREENS[screen.screen]] : [];
-      }),
-    ),
+    ...new Set(game.data.stations.map((station) => SCREENS[mechanicFor(station.mechanic).screen])),
   ];
   const preloader = new Preloader(
     stationScreens.map((id) => ({ id, run: () => screens[id].preload() })),
@@ -566,12 +534,6 @@ export async function startApp(): Promise<void> {
       ms: Math.round(performance.now() - started),
       card,
     });
-  };
-
-  const phaserView = async (): Promise<PhaserView> => {
-    await switcher.show('phaser');
-    if (!phaser) throw new Error('Phaser did not start');
-    return phaser;
   };
 
   /**
@@ -645,24 +607,14 @@ export async function startApp(): Promise<void> {
     clock,
     {
       showCamp: async () => {
-        if (choices.camp.value === '3d') {
-          // Back from the warchest (the camp's own panel), or from a station.
-          camp3d?.closeWarchest();
-          await showCampScreen();
-          return;
-        }
-        (await phaserView()).showCamp();
+        // Back from the warchest (the camp's own panel), or from a station.
+        camp3d?.closeWarchest();
+        await showCampScreen();
       },
-      showWarchest: async () => {
-        // The castle camp's warchest is the panel over it, out of the keep's chest.
-        if (choices.camp.value === '3d' && camp3d) {
-          camp3d.openWarchest();
-          return;
-        }
-        (await phaserView()).showWarchest();
-      },
-      showPhaserStation: async (sceneKey, stationId) => {
-        (await phaserView()).showStation(sceneKey, stationId);
+      showWarchest: () => {
+        // The camp's warchest is the panel over it, out of the keep's chest.
+        camp3d?.openWarchest();
+        return Promise.resolve();
       },
       showScreenStation: (screen, stationId) =>
         showStationScreen(
@@ -683,12 +635,10 @@ export async function startApp(): Promise<void> {
     },
   );
 
-  // Debug → Options → Camp switches the camp on show at once.
-  choices.camp.onChange(() => {
-    if (navigation.view.kind === 'camp') run(() => navigation.showCampAgain())();
-  });
-
   if (quick) await openStressTest(quick);
   phoneBack.start();
-  await navigation.start().catch(showFatal);
+  // The e2e tests may open a station straight away (`?station=<id>`, only under automation).
+  await navigation
+    .start(stationFromAddress(window.location.search, game.data, navigator.webdriver))
+    .catch(showFatal);
 }

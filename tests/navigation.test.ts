@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Navigation, type View } from '../src/app/navigation';
+import { Navigation, stationFromAddress, type View } from '../src/app/navigation';
 import { data, testLogger } from './helpers';
 
 function setup() {
@@ -13,8 +13,6 @@ function setup() {
     {
       showCamp: () => Promise.resolve(void calls.push('camp')),
       showWarchest: () => Promise.resolve(void calls.push('warchest')),
-      showPhaserStation: (scene, station) =>
-        Promise.resolve(void calls.push(`phaser:${scene}:${station}`)),
       showScreenStation: (screen, station) =>
         Promise.resolve(void calls.push(`screen:${screen}:${station}`)),
     },
@@ -77,5 +75,26 @@ describe('Navigation', () => {
     expect(calls).toEqual(['camp', 'screen:firemaking3d:fire_pit']);
     expect(views).toEqual([{ kind: 'camp' }, { kind: 'station', stationId: 'fire_pit' }]);
     expect(navigation.view).toEqual({ kind: 'station', stationId: 'fire_pit' });
+  });
+
+  it('can start in a station, and goes back to the camp from it', async () => {
+    const { navigation, calls, views } = setup();
+    await navigation.start('hunting_stand');
+    await navigation.back();
+    expect(calls).toEqual(['screen:archery3d:hunting_stand', 'camp']);
+    expect(views).toEqual([{ kind: 'station', stationId: 'hunting_stand' }, { kind: 'camp' }]);
+  });
+});
+
+describe('stationFromAddress', () => {
+  it('opens a station from ?station= only in an automated browser', () => {
+    expect(stationFromAddress('?station=farm', data, true)).toBe('farm');
+    expect(stationFromAddress('?station=farm', data, false)).toBeUndefined();
+    expect(stationFromAddress('', data, true)).toBeUndefined();
+    expect(stationFromAddress('?debug', data, true)).toBeUndefined();
+  });
+
+  it('fails loudly on a station that is not in the data', () => {
+    expect(() => stationFromAddress('?station=sawmill', data, true)).toThrow('sawmill');
   });
 });

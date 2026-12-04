@@ -1,4 +1,4 @@
-// Pure, deterministic runner simulation. Must not import Phaser or three.js.
+// Pure, deterministic runner simulation. Must not import three.js.
 
 export * from './gates';
 export * from './roll';

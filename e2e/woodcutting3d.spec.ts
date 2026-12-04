@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { stations } from '../src/data/stations';
 import { testOpensFromCampTwice } from './campVisits';
+import { expectAtCamp, openStation } from './openStation';
 
 // CI draws 3D in software: a pixel ratio of 1 keeps it fast enough (this tests the flow, not the
 // pixels).
@@ -55,11 +56,7 @@ async function openTutorial(page: Page) {
       JSON.stringify({ goodScatter: 0, glancingScatter: 0, chopPoints: 1 }),
     );
   });
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * tile.camp.x, camp.y + camp.height * tile.camp.y);
+  await openStation(page, tile.id);
   await expect(page.locator('body')).toHaveAttribute('data-screen', 'wood3d', {
     timeout: 30_000,
   });
@@ -185,7 +182,7 @@ test('3D woodcutting: tutorial 1’s first lesson, chop in the close-up, logs to
   await page.getByRole('button', { name: 'End round' }).tap();
   await page.getByRole('alertdialog').getByRole('button', { name: 'End round' }).tap();
   await summary.getByRole('button', { name: 'Back to camp' }).tap();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
+  await expectAtCamp(page);
   await page.getByRole('button', { name: 'Open debug menu' }).tap();
   await expect(page.getByText(/^Log × \d+$/)).toBeVisible();
   await expect(page.getByText(`Log × ${shown ?? '?'}`)).toBeVisible();

@@ -4,6 +4,7 @@ import { stations } from '../src/data/stations';
 import { tuning } from '../src/data/tuning';
 import { woodcutting } from '../src/data/woodcutting';
 import { XpCurve } from '../src/core/xp';
+import { openStation } from './openStation';
 
 const tile = stations.find((station) => station.id === 'tree_line');
 const curve = new XpCurve(tuning.xpCurve);
@@ -40,11 +41,7 @@ async function openTreeLineAt(page: Page, level: number, done = allTutorials) {
     },
     { xp, done },
   );
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'camp');
-  const camp = await page.locator('#screen-phaser canvas').boundingBox();
-  if (!camp) throw new Error('No camp canvas');
-  await page.touchscreen.tap(camp.x + camp.width * tile.camp.x, camp.y + camp.height * tile.camp.y);
+  await openStation(page, tile.id);
   await expect(page.locator('body')).toHaveAttribute('data-woodcutting', 'pick', {
     timeout: 20_000,
   });

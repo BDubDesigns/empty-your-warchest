@@ -1,5 +1,5 @@
 // Game state, inventory, recipes, XP curve, save/load, event logger, seeded RNG.
-// Must not import Phaser or three.js.
+// Must not import three.js.
 
 export * from './clock';
 export * from './farm';

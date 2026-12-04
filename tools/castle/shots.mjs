@@ -15,7 +15,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ ...devices['Pixel 7'] });
 page.on('pageerror', (error) => console.error('page error:', error.message));
 await page.goto(url);
-await page.locator('body[data-screen=phaser]').waitFor({ timeout: 60_000 });
+await page.locator('#screen-camp3d[data-state=ready]').waitFor({ timeout: 60_000 });
 await page.getByRole('button', { name: 'Open debug menu' }).click();
 await page.getByRole('button', { name: 'Castle preview' }).click();
 const preview = page.getByRole('dialog', { name: 'Castle preview' });
