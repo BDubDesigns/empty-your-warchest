@@ -4,12 +4,12 @@ MegaKit's workbench, cauldron, fire pit and the camp's other props. One GLB hold
 named node; the camp's layout (src/data/camp.ts) says where each goes, and the view merges them into
 one mesh per material (and draws the repeats, like the palisade's stakes, as instances). Built the
 way the siege castle's kit is (tools/castle/build.py), so the camp looks like the castles you attack:
-colour maps only (normal, roughness and ORM maps dropped), the kits' vertex colours and extra UV
-sets dropped, window glass dropped, and every colour map saved at 1024, 512 and 256 px (tex-1024/,
-tex-512/, tex-256/) so each graphics tier picks its own sizes. The GLB points every image at
+colour maps only (normal, roughness and ORM maps dropped), the kits' extra UV sets and their mask
+vertex colours dropped (the ones that tint kept), window glass dropped, and every colour map saved
+at 1024, 512 and 256 px (tex-1024/, tex-512/, tex-256/) so each graphics tier picks its own sizes. The GLB points every image at
 tex/<name>; the view sends each to the folder its tier asks for.
 usage: python3 -I build.py <quaternius-source dir> <the game's public/models/camp dir>"""
-import os, re, subprocess, sys
+import os, re, struct, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench'))
 from gltflib import Builder, Source  # noqa: E402
@@ -30,16 +30,25 @@ VILLAGE_PIECES = [
     'Corner_Exterior_Wood', 'Corner_Exterior_Brick',
     'Roof_RoundTiles_4x4', 'Roof_RoundTiles_4x6', 'Roof_Front_Wood4', 'Roof_Front_Brick4',
     'Roof_Tower_RoundTiles', 'Roof_Wooden_2x1',
-    'Prop_Chimney', 'Prop_WoodenFence_Single', 'Prop_Crate', 'Floor_WoodDark',
+    'Prop_Chimney', 'Prop_WoodenFence_Single', 'Prop_Crate', 'Floor_WoodDark', 'Prop_Wagon',
 ]
 PROP_PIECES = [
     'Workbench', 'Workbench_Vice', 'Cauldron', 'FirePit', 'Barrel', 'Crate_Wooden', 'Chest_Wood',
     'WeaponStand', 'Banner_1', 'Banner_Vertical_1', 'Table_Large', 'Dummy', 'Ladder', 'Bench',
     'Bucket_Wooden_1', 'Stool', 'Bag', 'Barrel_Holder',
+    # The props pass (C1c-2b, Dec 2): what makes each station read as itself.
+    'Barrel_Dark', 'Torch_Metal', 'CampfireTripod', 'Shelf_Small', 'Potion_1', 'Potion_2', 'Potion_3',
+    'Potion_5', 'Potion_6', 'Potion_7', 'Bucket_Metal',
+    'Pouch_Large', 'Parchment', 'Scroll_1', 'Shield_Wooden', 'Cage_Small', 'Rope_1',
+    'FarmCrate_Carrot', 'Hoe_Steel',
 ]
 SIZES = (1024, 512, 256)
-# The kits' shader masks (vertex colours, extra UV sets): three.js would tint the models with them.
-DROP = lambda name: name.startswith('COLOR_') or re.match(r'TEXCOORD_[1-9]', name) is not None
+# The kits' extra UV sets (shader masks) go. So do their vertex colours, which are masks too
+# (three.js would tint the models with them), except on the materials they really colour: the
+# props kit's *_Vertex materials (potions, carrots, bottles) and its banners' cloth, whose maps are
+# grey and take their colour from the vertices (they came out grey without them).
+DROP = lambda name: re.match(r'TEXCOORD_[1-9]', name) is not None
+TINTED = lambda material: material.endswith('_Vertex') or material == 'MI_Banner'
 
 colour_maps = {}  # output name -> (source path, keeps its alpha)
 
@@ -83,11 +92,31 @@ def colour_only(builder, src):
     builder.material = lambda s, index: material(index)
 
 
+def as_srgb(acc, data):
+    """A tint's red, green and blue as the pack's engines use them: its own shaders multiply the map
+    by the vertex colour read back as sRGB (Godot keeps vertex colours so), which three.js would
+    otherwise take as linear, far darker (the potions' bottles came out black). Alpha as it is."""
+    fmt, top = {5126: ('f', 1.0), 5123: ('H', 65535.0), 5121: ('B', 255.0)}[acc['componentType']]
+    n = {'VEC3': 3, 'VEC4': 4}[acc['type']]
+    values = list(struct.unpack(f'<{len(data) // struct.calcsize(fmt)}{fmt}', data))
+    for i, value in enumerate(values):
+        if i % n == 3:
+            continue
+        linear = value / top
+        srgb = linear * 12.92 if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+        values[i] = srgb * top if fmt == 'f' else round(min(max(srgb, 0), 1) * top)
+    return acc, bytearray(struct.pack(f'<{len(values)}{fmt}', *values))
+
+
 def no_glass(src, prim):
-    """Drops window glass: the windows stay open and dark."""
-    if 'material' in prim and src.json['materials'][prim['material']].get('name') == 'MI_WindowGlass':
+    """Drops window glass (the windows stay open and dark), and vertex colours that aren't tints."""
+    material = src.json['materials'][prim['material']].get('name', '') if 'material' in prim else ''
+    if material == 'MI_WindowGlass':
         return None
-    attrs = {k: src.accessor(v) for k, v in prim['attributes'].items()}
+    attrs = {k: src.accessor(v) for k, v in prim['attributes'].items()
+             if not (k.startswith('COLOR_') and not TINTED(material))}
+    for key in [k for k in attrs if k.startswith('COLOR_')]:
+        attrs[key] = as_srgb(*attrs[key])
     return attrs, (src.accessor(prim['indices']) if 'indices' in prim else None)
 
 

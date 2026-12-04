@@ -257,8 +257,14 @@ export class Camp3DView implements ScreenView {
   start(): void {
     restoreContext(this.#renderer);
     this.#running = true;
-    // Debug → Graphics changed while away: built again for the new tier.
-    if (this.#deps.graphics.tier !== this.#tier) void this.#build();
+    // Debug → Graphics changed while away, or a Farming level brought more plots (the field has a
+    // bed for each): built again.
+    if (
+      this.#deps.graphics.tier !== this.#tier ||
+      this.#deps.game.plots !== this.#built?.layout.beds
+    ) {
+      void this.#build();
+    }
     this.#resize();
     // Levels, piles and crews may have changed in the station.
     this.#refreshWork();
@@ -389,6 +395,8 @@ export class Camp3DView implements ScreenView {
       tier,
       Math.min(4, this.#renderer.capabilities.getMaxAnisotropy()),
       lifting,
+      // The farm's field, a bed per plot the player has.
+      this.#deps.game.plots,
     );
     this.#built?.dispose();
     this.#built = built;

@@ -104,7 +104,7 @@ describe('the castle camp', () => {
     ).toContain('Station "farm" is in the camp 0 times');
     expect(
       problemsWith((edit) => {
-        const shed = edit.buildings.find((building) => building.id === 'carpenters_shed');
+        const shed = edit.buildings.find((building) => building.id === 'woodshed');
         if (shed) shed.station = 'cauldron';
       }).join('\n'),
     ).toContain('Station "cauldron" is in the camp 2 times');
@@ -128,7 +128,7 @@ describe('the castle camp', () => {
         const plot = edit.plots[0];
         if (plot) plot.size = [3, 3];
       }).join('\n'),
-    ).toContain(`"carpenters_shed" doesn't fit the plot`);
+    ).toContain(`"woodshed" doesn't fit the plot`);
   });
 
   it('fails loudly on a facade of the wrong length or an unknown letter', () => {
@@ -227,16 +227,38 @@ describe('the camp plan', () => {
     if (!plot || !tap) throw new Error('No front right plot or fire pit');
     expect((tap.min[0] + tap.max[0]) / 2).toBeCloseTo(plot.at[0]);
     expect(tap.sign[0]).toBeCloseTo(plot.at[0]);
-    expect(layout.fires).toHaveLength(1);
-    expect(layout.fires[0]?.at[0]).toBeCloseTo(plot.at[0]);
+    // The fire pit's fire went with it (the cauldron's stays where it is).
+    const pit = layout.fires.filter((fire) => fire.station === 'fire_pit');
+    expect(pit).toHaveLength(1);
+    expect(pit[0]?.at[0]).toBeCloseTo(plot.at[0]);
     expect(layout.plots.find((one) => one.id === 'front_left')?.empty).toBe(true);
     expect(layout.plots.find((one) => one.id === 'front_right')?.empty).toBe(false);
+  });
+
+  it("draws the farm's field a bed per plot, growing back from its front (Brandon, Dec 2)", () => {
+    const farmTap = (beds?: number) => {
+      const tap = layoutCamp(camp, defaultCampPlan(camp), beds).taps.find(
+        (one) => one.station === 'farm',
+      );
+      if (!tap) throw new Error('No farm');
+      return tap;
+    };
+    const start = data.farming.plots[0]?.count;
+    expect(layoutCamp(camp).beds).toBe(start);
+    const small = farmTap();
+    const big = farmTap(8);
+    // The same front; twice the depth for twice the beds.
+    expect(big.max[1]).toBeCloseTo(small.max[1]);
+    expect(big.min[1]).toBeLessThan(small.min[1]);
+    const depth = (tap: { min: number[]; max: number[] }) => (tap.max[1] ?? 0) - (tap.min[1] ?? 0);
+    const fence = 2 * (camp.outside.find((spot) => spot.kind === 'fields')?.fence.out ?? 0);
+    expect(depth(big) - fence).toBeCloseTo(2 * (depth(small) - fence));
   });
 
   it('leaves out a building not on the plan (not built yet): no tap, sign or fire', () => {
     const layout = layoutCamp(camp, { ...defaultCampPlan(camp), front_left: undefined });
     expect(layout.taps.map((tap) => tap.station)).not.toContain('fire_pit');
-    expect(layout.fires).toEqual([]);
+    expect(layout.fires.filter((fire) => fire.station === 'fire_pit')).toEqual([]);
   });
 
   it("hangs each sign over its tap box's middle, lifted over its top", () => {

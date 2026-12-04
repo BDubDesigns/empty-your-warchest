@@ -15,6 +15,8 @@ const DEG = Math.PI / 180;
 export interface CampPlaced {
   node?: string;
   model?: string;
+  /** A chopping stump's radius (m); its height is `height`. */
+  stump?: number;
   at: Vec3;
   turn: number;
   scale: number;
@@ -88,9 +90,11 @@ export interface CampKeep {
   chest: { at: Vec3; turn: number };
 }
 
-/** A fire burning in the camp (the fire pit's): where (x, y, z), and whose station it is. */
+/** A fire burning in the camp (the fire pit's): where (x, y, z), how big, and whose station it is. */
 export interface CampFire {
   at: Vec3;
+  /** Times the camp's fire. */
+  scale: number;
   station: string | undefined;
 }
 
@@ -116,6 +120,8 @@ export interface CampLayout {
   gate: { towers: LaidHouse[]; hinges: { at: Vec2; side: -1 | 1 }[]; z: number };
   plots: { id: string; min: Vec2; max: Vec2; empty: boolean }[];
   taps: CampTap[];
+  /** The farm's field's beds (one per farm plot). */
+  beds: number;
   keep: CampKeep;
   fires: CampFire[];
 }
@@ -136,6 +142,7 @@ function place(piece: CampPiece, origin: Vec2, decorDefault = false): CampPlaced
   };
   if (piece.node !== undefined) placed.node = piece.node;
   if (piece.model !== undefined) placed.model = piece.model;
+  if (piece.stump !== undefined) placed.stump = piece.stump;
   if (piece.height !== undefined) placed.height = piece.height;
   return placed;
 }
@@ -331,7 +338,39 @@ function signOver(camp: Camp, min: Vec2, max: Vec2, height: number): Vec3 {
 }
 
 /** Lays the camp out by `plan` (which building is on which plot; the data's own by default). */
-export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): CampLayout {
+/**
+ * The farm's field for `beds` beds: its beds' box (x, z min and max), growing back (-z) from its
+ * front at `at`, and the box round its fence.
+ */
+export function fieldBox(
+  spot: Pick<
+    Extract<Camp['outside'][number], { kind: 'fields' }>,
+    'at' | 'width' | 'bed' | 'fence'
+  >,
+  beds: number,
+): { min: Vec2; max: Vec2; fenced: { min: Vec2; max: Vec2 } } {
+  const [x, z] = spot.at;
+  const half = spot.width / 2;
+  const depth = beds * spot.bed;
+  const min: Vec2 = [x - half, z - depth];
+  const max: Vec2 = [x + half, z];
+  const out = spot.fence.out;
+  return {
+    min,
+    max,
+    fenced: { min: [min[0] - out, min[1] - out], max: [max[0] + out, max[1] + out] },
+  };
+}
+
+/**
+ * The camp laid out for `plan`, with `beds` beds in the farm's field (the player's farm plots;
+ * the data's `beds` until known).
+ */
+export function layoutCamp(
+  camp: Camp,
+  plan: CampPlan = defaultCampPlan(camp),
+  beds?: number,
+): CampLayout {
   const spots = buildingSpots(camp, plan);
   const houses: LaidHouse[] = [];
   const tents: LaidTent[] = [];
@@ -345,7 +384,11 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
     if (!at) continue;
     if (building.fire) {
       const [x, y, z] = building.fire.at;
-      fires.push({ at: [at[0] + x, y, at[1] + z], station: building.station });
+      fires.push({
+        at: [at[0] + x, y, at[1] + z],
+        scale: building.fire.scale,
+        station: building.station,
+      });
     }
     if (building.kind === 'house') {
       const laid = layHouse(camp, building.id, building, at);
@@ -390,9 +433,18 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
   }
   for (const spot of camp.outside) {
     for (const piece of spot.props) props.push(place(piece, spot.at));
-    const [tx, tz, height] = spot.tap;
-    const min: Vec2 = [spot.at[0] - tx / 2, spot.at[1] - tz / 2];
-    const max: Vec2 = [spot.at[0] + tx / 2, spot.at[1] + tz / 2];
+    let min: Vec2;
+    let max: Vec2;
+    let height: number;
+    if (spot.kind === 'fields') {
+      const field = fieldBox(spot, beds ?? spot.beds);
+      [min, max, height] = [field.fenced.min, field.fenced.max, spot.tapHeight];
+    } else {
+      const [tx, tz] = spot.tap;
+      min = [spot.at[0] - tx / 2, spot.at[1] - tz / 2];
+      max = [spot.at[0] + tx / 2, spot.at[1] + tz / 2];
+      height = spot.tap[2];
+    }
     taps.push({
       station: spot.station,
       name: spot.name,
@@ -432,6 +484,7 @@ export function layoutCamp(camp: Camp, plan: CampPlan = defaultCampPlan(camp)): 
       empty: plan[plot.id] === undefined,
     })),
     taps,
+    beds: beds ?? camp.outside.find((spot) => spot.kind === 'fields')?.beds ?? 0,
     keep,
     fires,
   };
@@ -533,6 +586,13 @@ export function campProblems(data: GameData): CampProblem[] {
   if (stationIds.has(camp.keep.building)) {
     problem(['keep', 'building'], "The keep must not share a station's id");
   }
+  // The farm's field starts with as many beds as the farm has plots at the start.
+  const startPlots = data.farming.plots[0]?.count;
+  camp.outside.forEach((spot, index) => {
+    if (spot.kind === 'fields' && spot.beds !== startPlots) {
+      problem(['outside', index, 'beds'], `The farm starts with ${String(startPlots)} plots`);
+    }
+  });
   // Every item can fly into the chest and sit in a heap.
   for (const item of data.items) {
     if (!(item.look in camp.collect.pieces)) {
