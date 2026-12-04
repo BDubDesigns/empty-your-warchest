@@ -99,7 +99,9 @@ npm run test:e2e       # playwright on a phone viewport (builds and serves dist/
 
 CI runs all of these on every pull request and on main, with the e2e tests split across eight
 machines, one browser each (two software-3D browsers on one machine slowed each other's every step
-2-3 times over, by what the other happened to run). The e2e tests pin the simpler Kenney trees and turn off the woodcutting scenery outside
+2-3 times over, by what the other happened to run), balanced by each test's measured time: every
+main run records the times and `e2e/shards` splits later runs by them, so nobody sets shard sizes
+by hand. The e2e tests pin the simpler Kenney trees and turn off the woodcutting scenery outside
 the fence because CI renders 3D in software, where both are slow.
 Locally, e2e draws 3D on the GPU (`playwright.config.ts`; `PW_SOFTWARE=1` turns it off), about 5×
 faster than CI's software rendering: the whole suite takes under 3 minutes with `--workers=4`. Every
