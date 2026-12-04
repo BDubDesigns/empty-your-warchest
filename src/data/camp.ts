@@ -122,14 +122,16 @@ export const camp = {
       kind: 'open',
       size: [4, 2, 3],
       // Low enough to burn under the pot, not up through it.
-      fire: { at: [0, 0, 0.6], scale: 0.22 },
+      fire: { at: [0, 0, 0.6], scale: 0.25 },
       // A green brew filling the pot to just under its rim (Brandon, Dec 3: the empty pot read
-      // as a bucket of flames): the kit's cauldron is 0.81 m tall, 0.44 m inside near the top, at
-      // scale 1.5 and lifted 0.35 m.
-      brew: { at: [0, 1.5, 0.6], radius: 0.66 },
+      // as a bucket of flames): the kit's cauldron is 0.81 m tall, 0.44 m inside near the top.
+      brew: { at: [0, 1.56, 0.6], radius: 0.58 },
       props: [
-        { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.4 },
-        { node: 'Cauldron', at: [0, 0.35, 0.6], scale: 1.5 },
+        // The pot hangs where the tripod's own kettle hung (cut away in the kit's build), its rim
+        // at the chain's end (0.95 m up the tripod), and the tripod big enough that its legs
+        // clear the pot (Brandon, Dec 3: they stood up through the brew).
+        { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.7, turn: 180 },
+        { node: 'Cauldron', at: [0, 0.52, 0.6], scale: 1.35 },
         { node: 'Table_Large', at: [0, 0, -1.6], scale: 0.7 },
         // Potions in every colour (Brandon, Dec 3: the kit's shelf of bottles is all dark brown):
         // a plain shelf with three on top, and four on the table.
@@ -141,7 +143,7 @@ export const camp = {
         { node: 'Potion_3', at: [0.75, 0.57, -1.7], scale: 2 },
         { node: 'Potion_5', at: [0.35, 0.57, -1.8], scale: 2 },
         { node: 'Barrel', at: [1.9, 0, 0.4] },
-        { node: 'Bucket_Metal', at: [-1.7, 0, 0.9], decor: true },
+        { node: 'Bucket_Metal', at: [-2.3, 0, 1.9], decor: true },
       ],
       // Its potions, by the barrel (no workers brew yet, but every station has a spot).
       heap: [1.8, 0, 2.5],
