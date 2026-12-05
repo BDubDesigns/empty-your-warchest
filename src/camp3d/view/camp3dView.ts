@@ -183,7 +183,7 @@ export class Camp3DView implements ScreenView {
         if (this.#running) deps.onWarchestTap();
       },
     });
-    // Collect all, under it, while two or more stations have piles.
+    // Collect all, under it, while any station has a pile.
     this.#collectAllButton = uiButton(`${deps.game.data.camp.collect.icon} All`, {
       size: 'sm',
       className: 'camp3d-collect-all',

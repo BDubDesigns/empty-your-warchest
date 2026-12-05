@@ -97,7 +97,10 @@ export function campWork(
   return work;
 }
 
-/** Whether Collect all shows: two or more stations have something to collect. */
+/**
+ * Whether Collect all shows: any station has something to collect (Brandon, Dec 5: with only one
+ * pile it had hidden, and it should take that one too).
+ */
 export function collectAllShown(piles: readonly (readonly Stack[])[]): boolean {
-  return piles.filter((pile) => pile.some((stack) => stack.count > 0)).length >= 2;
+  return piles.some((pile) => pile.some((stack) => stack.count > 0));
 }

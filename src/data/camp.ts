@@ -361,9 +361,10 @@ export const camp = {
       // A lane of bare earth inside the fence, where the workers stand (Brandon, Dec 3: they had
       // stood on the crops).
       fence: { node: 'Prop_WoodenFence_Single', every: 2.06, out: 1.4 },
+      // In the field's middle, in the furrow between two lettuces (Brandon, Dec 5: it had stood in
+      // one).
+      scarecrow: { node: 'Dummy', turn: -20, across: 0.1 },
       props: [
-        // The scarecrow, in the field by its front.
-        { node: 'Dummy', at: [1.6, 0, -1.6], turn: -20 },
         // The harvest: a crate of carrots and a hoe at the field's front, by its heap, and a wagon
         // on its far side (the path runs past its near one).
         { node: 'FarmCrate_Carrot', at: [1.6, 0, 2.2] },
