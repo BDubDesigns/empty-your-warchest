@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { campProblems } from './campLayout';
+import { campProblems, stationTierProblems } from './campLayout';
 import { bellRouteFrom, castleProblems, layoutCastle, postSlots } from './castleLayout';
 import { gameDataShape, lessonPlaceholders, type GameData } from './schema';
 import { levelUpProblems } from './unlockLevels';
@@ -315,6 +315,8 @@ function checkReferences(data: GameData, ctx: z.RefinementCtx): void {
   for (const problem of castleProblems(data.castle)) issue(problem.path, problem.message);
   // The castle camp: every station on one building or outside spot, plots inside the palisade.
   for (const problem of campProblems(data)) issue(problem.path, problem.message);
+  // The inside stations' tiers: each a building of theirs, tier 1 the one on the plot.
+  for (const problem of stationTierProblems(data)) issue(problem.path, problem.message);
 
   const runner = data.runner;
   if (!data.levels.some((level) => level.id === runner.level)) {

@@ -1,0 +1,55 @@
+/*
+ * Cost (cost.ts): what something takes, on a card's paper. A heading, the parts as small pressed-in
+ * tags that wrap, and a quiet note. A part still short of what it needs is marked in the danger ink.
+ */
+.ui-cost {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.ui-cost[hidden] {
+  display: none;
+}
+
+.ui-cost-heading {
+  color: var(--ink);
+  font: 700 var(--text-sm) / 1.3 var(--font-body);
+}
+
+.ui-cost-parts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.ui-cost-parts:empty {
+  display: none;
+}
+
+.ui-cost-part {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--parchment-edge);
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.27);
+  color: var(--ink);
+  font: 600 var(--text-sm) / 1.4 var(--font-body);
+  white-space: nowrap;
+}
+
+.ui-cost-part[data-short] {
+  border-color: var(--danger);
+  background: rgb(192 64 42 / 0.1);
+  color: var(--danger-deep);
+}
+
+.ui-cost-note {
+  color: var(--ink-soft);
+  font: 500 var(--text-sm) / 1.3 var(--font-body);
+}
+
+.ui-cost-note:empty {
+  display: none;
+}

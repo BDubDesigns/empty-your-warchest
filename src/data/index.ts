@@ -23,6 +23,7 @@ import type { GameData, GameDataInput } from './schema';
 import { siege } from './siege';
 import { skills } from './skills';
 import { stations } from './stations';
+import { stationTiers } from './stationTiers';
 import { tuning } from './tuning';
 import { enemies, units } from './units';
 import { warchest } from './warchest';
@@ -61,6 +62,7 @@ export const rawGameData: GameDataInput = {
   warchest,
   banner,
   workers,
+  stationTiers,
   tuning,
   graphics,
   hints,

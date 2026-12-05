@@ -22,6 +22,7 @@ import { revealsBetween, type RevealCard } from './levelUps';
 import type { EventLogger } from './logger';
 import { craft, type CraftOutcome, type CraftResult } from './recipes';
 import type { GameState } from './state';
+import { fitTiers, slotsAt, upgradeCheck, type UpgradeCheck } from './stationTiers';
 import { doWork, jobStation, workerCount, type WorkResult, type WorkState } from './workers';
 import { XpCurve } from './xp';
 
@@ -37,6 +38,8 @@ export class Game {
   #done: Set<string>;
   #work: WorkState;
   #farm: FarmState;
+  /** Each tiered station's tier (1 the first). */
+  #tiers: Map<string, number>;
   #revealed: Map<string, number>;
   #hintRounds: Map<string, number>;
 
@@ -49,7 +52,8 @@ export class Game {
     this.#lastSeenAt = state.lastSeenAt;
     this.#done = new Set(state.done);
     this.#farm = copyFarm(state.farm);
-    this.#work = fitCrew(data, state.work, this.workers, this.#farm, this.plots);
+    this.#tiers = new Map(Object.entries(fitTiers(data, state.tiers)));
+    this.#work = this.#fitCrew(state.work);
     this.#revealed = this.#revealedFrom(state.revealed);
     this.#hintRounds = new Map(Object.entries(state.hintRounds));
   }
@@ -200,7 +204,65 @@ export class Game {
 
   /** Whether another worker can go to `stationId`: one's free and the station has room. */
   canAddWorker(stationId: string): boolean {
-    return this.freeWorkers > 0 && this.crew(stationId) < this.data.workers.perStation;
+    return this.freeWorkers > 0 && this.crew(stationId) < this.slots(stationId);
+  }
+
+  // Station tiers
+
+  /** A station's tier (1 the first; 1 for a station without tiers). */
+  tier(stationId: string): number {
+    return this.#tiers.get(stationId) ?? 1;
+  }
+
+  /** The workers a station takes at its tier now. */
+  slots(stationId: string): number {
+    return slotsAt(this.data, stationId, this.tier(stationId));
+  }
+
+  /** What upgrading a station to its next tier takes now (none at its top tier). */
+  upgradeCheck(stationId: string): UpgradeCheck | undefined {
+    const station = byId(this.data.stations, stationId);
+    return upgradeCheck(
+      this.data,
+      stationId,
+      this.tier(stationId),
+      this.level(station.skill),
+      (item) => this.#inventory.count(item),
+    );
+  }
+
+  /**
+   * Upgrades a station to its next tier, paying its cost from the warchest, at once. Undefined (and
+   * nothing changes) if it can't be done now: the top tier, the level not reached, or short of
+   * something.
+   */
+  upgrade(stationId: string): UpgradeCheck | undefined {
+    const check = this.upgradeCheck(stationId);
+    if (!check?.ok) return undefined;
+    for (const stack of check.cost) this.#inventory.remove(stack.item, stack.need);
+    this.#tiers.set(stationId, check.to);
+    this.#logger.log('station.upgrade', {
+      station: stationId,
+      from: check.from,
+      to: check.to,
+      cost: check.cost.map(({ item, need }) => ({ item, count: need })),
+      level: check.level.have,
+      slots: this.slots(stationId),
+    });
+    this.#changed();
+    return check;
+  }
+
+  /**
+   * Sets a station's tier outright, for the debug menu: nothing is paid, and a crew past the new
+   * tier's slots goes back to the free workers.
+   */
+  setTier(stationId: string, tier: number): void {
+    if (!this.#tiers.has(stationId)) return;
+    const fitted = fitTiers(this.data, { [stationId]: tier })[stationId] ?? 1;
+    this.#tiers.set(stationId, fitted);
+    this.#work = this.#fitCrew(this.#work);
+    this.#changed();
   }
 
   /** Workers not at any station. */
@@ -482,7 +544,8 @@ export class Game {
     this.#lastSeenAt = state.lastSeenAt;
     this.#done = new Set(state.done);
     this.#farm = copyFarm(state.farm);
-    this.#work = fitCrew(this.data, state.work, this.workers, this.#farm, this.plots);
+    this.#tiers = new Map(Object.entries(fitTiers(this.data, state.tiers)));
+    this.#work = this.#fitCrew(state.work);
     this.#revealed = this.#revealedFrom(state.revealed);
     this.#hintRounds = new Map(Object.entries(state.hintRounds));
     this.#changed();
@@ -492,6 +555,7 @@ export class Game {
     const inventory: Stack[] = this.#inventory.stacks();
     return {
       inventory,
+      tiers: Object.fromEntries(this.#tiers),
       skills: Object.fromEntries(this.data.skills.map((skill) => [skill.id, this.xp(skill.id)])),
       lastSeenAt: this.#lastSeenAt,
       work: {
@@ -521,6 +585,30 @@ export class Game {
     return () => this.#listeners.delete(listener);
   }
 
+  /**
+   * A crew fitted to the data and the stations' tiers (`fitCrew`): workers past a station's slots
+   * go back to the free ones, each logged (nothing's lost; a save from before tiers had two to a
+   * station).
+   */
+  #fitCrew(work: WorkState): WorkState {
+    const fitted = fitCrew(this.data, work, this.workers, this.#farm, this.plots, (station) =>
+      this.slots(station),
+    );
+    for (const station of Object.keys(fitted.crew)) {
+      const before = work.crew[station] ?? 0;
+      const after = fitted.crew[station] ?? 0;
+      if (after < before) {
+        this.#logger.log('workers.fitDown', {
+          station,
+          from: before,
+          to: after,
+          slots: this.slots(station),
+        });
+      }
+    }
+    return fitted;
+  }
+
   /** Every skill's revealed level: as saved, or (missing) up to its level now. */
   #revealedFrom(saved: Record<string, number>): Map<string, number> {
     return new Map(
@@ -538,9 +626,9 @@ export class Game {
 
 /**
  * A saved crew fitted to the data: stations without a recipe job have no workers in the crew (the
- * farm's are on its plots), none has more than a station takes, and if there are more workers
- * out than you have (e.g. after a data
- * change), the last jobs give theirs back first: the farm's plots, from the last one.
+ * farm's are on its plots), none has more than a station takes (`slots`: its tier's), and if there
+ * are more workers out than you have (e.g. after a data change), the last jobs give theirs back
+ * first: the farm's plots, from the last one.
  */
 function fitCrew(
   data: GameData,
@@ -548,13 +636,14 @@ function fitCrew(
   workers: number,
   farm: FarmState,
   open: number,
+  slots: (station: string) => number,
 ): WorkState {
   const crew: Record<string, number> = {};
   let left = workers;
   for (const job of data.workers.jobs) {
     if ('plots' in job) continue;
     const station = jobStation(data, job);
-    const count = Math.min(work.crew[station] ?? 0, left, data.workers.perStation);
+    const count = Math.min(work.crew[station] ?? 0, left, slots(station));
     crew[station] = count;
     left -= count;
   }

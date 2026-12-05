@@ -40,6 +40,7 @@ const state: GameState = {
       { pin: 'sunflower', worker: true },
     ],
   },
+  tiers: { workbench: 2, cauldron: 1, fletchers_bench: 1, war_tent: 1, fire_pit: 1 },
   done: ['tutorial.woodcutting'],
   revealed: {
     woodcutting: 10,
@@ -99,10 +100,45 @@ describe('save/load', () => {
         xp: {},
       },
       farm: { minutes: 0, plots: [] },
+      // Every inside station at tier 1.
+      tiers: { workbench: 1, cauldron: 1, fletchers_bench: 1, war_tent: 1, fire_pit: 1 },
       done: [],
       revealed: {},
       hintRounds: {},
     });
+  });
+
+  it('loads a save from before station tiers with every station at tier 1', () => {
+    const { store, saves } = setup();
+    const older: Partial<GameState> = { ...state };
+    delete older.tiers;
+    store.set('warchest.save', JSON.stringify({ version: SAVE_VERSION, savedAt: 1, state: older }));
+    const result = saves.load();
+    expect(result.status).toBe('loaded');
+    expect(result.state.tiers).toEqual({
+      workbench: 1,
+      cauldron: 1,
+      fletchers_bench: 1,
+      war_tent: 1,
+      fire_pit: 1,
+    });
+  });
+
+  it("fits a saved tier the data doesn't have: past the top to the top, an unknown station dropped", () => {
+    const { store, saves } = setup();
+    store.set(
+      'warchest.save',
+      JSON.stringify({
+        version: SAVE_VERSION,
+        savedAt: 1,
+        state: { ...state, tiers: { workbench: 9, sawmill: 2 } },
+      }),
+    );
+    const result = saves.load();
+    expect(result.status).toBe('loaded');
+    expect(result.state.tiers.workbench).toBe(2);
+    expect(result.state.tiers).not.toHaveProperty('sawmill');
+    expect(result.state.tiers.fire_pit).toBe(1);
   });
 
   it('loads a save from before hints faded as no rounds played anywhere', () => {

@@ -104,7 +104,7 @@ describe('the castle camp', () => {
     ).toContain('Station "farm" is in the camp 0 times');
     expect(
       problemsWith((edit) => {
-        const shed = edit.buildings.find((building) => building.id === 'woodshed');
+        const shed = edit.buildings.find((building) => building.id === 'chopping_shed');
         if (shed) shed.station = 'cauldron';
       }).join('\n'),
     ).toContain('Station "cauldron" is in the camp 2 times');

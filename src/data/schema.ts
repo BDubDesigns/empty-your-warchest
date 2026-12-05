@@ -2052,7 +2052,10 @@ const workersSchema = z.object({
   skill: id,
   start: z.number().int().nonnegative(),
   everyLevels: positiveInt,
-  /** The most workers at one station with a job (the farm's go one to a plot instead). */
+  /**
+   * The most workers at a station with a job and no tiers (the farm's go one to a plot instead); a
+   * station with tiers takes its tier's `slots`.
+   */
   perStation: positiveInt,
   awayCapMinutes: positive,
   cardMinutes: nonNegative,
@@ -2083,6 +2086,25 @@ const workersSchema = z.object({
     )
     .min(1),
 });
+
+/**
+ * A station's tiers (C2a, Castle Camp & Raids: build mode): the camp's inside stations start at
+ * tier 1 and are upgraded one tier at a time from the camp's card, paying `cost` from the
+ * warchest once the station's skill is at `level`. A tier sets how many workers the station takes
+ * (`slots`) and how it looks (`building`, one of the camp's buildings, on the station's plot). A
+ * tier never changes the mini game. Tier 1 is free (it's there from the start), so it has no cost
+ * and level 1. Up to four: a shed, wood, stone (after Mining), metal (after Smithing).
+ */
+const stationTierSchema = z.object({
+  building: id,
+  slots: positiveInt,
+  level: positiveInt.default(1),
+  cost: z.array(itemStackSchema).default([]),
+});
+
+export const stationTiersSchema = z.array(
+  z.object({ station: id, tiers: z.array(stationTierSchema).min(1).max(4) }),
+);
 
 // The castle: the siege's next target, built from the Quaternius kits (Debug → Castle preview shows
 // it). Metres, y up, the castle's middle at the origin and its front (the gate) facing +z, toward
@@ -2538,6 +2560,7 @@ export const gameDataShape = z.object({
   warchest: warchestSchema,
   banner: bannerSchema,
   workers: workersSchema,
+  stationTiers: stationTiersSchema,
   tuning: tuningSchema,
   graphics: graphicsSchema,
   hints: hintsSchema,
@@ -2583,6 +2606,8 @@ export type SplittingLog = Splitting['tutorialLog'];
 export type SplittingFeel = Splitting['feel'];
 export type Workers = GameData['workers'];
 export type WorkerJob = Workers['jobs'][number];
+export type StationTiers = GameData['stationTiers'][number];
+export type StationTier = StationTiers['tiers'][number];
 /** A worker job that runs a recipe (every station's but the farm's). */
 export type RecipeJob = Extract<WorkerJob, { recipe: string }>;
 /** The farm's worker job: tending its plots. */
