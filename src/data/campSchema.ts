@@ -194,10 +194,10 @@ const campOutsideSchema = z.discriminatedUnion('kind', [
     /** Fence pieces round the field (one every `fence.every` m), set back `fence.out` from it. */
     fence: z.object({ node: name, every: positive, out: nonNegative }),
     /**
-     * The scarecrow, kept in the field's middle as it grows (turned `turn` degrees), with no crop
-     * within `clear` m of it.
+     * The scarecrow, kept in the field's middle as it grows (turned `turn` degrees), moved `across`
+     * m along the beds to stand in the gap between two crops.
      */
-    scarecrow: z.object({ node: name, turn: z.number(), clear: positive }),
+    scarecrow: z.object({ node: name, turn: z.number(), across: z.number() }),
   }),
 ]);
 

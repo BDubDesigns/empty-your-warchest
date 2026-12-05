@@ -395,7 +395,7 @@ export function scarecrowOf(
   const { min, max } = fieldBox(spot, beds);
   return {
     node: spot.scarecrow.node,
-    at: [(min[0] + max[0]) / 2, 0, (min[1] + max[1]) / 2],
+    at: [(min[0] + max[0]) / 2 + spot.scarecrow.across, 0, (min[1] + max[1]) / 2],
     turn: spot.scarecrow.turn * DEG,
     scale: 1,
     decor: false,

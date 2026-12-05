@@ -492,13 +492,10 @@ export async function buildCampScene(
       const sz = field.max[1] - field.min[1];
       const row = spot.bed;
       const fz = (field.min[1] + field.max[1]) / 2;
-      // No crop on the scarecrow's patch, in the field's middle.
-      const { clear } = spot.scarecrow;
       for (let index = 0; index < layout.beds; index++) {
         const rz = field.min[1] + row * (index + 0.5);
         batch.add(earth, block([sx, 0.16, row * 0.55], placed([x, 0, rz], 0), { tile: soil.tile }));
         for (let px = -sx / 2 + 0.4; px < sx / 2 - 0.2; px += 0.6) {
-          if (Math.hypot(px, rz - fz) < clear) continue;
           cropAt.push(placed([x + px, 0.22, rz], (index * 7 + px) % Math.PI, 1));
         }
       }
