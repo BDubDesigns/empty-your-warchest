@@ -1,6 +1,7 @@
 import type { GameData } from '../data';
 import { newFarm, type FarmState } from './farm';
 import type { Stack } from './inventory';
+import { fitTiers } from './stationTiers';
 import { startingCrew, type WorkState } from './workers';
 
 /** Everything that gets saved. */
@@ -14,6 +15,8 @@ export interface GameState {
   work: WorkState;
   /** The farm's plots, and its clock (the workers' time banked so far). */
   farm: FarmState;
+  /** Each inside station's tier, by station id (1 the first; a station missing is at tier 1). */
+  tiers: Record<string, number>;
   /** One-time things the player has done, e.g. 'tutorial.woodcutting'. */
   done: string[];
   /**
@@ -35,6 +38,7 @@ export function newGameState(data: GameData, now: number): GameState {
     lastSeenAt: now,
     work: { crew: startingCrew(data), carry: {}, minimums: {}, piles: {}, xp: {} },
     farm: newFarm(),
+    tiers: fitTiers(data),
     done: [],
     revealed: {},
     hintRounds: {},

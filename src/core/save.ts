@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { GameData } from '../data';
 import type { Clock } from './clock';
 import { checkFarm, copyFarm, newFarm } from './farm';
+import { fitTiers } from './stationTiers';
 import { startingCrew } from './workers';
 import { Inventory } from './inventory';
 import { newGameState, type GameState } from './state';
@@ -64,6 +65,9 @@ const saveFileSchema = z.object({
       .optional(),
     // Added with the farm, the same way: a save without it gets empty plots.
     farm: farmSchema.optional(),
+    // Added with station tiers (C2a): a save without them has every station at tier 1, and a
+    // station's crew past its tier's slots goes back to the free workers (the Game fits both).
+    tiers: z.record(z.string(), z.number().int().positive()).default({}),
     // Added with the level-up reveal: a save without it has seen every level it's reached.
     revealed: z.record(z.string(), z.number().int().positive()).default({}),
     // Added with hints that fade: a save without it has played no rounds anywhere yet.
@@ -154,6 +158,7 @@ export class SaveStore {
         xp: {},
       },
       farm,
+      tiers: fitTiers(this.#data, file.state.tiers),
       done: [...new Set(file.state.done)],
       revealed: file.state.revealed,
       hintRounds: file.state.hintRounds,

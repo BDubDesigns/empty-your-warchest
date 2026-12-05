@@ -1,6 +1,7 @@
 import { setHold, uiButton, type ButtonOptions } from './button';
 import { cardRow, fillCardStars, uiCard } from './card';
 import { chipCount, uiChip } from './chip';
+import { setCost, uiCost } from './cost';
 import { el } from './dom';
 import { Flashes, type FlashTone } from './flash';
 import { HintFold, type HintSource } from './hintFold';
@@ -125,6 +126,27 @@ function demoSheetCard(): HTMLElement {
   const card = uiCard('', { place: 'plain', stars: false, title: '🪵 Chopping block' });
   card.text.textContent = 'Lv 12 · Logs → staves';
   card.buttons.append(uiButton('🧺 8', { variant: 'secondary' }), uiButton('Go in'));
+  return card.root;
+}
+
+/** The camp's card with its next tier's cost: one it can pay, or one still short. */
+function demoUpgradeCard(can: boolean): HTMLElement {
+  const card = uiCard('', { place: 'plain', stars: false, title: '🪵 Chopping block' });
+  card.text.textContent = 'Lv 12 · Logs → staves';
+  const cost = uiCost();
+  setCost(cost, {
+    heading: 'Upgrade to tier 2',
+    parts: [
+      { text: '✓ Splitting 10', short: false },
+      { text: can ? '✓ 30 logs' : '12/30 logs', short: !can },
+      { text: can ? '✓ 6 fletched arrows' : '0/6 fletched arrows', short: !can },
+    ],
+    ...(!can && { note: 'Short of logs and fletched arrows' }),
+  });
+  const upgrade = uiButton('Upgrade', { variant: 'secondary' });
+  upgrade.disabled = !can;
+  card.root.insertBefore(cost.root, card.buttons);
+  card.buttons.append(upgrade, uiButton('Go in'));
   return card.root;
 }
 
@@ -388,6 +410,10 @@ export function openKitPage(parent: HTMLElement): Promise<void> {
       section(
         "A sheet's card (the camp's, for the building tapped; docked at the bottom on a screen)",
         row(demoSheetCard()),
+      ),
+      section(
+        "Costs on a card (the camp's Upgrade): one it can pay, one still short",
+        row(demoUpgradeCard(true), demoUpgradeCard(false)),
       ),
       section(
         'Signs kept on screen away from what they name: the post points at it (left, right)',

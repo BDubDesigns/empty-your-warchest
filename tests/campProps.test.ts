@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { layoutCamp, type CampPlaced } from '../src/data';
+import { layoutCamp, tieredCampPlan, type CampLayout, type CampPlaced } from '../src/data';
 import { data } from './helpers';
 
 // The castle camp's props, against the built kit's real sizes (public/models/camp/kit.glb and
 // the model files): none stands in a door's way or inside a building's walls. Brandon, Dec 2:
 // a table had sat across the fletcher's door, and a bench before a workshop's. Positions are only
-// data, so this is what catches the next one.
+// data, so this is what catches the next one. Checked with the stations at every mix of their
+// tiers (C2a), as each tier's building stands on the same plot.
 
 const camp = data.camp;
 
@@ -113,20 +114,38 @@ function distanceToSegment(
   return Math.hypot(x - (ax + t * dx), z - (az + t * dz));
 }
 
+/** Every mix of the stations' tiers: each station's tier, by its place in the data. */
+function tierMixes(): number[][] {
+  let mixes: number[][] = [[]];
+  for (const entry of data.stationTiers) {
+    mixes = mixes.flatMap((mix) => entry.tiers.map((_, index) => [...mix, index + 1]));
+  }
+  return mixes;
+}
+
 /**
- * Props on the ground (not hung on a wall, a roof or a table, nor sat on a low one), each named
- * for the message.
+ * The camp at a mix of tiers, and its props on the ground (not hung on a wall, a roof or a table,
+ * nor sat on a low one), each named for the message.
  */
-const layout = layoutCamp(camp);
-const grounded = layout.props
-  .filter((piece) => piece.at[1] < 0.3)
-  .map((piece) => ({ piece, name: piece.node ?? piece.model ?? '?', box: footprint(piece) }));
+const cases = tierMixes().map((mix) => {
+  const layout: CampLayout = layoutCamp(
+    camp,
+    tieredCampPlan(data, (station) => {
+      const index = data.stationTiers.findIndex((entry) => entry.station === station);
+      return mix[index] ?? 1;
+    }),
+  );
+  const grounded = layout.props
+    .filter((piece) => piece.at[1] < 0.3)
+    .map((piece) => ({ piece, name: piece.node ?? piece.model ?? '?', box: footprint(piece) }));
+  return { tiers: mix.join(''), layout, grounded };
+});
 
 /** How far out from a door its way in is kept clear (m), and how wide (m). */
 const DOOR_REACH = 1.6;
 const DOOR_WIDTH = 1.2;
 
-describe("the castle camp's props", () => {
+describe.each(cases)("the castle camp's props, tiers $tiers", ({ layout, grounded }) => {
   it('stand clear of every door on the ground floor', () => {
     const blocked: string[] = [];
     for (const house of layout.houses) {

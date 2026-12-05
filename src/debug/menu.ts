@@ -258,6 +258,40 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
     };
   });
 
+  // Station tiers (C2a): set one outright, for testing; nothing is paid.
+  const tierRows = data.stationTiers.map((entry) => {
+    const name = data.stations.find((station) => station.id === entry.station)?.name;
+    const tierText = el('span', { className: 'debug-skill-level' });
+    const select = el(
+      'select',
+      { ariaLabel: `${name ?? entry.station} tier` },
+      entry.tiers.map((_, index) =>
+        el('option', { value: String(index + 1), textContent: `Tier ${String(index + 1)}` }),
+      ),
+    );
+    const set = el('button', { type: 'button', textContent: 'Set' });
+    set.addEventListener('click', () => {
+      const tier = Number(select.value);
+      game.setTier(entry.station, tier);
+      logger.log('debug.setTier', { station: entry.station, tier });
+      say(`${name ?? entry.station} set to tier ${String(tier)}`);
+    });
+    const row = el('div', { className: 'debug-row', dataset: { tierStation: entry.station } }, [
+      el('span', { className: 'debug-skill-name', textContent: name ?? entry.station }),
+      tierText,
+      select,
+      set,
+    ]);
+    return {
+      row,
+      update: () => {
+        const tier = game.tier(entry.station);
+        tierText.textContent = `Tier ${String(tier)} · ${String(game.slots(entry.station))} slots`;
+        select.value = String(tier);
+      },
+    };
+  });
+
   // Time
   const lastSeen = el('p');
   const skipButtons = TIME_SKIPS.map((skip) => {
@@ -460,6 +494,7 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
           })),
     );
     for (const skill of skillRows) skill.update();
+    for (const tier of tierRows) tier.update();
     const owed = Math.round(deps.work.owed * 10) / 10;
     lastSeen.textContent = `Workers owed ${String(owed)} min, banked at the camp (${String(
       game.workers,
@@ -560,6 +595,14 @@ export function mountDebugMenu(root: HTMLElement, deps: DebugDeps): void {
         warchestList,
       ),
       section('Skills', ...skillRows.map((skill) => skill.row)),
+      section(
+        'Station tiers',
+        el('p', {
+          className: 'debug-note',
+          textContent: 'Sets a station straight to a tier, paying nothing; the camp builds it.',
+        }),
+        ...tierRows.map((tier) => tier.row),
+      ),
       ...(revealPreview && revealSkills.length > 0
         ? [
             section(

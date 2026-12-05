@@ -56,7 +56,7 @@ function surfaceTexture(color: string, edge: string, swirl: string): THREE.Textu
 }
 
 /** A soft round puff, white in the middle fading to nothing (tinted by the material). */
-function puffTexture(): THREE.Texture {
+export function puffTexture(): THREE.Texture {
   return painted(64, (context) => {
     const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
     gradient.addColorStop(0, 'rgba(255,255,255,1)');

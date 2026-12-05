@@ -11,6 +11,7 @@ import type { ScreenView } from '../../app/screen';
 import { releaseContext, restoreContext } from '../../app/trouble';
 import {
   hasJob,
+  tiersOf,
   workerInputs,
   type EventLogger,
   type Game,
@@ -31,9 +32,11 @@ import {
 } from '../logic/camera';
 import { summariseFrames } from '../logic/frames';
 import { pickStation, type ScreenBox } from '../logic/pick';
-import { campPlanFor } from '../logic/plan';
+import { campPlanFor, planKey } from '../logic/plan';
 import { loadCharacterKit, type CharacterKit } from '../../characters/view/characterKit';
 import { buildCampScene, type CampScene } from './campScene';
+import { Assembly } from './assembly';
+import { CampDust } from './dust';
 import { CampWorkers } from './workers';
 import { CampCollect } from './collect';
 import { CampBubbles } from './bubbles';
@@ -49,7 +52,9 @@ import './camp3d.css';
 // on a building, or on its sign, opens its station. A line at the bottom says what it costs to draw
 // (the tier, frames a second, draw calls, triangles), and it's logged: `camp3d.load` once built,
 // `camp3d.frames` every few hundred frames and on leaving, `camp3d.zoom` when a pinch or wheel
-// settles.
+// settles. Upgrading a station from its card (C2a) eases the camera in on it while its new
+// building is built in pieces, and its next tier's building goes up piece by piece with dust and
+// knocks; any tap skips to the end (`camp3d.build` logs it).
 
 export interface Camp3DDeps {
   game: Game;
@@ -148,6 +153,21 @@ export class Camp3DView implements ScreenView {
   #tapAt: [number, number] | undefined;
   /** The camera the bubbles and the element's tap boxes were last placed for. */
   #placedKey = '';
+  /** A building going up after an upgrade: the pieces' run, and what's merged once it's done. */
+  #assembly: { run: Assembly; station: string; building: string; finish: () => void } | undefined;
+  /** An upgrade's building is being built (in pieces), before it goes up: taps wait. */
+  #buildPending = false;
+  /** Dust kicked up as a building's pieces land. */
+  #dust: CampDust | undefined;
+  /** Where the camera eases to while a building goes up. */
+  #focus: Vec2 | undefined;
+  /** The plan the camp was last built for: when the tiers change it (Debug), it's built again. */
+  #builtPlan = '';
+  /** A building went up since the camp was built (its pieces merged apart): built again on return. */
+  #stale = false;
+  /** The game is upgrading a station: its change is the upgrade's own build, not a rebuild. */
+  #upgrading = false;
+  #knocks = 0;
   #frames: number[] = [];
   #readoutFrames: number[] = [];
   #readoutAt = 0;
@@ -207,6 +227,9 @@ export class Camp3DView implements ScreenView {
       crew: (station, change) => {
         if (this.#running) deps.game.assignWorker(station, change);
       },
+      upgrade: (station) => {
+        if (this.#running) this.#upgrade(station);
+      },
       goIn: (station) => {
         if (!this.#running) return;
         deps.logger.log('camp3d.goIn', { station });
@@ -230,6 +253,12 @@ export class Camp3DView implements ScreenView {
       },
     });
     this.#sfx.load(SOUNDS);
+    const { sounds } = deps.game.data.camp.build;
+    this.#sfx.load(
+      Object.fromEntries(
+        [...sounds.rise, ...sounds.drop, ...sounds.hammer].map((path) => [path, path]),
+      ),
+    );
     element.dataset.state = 'loading';
     element.addEventListener('pointerdown', () => {
       this.#sfx.unlock();
@@ -241,6 +270,10 @@ export class Camp3DView implements ScreenView {
     this.#resize();
     deps.game.onChange(() => {
       if (!this.#running) return;
+      // A tier set from Debug: the camp is built again with the station's new building.
+      if (!this.#upgrading && !this.#buildPending && this.#planNow() !== this.#builtPlan) {
+        void this.#build();
+      }
       this.#refreshWork();
       this.#panel.update(warchestRows(deps.game.data, deps.game.inventory));
     });
@@ -264,9 +297,13 @@ export class Camp3DView implements ScreenView {
     this.#running = true;
     // Debug → Graphics changed while away, or a Farming level brought more plots (the field has a
     // bed for each): built again.
+    // A station's tier changed (Debug), or a building went up last time (its pieces merged apart,
+    // a few more draw calls): built again too.
     if (
       this.#deps.graphics.tier !== this.#tier ||
-      this.#deps.game.plots !== this.#built?.layout.beds
+      this.#deps.game.plots !== this.#built?.layout.beds ||
+      this.#planNow() !== this.#builtPlan ||
+      this.#stale
     ) {
       void this.#build();
     }
@@ -281,6 +318,12 @@ export class Camp3DView implements ScreenView {
   }
 
   stop(): void {
+    // A building going up is put up at once.
+    if (this.#assembly) {
+      this.#assembly.run.skip();
+      this.#finishBuild();
+    }
+    this.#focus = undefined;
     this.#running = false;
     this.#renderer.setAnimationLoop(null);
     for (const id of this.#touches.keys()) releasePointer(this.#renderer.domElement, id);
@@ -384,15 +427,93 @@ export class Camp3DView implements ScreenView {
     this.#pouredSkills.clear();
   }
 
-  async #build(): Promise<void> {
+  /** The plan for the stations' tiers now, as a key. */
+  #planNow(): string {
+    const { game } = this.#deps;
+    return planKey(campPlanFor(game.data, (station) => game.tier(station)));
+  }
+
+  // Upgrading
+
+  /**
+   * Upgrades a station (its card's Upgrade): pays and moves it up a tier at once, then the camp is
+   * built again with the new building in pieces (the card sinking meanwhile), and the camera eases
+   * in on it as it goes up. The camera waits for the build, so the build's own pause on a slow
+   * phone never jerks a moving view.
+   */
+  #upgrade(station: string): void {
+    const { game, logger } = this.#deps;
+    if (this.#assembly || this.#buildPending) return;
+    this.#upgrading = true;
+    const done = game.upgrade(station);
+    this.#upgrading = false;
+    if (!done) return;
+    const building = tiersOf(game.data, station)[done.to - 1]?.building;
+    logger.log('camp3d.upgrade', { station, to: done.to, building: building ?? null });
+    this.#select(undefined);
+    this.#glide = [0, 0];
+    this.#zoomAnchor = undefined;
+    this.#zoomGoal = this.#zoom;
+    this.#buildPending = true;
+    this.#element.dataset.build = 'loading';
+    void this.#build(building === undefined ? undefined : { station, building }).finally(() => {
+      this.#buildPending = false;
+    });
+  }
+
+  /** The building that went up is done: merged back, and its card raised again (its new slots). */
+  #finishBuild(): void {
+    const assembly = this.#assembly;
+    if (!assembly) return;
+    this.#assembly = undefined;
+    assembly.finish();
+    this.#focus = undefined;
+    this.#stale = true;
+    this.#element.dataset.build = 'done';
+    this.#deps.logger.log('camp3d.build', {
+      station: assembly.station,
+      building: assembly.building,
+      seconds: Math.round(assembly.run.seconds * 100) / 100,
+      skipped: assembly.run.skipped,
+    });
+    this.#refreshWork();
+    if (this.#running) this.#select(assembly.station);
+  }
+
+  /** A piece of a building landed: its dust, a knock and a buzz. */
+  #landedPiece(kind: 'rise' | 'drop' | 'appear', at: THREE.Vector3, reach: number): void {
+    if (kind === 'appear') return;
+    const { build } = this.#deps.game.data.camp;
+    this.#dust?.kick(at, reach);
+    const clips = kind === 'rise' ? build.sounds.rise : build.sounds.drop;
+    this.#sfx.play(clips[this.#knocks++ % clips.length] ?? '', build.sounds.volume);
+    this.#deps.haptics.pulse(build.buzzMs);
+  }
+
+  #hammer(): void {
+    const { sounds } = this.#deps.game.data.camp.build;
+    const knock = this.#knocks++;
+    // A little up and down in pitch, by turns: one man hammering, not a machine.
+    this.#sfx.play(
+      sounds.hammer[knock % sounds.hammer.length] ?? '',
+      sounds.volume * 0.6,
+      ((knock * 37) % 5) * 60 - 120,
+    );
+  }
+
+  async #build(assembling?: { station: string; building: string }): Promise<void> {
     const tier = this.#deps.graphics.tier;
     this.#tier = tier;
-    const { data } = this.#deps.game;
+    const { game } = this.#deps;
+    const { data } = game;
     const { camp } = data;
     const element = this.#element;
     element.dataset.state = 'loading';
     element.dataset.tier = tier;
     const started = performance.now();
+    const plan = campPlanFor(data, (station) => game.tier(station));
+    this.#builtPlan = planKey(plan);
+    this.#stale = false;
     // The roofs of the stations with workers lift when their piles are collected.
     const lifting = new Set(
       data.stations.filter((one) => hasJob(data, one.id)).map((one) => one.id),
@@ -403,12 +524,13 @@ export class Camp3DView implements ScreenView {
     const [built, loaded] = await Promise.all([
       buildCampScene(
         camp,
-        campPlanFor(data),
+        plan,
         tier,
         anisotropy,
         lifting,
         // The farm's field, a bed per plot the player has.
         this.#deps.game.plots,
+        assembling?.building,
       ),
       kit ??
         loadCharacterKit(
@@ -427,8 +549,39 @@ export class Camp3DView implements ScreenView {
       this.#kit = loaded;
     }
     this.#workers?.dispose();
+    // A build still going up in the scene that's going: put up at once.
+    if (this.#assembly) {
+      this.#assembly.run.skip();
+      this.#assembly = undefined;
+    }
     this.#built?.dispose();
     this.#built = built;
+    this.#dust?.dispose();
+    this.#dust = new CampDust(
+      camp.build.dust,
+      tier === 'low' ? camp.build.dust.low : camp.build.dust.count,
+      built.groundOrder,
+    );
+    built.scene.add(this.#dust.group);
+    if (assembling && built.assembly) {
+      const run = new Assembly(built.assembly.steps, camp.build, {
+        land: (step) => {
+          this.#landedPiece(step.kind, step.foot, step.reach);
+        },
+        hammer: () => {
+          this.#hammer();
+        },
+      });
+      this.#assembly = { run, ...assembling, finish: built.assembly.finish };
+      // The camera eases in on it as it goes up.
+      const tap = built.layout.taps.find((one) => one.station === assembling.station);
+      if (tap) this.#focus = [(tap.min[0] + tap.max[0]) / 2, (tap.min[1] + tap.max[1]) / 2];
+      this.#zoomAnchor = undefined;
+      this.#zoomGoal = Math.min(this.#zoomGoal, camp.build.zoom);
+      element.dataset.build = 'assembling';
+    } else if (assembling) {
+      element.dataset.build = 'done';
+    }
     this.#workers = new CampWorkers(
       loaded,
       this.#deps.game,
@@ -496,6 +649,8 @@ export class Camp3DView implements ScreenView {
       pixelRatio: this.#renderer.getPixelRatio(),
     });
     this.#showStats(undefined);
+    // An upgrade with nothing to put up (no pieces): its card straight back.
+    if (assembling && !this.#assembly) this.#select(assembling.station);
   }
 
   #tick(time: number): void {
@@ -519,6 +674,10 @@ export class Camp3DView implements ScreenView {
     const step = Math.min(dt, 0.1);
     this.#stepZoom(step);
     this.#stepGlide(step);
+    this.#stepFocus(step);
+    this.#assembly?.run.update(step);
+    this.#dust?.animate(step);
+    if (this.#assembly?.run.done) this.#finishBuild();
     this.#place();
     built.animate(time / 1000);
     this.#collect?.animate(time / 1000);
@@ -675,6 +834,12 @@ export class Camp3DView implements ScreenView {
   #listen(canvas: HTMLCanvasElement): void {
     canvas.addEventListener('pointerdown', (event) => {
       if (!this.#running || this.#touches.size >= 2) return;
+      // A building going up: any tap puts it up at once (and waits while it's being made).
+      if (this.#buildPending) return;
+      if (this.#assembly) {
+        this.#assembly.run.skip();
+        return;
+      }
       if (!capturePointer(canvas, event.pointerId)) return;
       const at = this.#local(event);
       this.#touches.set(event.pointerId, at);
@@ -789,6 +954,21 @@ export class Camp3DView implements ScreenView {
       zoom: Math.round(this.#zoom * 100) / 100,
       target: this.#target.map((value) => Math.round(value * 10) / 10),
     });
+  }
+
+  /** Eases the camera's target toward the building going up (a finger takes over). */
+  #stepFocus(dt: number): void {
+    const focus = this.#focus;
+    if (!focus || this.#gesture) return;
+    const share = 1 - Math.exp(-this.#deps.game.data.camp.build.ease * dt);
+    this.#target = clampTarget(
+      this.#rules(),
+      [
+        this.#target[0] + (focus[0] - this.#target[0]) * share,
+        this.#target[1] + (focus[1] - this.#target[1]) * share,
+      ],
+      this.#zoom,
+    );
   }
 
   #stepGlide(dt: number): void {

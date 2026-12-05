@@ -434,6 +434,47 @@ export const campSchema = z.object({
       opacity: fraction,
     }),
   }),
+  /**
+   * Building a station's next tier (C2a, Brandon's idea): the camera eases in (`ease` a second,
+   * higher is snappier) on the building to `zoom`, and after `delay` s the new building assembles
+   * piece by piece in order (its inside and walls rising out of the ground, its corners, its roof,
+   * then its props dropping from `drop` m up), each piece taking `piece` s and the last landing
+   * `seconds` s after the first starts, overshooting by `bounce` of its way as it lands. Each landing
+   * throws `dust.count` puffs (`dust.low` on Low, from a pool of `dust.pool`) `dust.size` m across,
+   * `dust.spread` m out and `dust.rise` m up over `dust.life` s, and knocks (a `sounds.rise` or
+   * `sounds.drop` clip), with hammering (`sounds.hammer`) every `sounds.hammerEvery` s between,
+   * and a buzz of `buzzMs`. It holds `hold` s once the last piece is down. Any tap skips to the end.
+   * Reused by every build: the walls (C2b) and new buildings (C2c).
+   */
+  build: z.object({
+    zoom: z.number().gt(0).max(1),
+    ease: positive,
+    delay: nonNegative,
+    seconds: positive,
+    piece: positive,
+    drop: positive,
+    bounce: fraction,
+    hold: nonNegative,
+    buzzMs: nonNegative,
+    dust: z.object({
+      count: positiveInt,
+      low: z.number().int().nonnegative(),
+      pool: positiveInt,
+      size: positive,
+      life: positive,
+      spread: nonNegative,
+      rise: nonNegative,
+      color: hexColor,
+      opacity: fraction,
+    }),
+    sounds: z.object({
+      rise: z.array(name).min(1),
+      drop: z.array(name).min(1),
+      hammer: z.array(name).min(1),
+      hammerEvery: positive,
+      volume: fraction,
+    }),
+  }),
   scene: z.object({
     sky: hexColor,
     skyLight: hexColor,

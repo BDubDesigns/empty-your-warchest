@@ -78,6 +78,104 @@ export const camp = {
         { node: 'Barrel_Dark', at: [-3.1, 0, 3.4], turn: 30, decor: true },
       ],
     },
+    // Tier 1 of the inside stations (src/data/stationTiers.ts): a small plank shed under a board
+    // lean-to roof for the workshops, the bare station for the ones in the open. Each keeps its
+    // station's props, heap and work spots where tier 2 has them, so the camp reads the same.
+    {
+      // The Chopping block's shed: a door and a window under a lean-to, the stump on the lane side.
+      id: 'chopping_shed',
+      name: 'Chopping shed',
+      station: 'workbench',
+      kind: 'house',
+      walls: 'plank',
+      modules: [2, 1],
+      storeys: 1,
+      facades: { front: ['d-'], back: ['--'], left: ['-'], right: ['w'] },
+      roof: { node: 'Roof_Wooden_2x1', overhang: 0.3, gables: false },
+      props: [{ stump: 0.32, at: [2.7, 0, 1.4], height: 0.6 }],
+      heap: [2.6, 0, 2.9],
+      work: {
+        clip: 'split',
+        tools: ['axe'],
+        spots: [
+          [2.7, 2.3, 180],
+          [2.7, 0.5, 0],
+        ],
+      },
+    },
+    {
+      // The cauldron's first: the pot over its fire in the open and a barrel of water (Brandon,
+      // Dec 2: the pot is tier 1; a building round it comes with the upgrades).
+      id: 'cauldron_pot',
+      name: 'Cauldron',
+      station: 'cauldron',
+      kind: 'open',
+      size: [4, 2, 3],
+      fire: { at: [0, 0, 0.6], scale: 0.25 },
+      brew: { at: [0, 1.56, 0.6], radius: 0.58 },
+      props: [
+        { node: 'CampfireTripod', at: [0, 0, 0.6], scale: 1.7, turn: 180 },
+        { node: 'Cauldron', at: [0, 0.52, 0.6], scale: 1.35 },
+        { node: 'Barrel', at: [1.9, 0, 0.4] },
+      ],
+      heap: [1.8, 0, 2.5],
+    },
+    {
+      // The fletcher's shed: a window and a door under a lean-to, the table of shafts out front.
+      id: 'fletchers_shed',
+      name: "Fletcher's shed",
+      station: 'fletchers_bench',
+      kind: 'house',
+      walls: 'plank',
+      modules: [2, 1],
+      storeys: 1,
+      facades: { front: ['wd'], back: ['--'], left: ['-'], right: ['-'] },
+      roof: { node: 'Roof_Wooden_2x1', overhang: 0.3, gables: false },
+      props: [
+        { node: 'Table_Large', at: [-1.3, 0, 2.9] },
+        { node: 'Pouch_Large', at: [-0.6, 0.81, 2.8], scale: 2 },
+      ],
+      heap: [2.4, 0, 3.3],
+      work: {
+        clip: 'bench_work',
+        spots: [
+          [-1.8, 4, 180],
+          [-0.7, 4, 180],
+        ],
+      },
+    },
+    {
+      // The War tent's first: a smaller tent and its weapon stand.
+      id: 'war_tent_small',
+      name: 'War tent',
+      station: 'war_tent',
+      kind: 'tent',
+      size: [3.2, 3, 2.4],
+      color: '#9a2f26',
+      props: [{ node: 'WeaponStand', at: [1.4, 0, 2.3], turn: -10 }],
+    },
+    {
+      // The fire pit's first: a smaller brazier (so a smaller fire) and a stool by it.
+      id: 'fire_ring',
+      name: 'Fire pit',
+      station: 'fire_pit',
+      kind: 'open',
+      size: [3, 3, 1.2],
+      fire: { at: [0, 0.75, 0.3], scale: 0.75 },
+      props: [
+        { node: 'FirePit', at: [0, 0, 0.3], scale: 1.2 },
+        { node: 'Stool', at: [0, 0, -1.2] },
+      ],
+      heap: [1.9, 0, 1.5],
+      work: {
+        clip: 'kneel_work',
+        spots: [
+          [0.9, 1.3, -138],
+          [-1, 1.2, 132],
+        ],
+      },
+    },
+    // Tier 2: the bigger wooden buildings (the camp's before tiers).
     {
       // The Chopping block (Splitting): a plank woodshed, the chopping stump out front and the logs
       // waiting to be split (Brandon, Dec 1: the shed matches splitting on a stump).
@@ -109,9 +207,9 @@ export const camp = {
       },
     },
     {
-      // The cauldron (Alchemy): no hut, the pot over a small fire in the open, as in the brewing
-      // scene (Brandon, Dec 2: a building round it can come with its upgrades), a shelf of
-      // bottles and a barrel of water by it.
+      // The cauldron (Alchemy) at tier 2: the pot over a small fire in the open, as in the brewing
+      // scene, a shelf of bottles and a barrel of water by it, and (Brandon, Dec 2: a building
+      // round it comes with its upgrades) a lean-to over its table.
       id: 'cauldron_fire',
       name: 'Cauldron',
       station: 'cauldron',
@@ -140,6 +238,13 @@ export const camp = {
         { node: 'Potion_5', at: [0.35, 0.57, -1.8], scale: 2 },
         { node: 'Barrel', at: [1.9, 0, 0.4] },
         { node: 'Bucket_Metal', at: [-2.3, 0, 1.9], decor: true },
+        // Tier 2's building round it (C2a): a board lean-to over the table on four log posts,
+        // high at the front and low at the back, clear of the pot's steam.
+        { stump: 0.08, at: [-1.6, 0, -1.3], height: 3.7 },
+        { stump: 0.08, at: [1.6, 0, -1.3], height: 3.7 },
+        { stump: 0.08, at: [-1.6, 0, -3.3], height: 2 },
+        { stump: 0.08, at: [1.6, 0, -3.3], height: 2 },
+        { node: 'Roof_Wooden_2x1', at: [0, 2.2, -1.2], turn: 180, scale: 1.5 },
       ],
       // Its potions, by the barrel (no workers brew yet, but every station has a spot).
       heap: [1.8, 0, 2.5],
@@ -230,13 +335,14 @@ export const camp = {
     clips: ['fold_arms', 'look_around'],
   },
   // Three rows of two, the lane up the middle to the keep: the palisade's six (Castle Camp &
-  // Raids: walls make room), the front right one empty for now.
+  // Raids: walls make room), the front right one empty for now. Each names its station's tier 1
+  // building; the station's later tiers stand on the same plot (src/data/stationTiers.ts).
   plots: [
-    { id: 'back_left', at: [-7, -8], size: [6, 7], building: 'woodshed' },
-    { id: 'back_right', at: [7, -8], size: [6, 7], building: 'cauldron_fire' },
-    { id: 'middle_left', at: [-7, 0.5], size: [6, 7], building: 'fletchers_hut' },
-    { id: 'middle_right', at: [7, 0.5], size: [6, 7], building: 'war_tent' },
-    { id: 'front_left', at: [-6.5, 9], size: [6, 6], building: 'fire_pit' },
+    { id: 'back_left', at: [-7, -8], size: [6, 7], building: 'chopping_shed' },
+    { id: 'back_right', at: [7, -8], size: [6, 7], building: 'cauldron_pot' },
+    { id: 'middle_left', at: [-7, 0.5], size: [6, 7], building: 'fletchers_shed' },
+    { id: 'middle_right', at: [7, 0.5], size: [6, 7], building: 'war_tent_small' },
+    { id: 'front_left', at: [-6.5, 9], size: [6, 6], building: 'fire_ring' },
     { id: 'front_right', at: [6.5, 9], size: [6, 6] },
   ],
   palisade: {
@@ -464,6 +570,41 @@ export const camp = {
       spread: 0.35,
       color: '#f4f6f0',
       opacity: 0.6,
+    },
+  },
+  // Building a station's next tier: guesses, to tune on the phone. About 2.7 s from the tap to the
+  // last piece down, then a beat to look at it. The knocks are the woodcutting screen's (CC0).
+  build: {
+    zoom: 0.45,
+    ease: 4,
+    delay: 0.3,
+    seconds: 2.4,
+    piece: 0.4,
+    drop: 4,
+    bounce: 0.12,
+    hold: 0.5,
+    buzzMs: 10,
+    dust: {
+      count: 4,
+      low: 2,
+      pool: 16,
+      size: 1.3,
+      life: 0.8,
+      spread: 0.9,
+      rise: 0.7,
+      color: '#c9b393',
+      opacity: 0.75,
+    },
+    sounds: {
+      rise: ['audio/woodcutting/land-1.mp3', 'audio/woodcutting/land-2.mp3'],
+      drop: ['audio/woodcutting/land-3.mp3', 'audio/woodcutting/chop-perfect.mp3'],
+      hammer: [
+        'audio/woodcutting/chop-2.mp3',
+        'audio/woodcutting/chop-3.mp3',
+        'audio/warchest/log-in-2.mp3',
+      ],
+      hammerEvery: 0.22,
+      volume: 0.45,
     },
   },
   scene: {

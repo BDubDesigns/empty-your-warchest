@@ -1,6 +1,6 @@
 import { clockText } from '../../app/clockText';
-import { itemText } from '../../app/itemText';
-import { hasJob, tendsPlots, workerRate, type Stack } from '../../core';
+import { itemName, itemText } from '../../app/itemText';
+import { hasJob, tendsPlots, workerRate, type Stack, type UpgradeCheck } from '../../core';
 import { byId, type GameData } from '../../data';
 
 // What the camp says about a station (C1c): the bubble over its building while it has a pile to
@@ -44,6 +44,8 @@ export interface CampWork {
 export interface CampWorkState {
   pile: readonly Stack[];
   crew: number;
+  /** The most workers the station takes (its tier's slots); none, the crew alone shows. */
+  slots?: number;
   freeWorkers: number;
   /** Whether another worker can go there (one's free, and the station has room). */
   canAdd: boolean;
@@ -89,8 +91,10 @@ export function campWork(
   if (!rate || !hasJob(data, stationId)) return work;
   const made =
     state.crew > 0 ? `${itemText(data, rate.item, rate.count * state.crew)}/min` : 'No workers';
+  const crew =
+    state.slots === undefined ? String(state.crew) : `${String(state.crew)}/${String(state.slots)}`;
   work.crew = {
-    label: `👷 ${String(state.crew)} · ${made}`,
+    label: `👷 ${crew} · ${made}`,
     less: state.crew > 0,
     more: state.canAdd,
   };
@@ -100,4 +104,69 @@ export function campWork(
 /** Whether Collect all shows: two or more stations have something to collect. */
 export function collectAllShown(piles: readonly (readonly Stack[])[]): boolean {
   return piles.filter((pile) => pile.some((stack) => stack.count > 0)).length >= 2;
+}
+
+/** What a station's card says about its tier: the next one's cost, or that it's at the top. */
+export interface CampUpgrade {
+  heading: string;
+  /** The level and each item the next tier takes ("Splitting 10", "12/30 logs"), short ones marked. */
+  parts: { text: string; short: boolean }[];
+  /** Why it can't be upgraded yet (none when it can, or at the top). */
+  note?: string;
+  /** Whether Upgrade shows, and whether it can be tapped. */
+  button: boolean;
+  can: boolean;
+}
+
+/**
+ * A station's tier on its card, from the upgrade check (none: at its top tier now, `tier`): the
+ * next tier's level and cost, each part saying what's had of what's needed ("✓ 30 logs" once
+ * there's enough), and why it can't be done yet. Undefined for a station without tiers.
+ */
+export function campUpgrade(
+  data: Pick<GameData, 'items' | 'skills'>,
+  check: UpgradeCheck | undefined,
+  tier: number,
+  tiered: boolean,
+): CampUpgrade | undefined {
+  if (!tiered) return undefined;
+  if (!check) {
+    return {
+      heading: `Tier ${String(tier)} · the top tier for now`,
+      parts: [],
+      button: false,
+      can: false,
+    };
+  }
+  const skill = data.skills.find((entry) => entry.id === check.skill)?.name ?? check.skill;
+  const lowLevel = check.level.have < check.level.need;
+  const short = check.cost.filter((stack) => stack.have < stack.need);
+  const parts = [
+    { text: `${lowLevel ? '' : '✓ '}${skill} ${String(check.level.need)}`, short: lowLevel },
+    ...check.cost.map((stack) => {
+      const name = itemName(data, stack.item);
+      return stack.have >= stack.need
+        ? { text: `✓ ${String(stack.need)} ${name}`, short: false }
+        : { text: `${String(stack.have)}/${String(stack.need)} ${name}`, short: true };
+    }),
+  ];
+  const reasons = [
+    ...(lowLevel ? [`${skill} ${String(check.level.need)} first`] : []),
+    ...(short.length > 0
+      ? [`more ${listed(short.map((stack) => itemName(data, stack.item)))}`]
+      : []),
+  ];
+  return {
+    heading: `Upgrade to tier ${String(check.to)}`,
+    parts,
+    ...(reasons.length > 0 && { note: `Needs ${reasons.join(', and ')}` }),
+    button: true,
+    can: check.ok,
+  };
+}
+
+/** "logs", "logs and staves", "logs, staves and feathers". */
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
 }

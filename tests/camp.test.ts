@@ -26,6 +26,8 @@ describe('camp stations', () => {
       });
       const plot = raw.camp.plots.find((entry) => entry.id === 'front_right');
       if (plot) plot.building = 'sawmill';
+      // An inside station has its tiers, from the building on its plot.
+      raw.stationTiers.push({ station: 'sawmill', tiers: [{ building: 'sawmill', slots: 1 }] });
     });
     checkMechanics(withSawmill);
     expect(layoutCamp(withSawmill.camp).taps.map((tap) => tap.station)).toContain('sawmill');

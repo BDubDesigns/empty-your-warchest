@@ -8,6 +8,8 @@ import { BARK_TINT, barkTextures, barkUvs, drawEndGrain } from '../../app/woodGr
 import { textureBytes } from '../../bench/logic/stats';
 import { Batch } from '../../castle/view/batch';
 import { block, drum, tidy, type Skin } from '../../castle/view/stonework';
+import type { StepKind } from '../logic/assemble';
+import type { AssemblyStep } from './assembly';
 import { buildBrews } from './brew';
 import { buildFires } from './fire';
 import { Rng } from '../../core';
@@ -46,6 +48,12 @@ export interface CampScene {
   groundOrder: number;
   /** Texture memory (MB) and the camp's own triangles and meshes, once its textures are in. */
   measure(): { textureMB: number; geometryMB: number; triangles: number; meshes: number };
+  /**
+   * The building being built (`assembling`), its pieces apart in the order they go up (walls,
+   * corners, roof, inside, props), each in its place: an Assembly moves them. `finish` merges them
+   * back into a few meshes once it's done (its roof stays apart if it lifts).
+   */
+  assembly?: { building: string; steps: AssemblyStep[]; finish: () => void };
   /** Moves what moves on its own (the fire) to `t` s. */
   animate(t: number): void;
   dispose(): void;
@@ -111,7 +119,8 @@ function edgeFade(): THREE.CanvasTexture {
  * Builds the camp for a graphics tier, by `plan` (which building is on which plot). `anisotropy`
  * sharpens the ground and the walls seen at a slant (at most what the GPU has). The roofs of the
  * stations in `lifting` can lift open (their piles are collected). The farm's field has `beds` beds
- * (the player's farm plots; the data's starting count without one).
+ * (the player's farm plots; the data's starting count without one). The building `assembling` (one
+ * just upgraded) is built in pieces, to go up one by one (the scene's `assembly`).
  */
 export async function buildCampScene(
   camp: Camp,
@@ -120,6 +129,7 @@ export async function buildCampScene(
   anisotropy: number,
   lifting: ReadonlySet<string> = new Set(),
   beds?: number,
+  assembling?: string,
 ): Promise<CampScene> {
   const look = camp.tiers[tier];
   const manager = new THREE.LoadingManager();
@@ -279,13 +289,13 @@ export async function buildCampScene(
       );
     }
   };
-  const put = (node: string, matrix: THREE.Matrix4) => {
-    putParts(partsOf(node), matrix);
+  const put = (node: string, matrix: THREE.Matrix4, into = batch) => {
+    putParts(partsOf(node), matrix, into);
   };
-  const putPlaced = (piece: CampPlaced) => {
+  const putPlaced = (piece: CampPlaced, into = batch) => {
     if (piece.decor && !look.decor) return;
     if (piece.node !== undefined) {
-      put(piece.node, placed(piece.at, piece.turn, piece.scale));
+      put(piece.node, placed(piece.at, piece.turn, piece.scale), into);
       return;
     }
     if (piece.stump !== undefined) {
@@ -300,8 +310,8 @@ export async function buildCampScene(
       const top = new THREE.CircleGeometry(radius, 16)
         .rotateX(-Math.PI / 2)
         .translate(0, height, 0);
-      batch.add(look.bark, tidy(side).applyMatrix4(matrix));
-      batch.add(look.end, tidy(top).applyMatrix4(matrix));
+      into.add(look.bark, tidy(side).applyMatrix4(matrix));
+      into.add(look.end, tidy(top).applyMatrix4(matrix));
       side.dispose();
       top.dispose();
       return;
@@ -313,10 +323,23 @@ export async function buildCampScene(
     const tall = Math.max(box.max.y - box.min.y, 1e-6);
     const scale = ((piece.height ?? tall) / tall) * piece.scale;
     const lift = new THREE.Matrix4().makeTranslation(0, -box.min.y, 0);
-    putParts(parts, placed(piece.at, piece.turn, scale).multiply(lift));
+    putParts(parts, placed(piece.at, piece.turn, scale).multiply(lift), into);
   };
-  const timberBlock = (size: [number, number, number], at: [number, number, number], turn = 0) => {
-    batch.add(timber.material, block(size, placed(at, turn), timber.skin));
+  const timberBlock = (
+    size: [number, number, number],
+    at: [number, number, number],
+    turn = 0,
+    into = batch,
+  ) => {
+    into.add(timber.material, block(size, placed(at, turn), timber.skin));
+  };
+
+  // The building being built: its pieces in steps, each its own batch, in the order they go up.
+  const steps: { kind: StepKind; batch: Batch }[] = [];
+  const step = (kind: StepKind): Batch => {
+    const into = new Batch();
+    steps.push({ kind, batch: into });
+    return into;
   };
 
   // A roof that lifts (`lifting`: the stations whose workers make piles) is its own batch, built
@@ -328,13 +351,29 @@ export async function buildCampScene(
   // The houses (and the gate's towers): the walls the layout lays, a post at each corner, a dark
   // inside behind the open windows, and the roof stretched over the walls, its pitch kept.
   const house = (laid: LaidHouse) => {
-    for (const piece of laid.pieces) putPlaced(piece);
+    const building = laid.id === assembling;
+    if (building) {
+      // Each storey's sides rise in turn, the back first and the front (its door) last.
+      const sides = new Map<number, CampPlaced[]>();
+      for (const piece of laid.pieces) {
+        const quarter = Math.round((((piece.turn % TAU) + TAU) % TAU) / (Math.PI / 2)) % 4;
+        const order = Math.round(piece.at[1] / camp.storey) * 4 + (SIDE_ORDER[quarter] ?? 0);
+        sides.set(order, [...(sides.get(order) ?? []), piece]);
+      }
+      for (const order of [...sides.keys()].sort((a, b) => a - b)) {
+        const into = step('rise');
+        for (const piece of sides.get(order) ?? []) putPlaced(piece, into);
+      }
+    } else {
+      for (const piece of laid.pieces) putPlaced(piece);
+    }
     const kit = camp.wallKits[laid.walls];
     if (!kit) throw new Error(`Unknown wall kit "${laid.walls}"`);
     const storeys = Math.round(laid.height / camp.storey);
+    const cornerInto = building ? step('rise') : batch;
     for (const [x, z] of laid.corners) {
       for (let level = 0; level < storeys; level++) {
-        put(kit.corner, placed([x, level * camp.storey, z], 0));
+        put(kit.corner, placed([x, level * camp.storey, z], 0), cornerInto);
       }
     }
     const width = laid.max[0] - laid.min[0];
@@ -343,23 +382,23 @@ export async function buildCampScene(
       (laid.min[0] + laid.max[0]) / 2,
       (laid.min[1] + laid.max[1]) / 2,
     ];
-    batch.add(
-      own.dark,
-      block(
-        [width - INSIDE_INSET * 2, laid.height, depth - INSIDE_INSET * 2],
-        placed([mid[0], 0, mid[1]], 0),
-        { tile: 1 },
-      ),
+    const inside = block(
+      [width - INSIDE_INSET * 2, laid.height, depth - INSIDE_INSET * 2],
+      placed([mid[0], 0, mid[1]], 0),
+      { tile: 1 },
     );
     const { roof } = laid;
-    let roofBatch = batch;
+    let roofBatch = building ? step('drop') : batch;
     let hinge = new THREE.Matrix4();
     if (laid.station && lifting.has(laid.station)) {
       const at = new THREE.Vector3(mid[0], laid.height, laid.min[1] - roof.overhang);
-      roofBatch = new Batch();
+      // Built, the lifting roof is the roof's step too: it drops in on its hinge.
+      roofBatch = building ? roofBatch : new Batch();
       roofBatches.push({ station: laid.station, batch: roofBatch, hinge: at });
       hinge = new THREE.Matrix4().makeTranslation(-at.x, -at.y, -at.z);
     }
+    // The dark inside shows the moment the roof is on (moving, it would be a black box).
+    (building ? step('appear') : batch).add(own.dark, inside);
     const parts = partsOf(roof.node);
     const bounds = boundsOfParts(parts, placed([0, 0, 0], roof.turn));
     const size = bounds.getSize(new THREE.Vector3());
@@ -402,6 +441,8 @@ export async function buildCampScene(
   // The tents: a canvas ridge tent, its ridge front to back, a dark door in front, a pole along
   // the top.
   for (const tent of layout.tents) {
+    const building = tent.id === assembling;
+    const canvasInto = building ? step('rise') : batch;
     const [width, height, depth] = tent.size;
     const shape = new THREE.Shape([
       new THREE.Vector2(-width / 2, 0),
@@ -417,7 +458,7 @@ export async function buildCampScene(
       canvas = new THREE.MeshLambertMaterial({ name: `tent ${tent.color}`, color: tent.color });
       tents.set(tent.color, canvas);
     }
-    batch.add(canvas, geometry);
+    canvasInto.add(canvas, geometry);
     const door = tidy(
       new THREE.ShapeGeometry(
         new THREE.Shape([
@@ -428,12 +469,23 @@ export async function buildCampScene(
       ),
     );
     door.translate(tent.at[0], 0.01, tent.at[1] + depth / 2 + 0.02);
-    batch.add(own.dark, door);
-    timberBlock([0.14, 0.14, depth + 0.5], [tent.at[0], height - 0.05, tent.at[1]]);
+    canvasInto.add(own.dark, door);
+    timberBlock(
+      [0.14, 0.14, depth + 0.5],
+      [tent.at[0], height - 0.05, tent.at[1]],
+      0,
+      building ? step('drop') : batch,
+    );
   }
 
-  // Every prop.
-  for (const piece of layout.props) putPlaced(piece);
+  // Every prop: the building's being built each a step, posts (stumps) rising, the rest dropping.
+  for (const piece of layout.props) {
+    if (assembling !== undefined && piece.building === assembling) {
+      putPlaced(piece, step(piece.stump !== undefined ? 'rise' : 'drop'));
+    } else {
+      putPlaced(piece);
+    }
+  }
 
   // The gate: its leaves standing open into the camp, and the beam over the gap.
   const gate = camp.palisade.gate;
@@ -544,13 +596,17 @@ export async function buildCampScene(
 
   const campGroup = batch.build();
   campGroup.name = 'camp';
+  const builtRoofs = new Map<Batch, THREE.Object3D>();
   for (const { station, batch: roofBatch, hinge } of roofBatches) {
     const roof = roofBatch.build();
     roof.name = `roof ${station}`;
     roof.position.copy(hinge);
     campGroup.add(roof);
     roofs.set(station, roof);
+    builtRoofs.set(roofBatch, roof);
   }
+  const assembly = assembling === undefined ? undefined : buildSteps(assembling, steps, builtRoofs);
+  if (assembly) for (const one of assembly.steps) campGroup.add(one.object);
   const lidParts = partsOf(chestLook.lid);
   const lidBounds = boundsOfParts(lidParts);
   const lidHinge = new THREE.Vector3(0, lidBounds.min.y, lidBounds.min.z);
@@ -785,6 +841,31 @@ export async function buildCampScene(
     roofs,
     chestLid,
     groundOrder: Math.max(...grounds.map((one) => one.renderOrder)),
+    ...(assembly && {
+      assembly: {
+        building: assembly.building,
+        steps: assembly.steps,
+        finish: () => {
+          // Back into one mesh per material, the lifting roof (already on its hinge) apart.
+          const merged = new Batch();
+          for (const one of assembly.steps) {
+            if (builtRoofs.has(one.batch)) continue;
+            one.object.updateMatrixWorld(true);
+            one.object.traverse((child) => {
+              if (!(child instanceof THREE.Mesh)) return;
+              const geometry = (child.geometry as THREE.BufferGeometry).applyMatrix4(
+                child.matrixWorld,
+              );
+              merged.add(child.material as THREE.Material, geometry);
+            });
+            one.object.removeFromParent();
+          }
+          const group = merged.build();
+          group.name = `built ${assembly.building}`;
+          campGroup.add(group);
+        },
+      },
+    }),
     measure() {
       const textures = new Set<THREE.Texture>();
       const geometries = new Set<THREE.BufferGeometry>();
@@ -861,6 +942,41 @@ export async function buildCampScene(
       });
     },
   };
+}
+
+const TAU = Math.PI * 2;
+/** A house's sides by their turn (in quarter turns from the front) to the order they go up. */
+const SIDE_ORDER = [3, 2, 0, 1];
+
+/**
+ * The building being built's steps, each built as a group in its place (a lifting roof is the one
+ * already built on its hinge), with how far each rises and where its dust goes. Empty steps (a
+ * decor prop on Low) are left out.
+ */
+function buildSteps(
+  building: string,
+  steps: readonly { kind: StepKind; batch: Batch }[],
+  roofs: ReadonlyMap<Batch, THREE.Object3D>,
+): { building: string; steps: (AssemblyStep & { batch: Batch })[] } {
+  const built: (AssemblyStep & { batch: Batch })[] = [];
+  for (const { kind, batch } of steps) {
+    const object = roofs.get(batch) ?? batch.build();
+    if (object.children.length === 0) continue;
+    if (!roofs.has(batch)) object.name = `${building} ${String(built.length)}`;
+    object.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(object);
+    const size = box.getSize(new THREE.Vector3());
+    const middle = box.getCenter(new THREE.Vector3());
+    built.push({
+      object,
+      kind,
+      batch,
+      height: Math.max(box.max.y, 0.1),
+      foot: new THREE.Vector3(middle.x, Math.max(box.min.y, 0), middle.z),
+      reach: Math.max(size.x, size.z) / 2,
+    });
+  }
+  return { building, steps: built };
 }
 
 /** How far a point is from a segment (m). */

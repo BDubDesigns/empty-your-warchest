@@ -23,6 +23,8 @@ export interface CampPlaced {
   /** A model's height (m), when it's fitted to one. */
   height?: number;
   decor: boolean;
+  /** The building it's a prop of (none for an outside spot's), so a build can raise it with it. */
+  building?: string;
 }
 
 /** A house's walls, corners and roof, placed. */
@@ -124,9 +126,27 @@ export interface CampFire {
  */
 export type CampPlan = Readonly<Record<string, string | undefined>>;
 
-/** The camp's own plan, from its data: each plot's `building`. */
+/** The camp's own plan, from its data: each plot's `building` (its station's tier 1). */
 export function defaultCampPlan(camp: Camp): CampPlan {
   return Object.fromEntries(camp.plots.map((plot) => [plot.id, plot.building]));
+}
+
+/**
+ * The camp's plan with each station at its tier (`tierOf`, 1 the first): a plot whose building is a
+ * station's tier 1 gets that station's building at its tier instead (src/data/stationTiers.ts).
+ */
+export function tieredCampPlan(
+  data: Pick<GameData, 'camp' | 'stationTiers'>,
+  tierOf: (station: string) => number,
+): CampPlan {
+  return Object.fromEntries(
+    data.camp.plots.map((plot) => {
+      const entry = data.stationTiers.find((one) => one.tiers[0]?.building === plot.building);
+      if (!entry) return [plot.id, plot.building];
+      const index = Math.min(Math.max(Math.round(tierOf(entry.station)), 1), entry.tiers.length);
+      return [plot.id, entry.tiers[index - 1]?.building ?? plot.building];
+    }),
+  );
 }
 
 export interface CampLayout {
@@ -446,7 +466,7 @@ export function layoutCamp(
     if (building.kind === 'tent') {
       tents.push({ id: building.id, at, size: building.size, color: building.color });
     }
-    for (const piece of building.props) props.push(place(piece, at));
+    for (const piece of building.props) props.push({ ...place(piece, at), building: building.id });
     const [min, max] = buildingTapBox(camp, building, at) as [Vec2, Vec2];
     const height =
       building.kind === 'house'
@@ -589,15 +609,21 @@ export function campProblems(data: GameData): CampProblem[] {
   unique(camp.outside, 'outside');
   unique(camp.paths, 'paths');
 
-  // Each station once, on a building or an outside spot.
+  // Each station once, on a building on a plot (its tier 1; its later tiers stand there in its
+  // place) or an outside spot.
   const placedStations = new Map<string, number>();
   const count = (station: string, path: (string | number)[]) => {
     if (!stationIds.has(station)) problem(path, `Unknown station "${station}"`);
     placedStations.set(station, (placedStations.get(station) ?? 0) + 1);
   };
   const buildingIds = new Set(camp.buildings.map((building) => building.id));
+  const onPlots = new Set(camp.plots.map((plot) => plot.building));
   camp.buildings.forEach((building, index) => {
-    if (building.station) count(building.station, ['buildings', index, 'station']);
+    if (!building.station) return;
+    if (onPlots.has(building.id)) count(building.station, ['buildings', index, 'station']);
+    else if (!stationIds.has(building.station)) {
+      problem(['buildings', index, 'station'], `Unknown station "${building.station}"`);
+    }
   });
   camp.outside.forEach((spot, index) => {
     count(spot.station, ['outside', index, 'station']);
@@ -609,8 +635,13 @@ export function campProblems(data: GameData): CampProblem[] {
     }
   }
 
-  // Each building placed once: the keep, or on a plot.
+  // Each building placed once: the keep, on a plot, or as a station's later tier.
   const placements = new Map<string, number>();
+  for (const entry of data.stationTiers) {
+    for (const tier of entry.tiers.slice(1)) {
+      placements.set(tier.building, (placements.get(tier.building) ?? 0) + 1);
+    }
+  }
   if (!buildingIds.has(camp.keep.building)) {
     problem(['keep', 'building'], `Unknown building "${camp.keep.building}"`);
   }
@@ -654,6 +685,19 @@ export function campProblems(data: GameData): CampProblem[] {
     if (station && !spots.some(({ spot }) => spot.station === station && spot.work)) {
       problem(['buildings'], `Station "${station}" has workers but nowhere for them to stand`);
     }
+  }
+  // At every tier: a spot for each worker it takes (what you see is what counts).
+  for (const entry of data.stationTiers) {
+    if (!working.has(entry.station)) continue;
+    entry.tiers.forEach((tier, index) => {
+      const building = camp.buildings.find((one) => one.id === tier.building);
+      if (building && (building.work?.spots.length ?? 0) < tier.slots) {
+        problem(
+          ['buildings'],
+          `"${building.id}" (${entry.station} tier ${String(index + 1)}) has fewer work spots than its ${String(tier.slots)} slots`,
+        );
+      }
+    });
   }
   const toolIds = new Set(data.characters.tools.map((tool) => tool.id));
   for (const { path, spot } of spots) {
@@ -766,17 +810,22 @@ export function campProblems(data: GameData): CampProblem[] {
       const apartZ = Math.abs(plot.at[1] - other.at[1]) >= (plot.size[1] + other.size[1]) / 2;
       if (!apartX && !apartZ) problem(['plots', index], `Overlaps plot "${other.id}"`);
     });
-    const building = camp.buildings.find((candidate) => candidate.id === plot.building);
-    if (!building) return;
-    const [min, max] = buildingTapBox(camp, building, plot.at) as [Vec2, Vec2];
-    const eps = 1e-6;
-    if (
-      min[0] < plot.at[0] - hx - eps ||
-      max[0] > plot.at[0] + hx + eps ||
-      min[1] < plot.at[1] - hz - eps ||
-      max[1] > plot.at[1] + hz + eps
-    ) {
-      problem(['plots', index, 'building'], `"${building.id}" doesn't fit the plot`);
+    // Its building, and every later tier of its station that stands there in its place.
+    const tiers = data.stationTiers.find((entry) => entry.tiers[0]?.building === plot.building);
+    const ids = tiers ? tiers.tiers.map((tier) => tier.building) : [plot.building];
+    for (const id of ids) {
+      const building = camp.buildings.find((candidate) => candidate.id === id);
+      if (!building) continue;
+      const [min, max] = buildingTapBox(camp, building, plot.at) as [Vec2, Vec2];
+      const eps = 1e-6;
+      if (
+        min[0] < plot.at[0] - hx - eps ||
+        max[0] > plot.at[0] + hx + eps ||
+        min[1] < plot.at[1] - hz - eps ||
+        max[1] > plot.at[1] + hz + eps
+      ) {
+        problem(['plots', index, 'building'], `"${building.id}" doesn't fit the plot`);
+      }
     }
   });
   const keep = camp.buildings.find((building) => building.id === camp.keep.building);
@@ -808,5 +857,62 @@ export function campProblems(data: GameData): CampProblem[] {
     problem(['camera', 'start'], 'Must be inside pan');
   }
   if (layout && layout.stakes.length === 0) problem(['palisade'], 'No stakes');
+  return problems;
+}
+
+/**
+ * Checks the stations' tiers against the camp: each is an inside station's (its tier 1 the building
+ * on its plot, every inside station has them), each tier's building is that station's, tier 1 is
+ * free from level 1, and later tiers never need less or take fewer workers. Paths from the data's
+ * root.
+ */
+export function stationTierProblems(data: GameData): CampProblem[] {
+  const problems: CampProblem[] = [];
+  const problem = (path: (string | number)[], message: string) => {
+    problems.push({ path: ['stationTiers', ...path], message });
+  };
+  const items = new Set(data.items.map((item) => item.id));
+  const seen = new Set<string>();
+  data.stationTiers.forEach((entry, index) => {
+    if (seen.has(entry.station))
+      problem([index, 'station'], `Duplicate station "${entry.station}"`);
+    seen.add(entry.station);
+    if (!data.stations.some((station) => station.id === entry.station)) {
+      problem([index, 'station'], `Unknown station "${entry.station}"`);
+    }
+    const first = entry.tiers[0];
+    if (first && !data.camp.plots.some((plot) => plot.building === first.building)) {
+      problem([index, 'tiers', 0, 'building'], 'Tier 1 must be the building on a plot');
+    }
+    entry.tiers.forEach((tier, at) => {
+      const path = [index, 'tiers', at];
+      const building = data.camp.buildings.find((one) => one.id === tier.building);
+      if (!building) problem([...path, 'building'], `Unknown building "${tier.building}"`);
+      else if (building.station !== entry.station) {
+        problem([...path, 'building'], `"${tier.building}" isn't ${entry.station}'s`);
+      }
+      tier.cost.forEach((stack, stackAt) => {
+        if (!items.has(stack.item)) {
+          problem([...path, 'cost', stackAt, 'item'], `Unknown item "${stack.item}"`);
+        }
+      });
+      const before = entry.tiers[at - 1];
+      if (!before) {
+        if (tier.level !== 1 || tier.cost.length > 0) problem(path, 'Tier 1 is free, from level 1');
+      } else if (tier.level < before.level || tier.slots < before.slots) {
+        problem(path, 'A later tier never needs a lower level or takes fewer workers');
+      }
+    });
+  });
+  // Every inside station has its tiers.
+  for (const plot of data.camp.plots) {
+    const building = data.camp.buildings.find((one) => one.id === plot.building);
+    if (building?.station && !seen.has(building.station)) {
+      problems.push({
+        path: ['stationTiers'],
+        message: `Station "${building.station}" is on a plot but has no tiers`,
+      });
+    }
+  }
   return problems;
 }
