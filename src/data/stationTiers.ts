@@ -6,12 +6,14 @@ import type { GameDataInput } from './schema';
 // two. The outside stations (the tree line, the hunting stand, the farm) get tiers later (C2d):
 // they keep `workers.perStation`.
 //
-// Every cost and level is a first guess, to tune from the `station.upgrade` logs. Each tier 2 wants
-// something from the stations round it, and every cost is about a session or two's making:
-// a woodcutting round banks about 45 logs, a log splits into about 6 staves, a fire pit round
-// hardens 6 to 18 spears, a hunt of 3 arrows brings 9 feathers, and the new game's quiver is 20
-// arrows. Spears only in the War tent's, and fewer than a good fire pit round, so paying it never
-// leaves you nothing to siege with.
+// Every cost and level is a first guess, to tune from the `station.upgrade` logs (and again when the
+// opening missions are designed). A wooden tier costs what it's built from, logs and staves
+// (Brandon, Dec 5: arrows for a woodshed made no sense); stone and metal tiers will cost stone and
+// iron. A station's own goods go in only where a builder would use them: the War tent's spears for
+// its weapon rack (and, later, the hunting stand's arrows). Each is about a session or two's
+// making: a woodcutting round banks about 45 logs and a log splits into about 6 staves. The
+// spears are fewer than a good fire pit round (6 to 18), so paying never leaves you nothing to
+// siege with.
 export const stationTiers = [
   {
     station: 'workbench',
@@ -24,7 +26,7 @@ export const stationTiers = [
         level: 10,
         cost: [
           { item: 'log', count: 30 },
-          { item: 'fletched_arrow', count: 6 },
+          { item: 'stave', count: 10 },
         ],
       },
     ],
@@ -54,8 +56,8 @@ export const stationTiers = [
         slots: 2,
         level: 8,
         cost: [
-          { item: 'stave', count: 12 },
-          { item: 'feather', count: 18 },
+          { item: 'log', count: 20 },
+          { item: 'stave', count: 15 },
         ],
       },
     ],
@@ -70,9 +72,9 @@ export const stationTiers = [
         // Command comes from sieges, a couple of hundred XP each: level 5 is two or three.
         level: 5,
         cost: [
-          { item: 'log', count: 20 },
+          { item: 'log', count: 15 },
+          { item: 'stave', count: 15 },
           { item: 'spear', count: 10 },
-          { item: 'feather', count: 9 },
         ],
       },
     ],
@@ -86,8 +88,8 @@ export const stationTiers = [
         slots: 2,
         level: 8,
         cost: [
-          { item: 'log', count: 20 },
-          { item: 'stave', count: 20 },
+          { item: 'log', count: 25 },
+          { item: 'stave', count: 10 },
         ],
       },
     ],

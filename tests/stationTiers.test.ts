@@ -111,7 +111,7 @@ describe('the upgrade check', () => {
   });
 
   it('waits for the level, however much is in the warchest', () => {
-    const check = upgradeCheck(data, 'workbench', 1, 9, have({ log: 999, fletched_arrow: 999 }));
+    const check = upgradeCheck(data, 'workbench', 1, 9, have({ log: 999, stave: 999 }));
     expect(check?.ok).toBe(false);
   });
 
@@ -134,7 +134,7 @@ describe('the upgrade check', () => {
 
 describe('upgrading a station', () => {
   it('pays the cost from the warchest and moves it up a tier, at once, logged', async () => {
-    const { game, sink, logger } = newGame({ ...workbenchCost, stave: 3 }, { splitting: 10 });
+    const { game, sink, logger } = newGame({ ...workbenchCost, spear: 3 }, { splitting: 10 });
     expect(game.tier('workbench')).toBe(1);
     expect(game.slots('workbench')).toBe(1);
     const done = game.upgrade('workbench');
@@ -142,7 +142,7 @@ describe('upgrading a station', () => {
     expect(game.tier('workbench')).toBe(2);
     expect(game.slots('workbench')).toBe(2);
     for (const stack of workbenchTier2.cost) expect(game.inventory.count(stack.item)).toBe(0);
-    expect(game.inventory.count('stave')).toBe(3);
+    expect(game.inventory.count('spear')).toBe(3);
     await logger.flush();
     const event = sink.events.find((one) => one.type === 'station.upgrade');
     expect(event?.data).toMatchObject({
@@ -270,7 +270,7 @@ describe("the card's upgrade", () => {
     expect(upgrade?.parts).toEqual([
       { text: 'Splitting 10', short: true },
       { text: `12/${String(workbenchCost.log)} logs`, short: true },
-      { text: `✓ ${String(workbenchCost.fletched_arrow)} fletched arrows`, short: false },
+      { text: `✓ ${String(workbenchCost.stave)} staves`, short: false },
     ]);
     expect(upgrade?.note).toBe('Needs Splitting 10 first, and more logs');
   });
