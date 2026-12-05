@@ -156,9 +156,11 @@ describe('the camp card and bubbles for the workers', () => {
     expect(campWork(data, 'farm', { ...state, ripeIn: 0 }).ripe).toBe('🌾 Ripe!');
   });
 
-  it('offer Collect all only once two or more stations have piles', () => {
+  it('offer Collect all while any station has a pile, even just one', () => {
     const one = [{ item: 'log', count: 1 }];
-    expect(collectAllShown([one, [], []])).toBe(false);
+    expect(collectAllShown([[], [], []])).toBe(false);
+    expect(collectAllShown([[{ item: 'log', count: 0 }], []])).toBe(false);
+    expect(collectAllShown([one, [], []])).toBe(true);
     expect(collectAllShown([one, [{ item: 'stave', count: 2 }]])).toBe(true);
   });
 });

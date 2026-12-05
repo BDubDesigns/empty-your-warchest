@@ -384,6 +384,24 @@ export function fieldBox(
   };
 }
 
+/** The farm's scarecrow, in its field's middle for `beds` beds. */
+export function scarecrowOf(
+  spot: Pick<
+    Extract<Camp['outside'][number], { kind: 'fields' }>,
+    'at' | 'width' | 'bed' | 'fence' | 'scarecrow'
+  >,
+  beds: number,
+): CampPlaced {
+  const { min, max } = fieldBox(spot, beds);
+  return {
+    node: spot.scarecrow.node,
+    at: [(min[0] + max[0]) / 2, 0, (min[1] + max[1]) / 2],
+    turn: spot.scarecrow.turn * DEG,
+    scale: 1,
+    decor: false,
+  };
+}
+
 /**
  * The camp laid out for `plan`, with `beds` beds in the farm's field (the player's farm plots;
  * the data's `beds` until known).
@@ -482,6 +500,7 @@ export function layoutCamp(
   }
   for (const spot of camp.outside) {
     for (const piece of spot.props) props.push(place(piece, spot.at));
+    if (spot.kind === 'fields') props.push(scarecrowOf(spot, beds ?? spot.beds));
     layWork(spot.station, spot.work, spot.at);
     let min: Vec2;
     let max: Vec2;
@@ -728,8 +747,10 @@ export function campProblems(data: GameData): CampProblem[] {
         problem(['outside', index, 'props', at, 'model'], `Unknown model "${piece.model}"`);
       }
     });
-    if (spot.kind === 'fields')
+    if (spot.kind === 'fields') {
       nodes.push({ node: spot.fence.node, path: ['outside', index, 'fence'] });
+      nodes.push({ node: spot.scarecrow.node, path: ['outside', index, 'scarecrow', 'node'] });
+    }
     if (insidePalisade(camp, spot.at))
       problem(['outside', index, 'at'], 'Must be outside the palisade');
   });

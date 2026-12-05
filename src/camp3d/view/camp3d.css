@@ -81,8 +81,8 @@
   white-space: nowrap;
 }
 
-/* The warchest's button, top right (the kit's icon button), and Collect all under it while two
- * or more piles wait: over the bubbles. */
+/* The warchest's button, top right (the kit's icon button), and Collect all under it while any
+ * pile waits: over the bubbles. */
 .camp3d-chest {
   position: absolute;
   z-index: 2;
