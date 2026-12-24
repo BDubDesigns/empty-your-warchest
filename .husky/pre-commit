@@ -1,0 +1,4 @@
+# Formats staged files with Prettier before each commit (package.json, "lint-staged"), so
+# agents and editors never race to reformat a file mid-session. CI still runs format:check.
+# Not through npx: Husky puts node_modules/.bin on the PATH, and npx would download one if it's missing.
+lint-staged

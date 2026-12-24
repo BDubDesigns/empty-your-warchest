@@ -12,6 +12,10 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# CI never commits, so `npm ci` skips installing the pre-commit hook (Husky's own advice).
+env:
+  HUSKY: 0
+
 jobs:
   check:
     runs-on: ubuntu-latest
