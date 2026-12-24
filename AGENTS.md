@@ -58,6 +58,11 @@ rules the code follows. Design, decisions, history and progress live in **Notion
 - **Be honest, don't fold.** If an idea of Brandon's isn't the best fix, say so, explain why and
   recommend the better option; then do what he decides. He's growing into game dev, so briefly
   explain the game dev reasoning or terms behind a call when it helps.
+- **Same error three times? Stop and say so.** When one kind of error keeps coming back in a
+  session (a file changed since you read it, a command that keeps failing, a test that keeps timing
+  out), stop clearing it one at a time: tell the owner the pattern and its likely cause before
+  carrying on. _Why (Dec 20): an editor's format on save kept rewriting files under agents for
+  weeks, and every session just re-read and retried without saying anything._
 
 ## Engineering rules
 
@@ -96,6 +101,11 @@ npm test               # vitest unit tests
 npm run build          # production build into dist/
 npm run test:e2e       # playwright on a phone viewport (builds and serves dist/)
 ```
+
+**Prettier runs once, at commit.** `npm ci` installs a pre-commit hook (Husky, `.husky/pre-commit`)
+that formats the staged files with lint-staged, and `.vscode/settings.json` turns off format on
+save, so an editor never reformats a file while an agent is editing it. Never skip the hook with
+`--no-verify`; if it fails, fix the cause. CI's `format:check` is the backstop.
 
 CI runs all of these on every pull request and on main, with the e2e tests split across eight
 machines, one browser each (two software-3D browsers on one machine slowed each other's every step
